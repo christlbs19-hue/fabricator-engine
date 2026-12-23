@@ -1,1 +1,64 @@
-# fabricator-engine
+# Fabricator Engine
+
+A robot simulator in the browser. **Milestone 1: one leg with real motor limits.**
+
+You choose where the joints *should* be. Motor strength, gravity, friction and
+contact decide where they actually *end up*. Nothing is animated by hand.
+
+## How the parts connect
+
+```
+parts.js ──► buildModel.js ──► legSim.js ──► scene.js     (3D picture)
+(numbers)    (robot as XML)    (physics) ──► readouts.js  (live numbers)
+                                  ▲
+                     controls.js, pushStep.js  (target angles, limits)
+```
+
+`main.js` starts all of this, then repeats every frame: step physics → show numbers → draw.
+
+| File | Job |
+|---|---|
+| `src/parts/parts.js` | Mass, size and torque of every part. Start here. |
+| `src/physics/buildModel.js` | Turns the parts into MJCF, MuJoCo's robot format |
+| `src/physics/kinematics.js` | Geometry: foot position ↔ joint angles |
+| `src/physics/pushStep.js` | The Push step motion, as a foot path |
+| `src/physics/legSim.js` | Runs the physics. No graphics, so tests can use it |
+| `src/physics/loadMujoco.js` | Loads the MuJoCo engine |
+| `src/render/scene.js` | Draws what the physics says |
+| `src/ui/` | Sliders, buttons and readouts |
+| `tests/leg.test.js` | Checks the physics automatically |
+
+## Run it
+
+Needs Node 22 or newer.
+
+```
+npm install
+npm run dev      # open the address it prints
+npm test         # physics tests, no graphics
+npm run build    # makes the website in dist/
+```
+
+Every push to `main` tests, builds and publishes the site to GitHub Pages.
+One-time setting: **Settings → Pages → Source → GitHub Actions**.
+
+You can edit files on github.com from a tablet: open a file, tap the pencil, commit.
+The site updates a few minutes later.
+
+## 5 experiments
+
+Predict what will happen *before* you look. A changed part can make `npm test` fail,
+which also stops the site updating. That is useful information, not a disaster:
+undo the change, or ask whether the test or the part is wrong.
+
+1. **Longer thigh.** In `parts.js`, change the thigh `length` from `0.10` to `0.12`.
+   Does the knee need more or less torque to stand?
+2. **Springy motor.** In `parts.js`, change `stiffness` from `20` to `8`.
+   Raise the body mass. How far is "actual" from "target" now?
+3. **Moon leg.** In `buildModel.js`, change gravity from `-9.81` to `-1.62`.
+   How weak can the motors be before the leg collapses? Now let it collapse, raise the
+   torque to 3 and press Stand. Surprise!
+4. **Violent push.** In `pushStep.js`, change `duration` from `0.35` to `0.1`.
+   At which friction does the foot start to slip?
+5. **Crouch.** In `buildModel.js`, change `STAND_HEIGHT` from `0.15` to `0.11`.
+   Why does standing lower need more knee torque?

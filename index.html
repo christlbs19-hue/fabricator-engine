@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fabricator Engine: one leg</title>
+    <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 2l7 5-6 7' fill='none' stroke='%233b82f6' stroke-width='3'/></svg>" />
+  </head>
+  <body>
+    <main>
+      <div class="stage">
+        <canvas id="view" aria-label="3D view of the robot leg"></canvas>
+        <p id="loading">Loading physics engine…</p>
+      </div>
+
+      <section class="panel">
+        <div class="buttons">
+          <button id="stand">Stand</button>
+          <button id="push">Push step</button>
+          <button id="pause">Pause</button>
+          <button id="reset">Reset</button>
+        </div>
+
+        <div class="readouts">
+          <div class="joint" id="hip-readout">
+            <h2>Hip</h2>
+            <p>Target <b id="hip-target">–</b> Actual <b id="hip-actual">–</b></p>
+            <p id="hip-torque">–</p>
+            <div class="bar"><i id="hip-bar"></i></div>
+          </div>
+          <div class="joint" id="knee-readout">
+            <h2>Knee</h2>
+            <p>Target <b id="knee-target">–</b> Actual <b id="knee-actual">–</b></p>
+            <p id="knee-torque">–</p>
+            <div class="bar"><i id="knee-bar"></i></div>
+          </div>
+          <p class="foot">Foot <b id="foot-state">–</b> <span>Slid in last push <b id="slip">–</b></span></p>
+        </div>
+
+        <div class="sliders">
+          <label>Hip target <output id="hip-value"></output><input id="hip" type="range" /></label>
+          <label>Knee target <output id="knee-value"></output><input id="knee" type="range" /></label>
+          <label>Motor torque limit <output id="torque-value"></output><input id="torque" type="range" /></label>
+          <label>Body mass <output id="mass-value"></output><input id="mass" type="range" /></label>
+          <label>Foot friction <output id="friction-value"></output><input id="friction" type="range" /></label>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

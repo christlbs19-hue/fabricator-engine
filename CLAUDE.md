@@ -1,0 +1,61 @@
+# Fabricator Engine: project memory
+
+Read this first. Update it after each milestone.
+
+## Vision
+A browser-based robotics simulator. I assemble robots from real components (motors,
+gears, frames, PCBs, single-board computers), test them with realistic physics, and
+later export files to manufacture them. Animation comes from physics: I command a
+joint, and the motion results from motor strength, gravity, friction and collisions.
+
+## Roadmap
+1. One robot leg with real motor limits (**built, waiting for my tablet check**)
+2. Six-legged hexapod that walks
+3. Virtual electronics running code that controls the motors
+4. Stress analysis by material and thickness
+5. Export: 3D-print files, PCB files, parts list
+
+Build one milestone at a time. Show a short plan and wait for approval first.
+
+## Working with me
+- I'm a beginner: small files, clear names, comments that explain WHY.
+- I use a Samsung Android tablet with Chrome: large touch controls, smooth frame rate.
+- Say honestly what works and what doesn't.
+
+## Rules
+- Never fake motion with keyframes or by setting joint positions. Only Reset may.
+- SI units inside the code (m, kg, N·m, rad). Degrees only at the UI edge.
+- Part data lives in `src/parts/parts.js`, not in physics or rendering code.
+- Physics code never imports graphics, so tests can run it.
+- Few dependencies: MuJoCo, Three.js, Vite. Tests use Node's own runner.
+
+## Commands
+`npm run dev`, `npm test`, `npm run build`. Pushing to `main` publishes the site.
+
+## Decisions
+- **Single-threaded MuJoCo:** the multi-threaded build needs headers GitHub Pages can't send.
+- **Motors** are MuJoCo `position` actuators; `forcerange` is the hard torque limit.
+- **Body** has two slide joints and no hinge, so it can't tip.
+- **Foot friction** uses `priority="1"`; otherwise MuJoCo takes the larger of foot and floor.
+- **0.5 ms steps and elliptic friction:** see "learned" below.
+- **Push step** drives the foot 6 cm backward and holds. It does not lift the foot:
+  a one-legged robot would fall. Real stepping comes with the hexapod.
+- **Relative paths** (`base: './'`), so the site works under any repo name.
+
+## Known simplifications
+- One torque slider sets both motors. The limit is the same at every speed
+  (real motors get weaker as they spin faster).
+- Motor weight isn't modelled separately. Links are solid capsules that can't bend.
+- Robot parts collide with the floor but not with each other.
+- The part values are plausible, not from a real datasheet.
+
+## What I've learned
+- **A position motor always sags a little.** It acts like a spring: torque needs an
+  error between target and actual. Heavier body, bigger error.
+- **A hard torque limit causes collapse.** Once the motor is at its limit, more error
+  gives no more torque.
+- **Friction is what moves the body.** The same motor command moves it less on ice.
+- **Simulations can create fake motion.** With 1 ms steps the foot vibrated and a leg
+  "standing still" crept 27 mm/s. A test now guards against it.
+- **Rolling isn't slipping.** A ball foot's centre moves when it rolls. Measure the
+  speed of the point touching the floor.

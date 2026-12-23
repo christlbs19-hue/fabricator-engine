@@ -1,0 +1,20 @@
+{
+  "name": "fabricator-engine",
+  "version": "0.1.0",
+  "description": "Robot simulator, Milestone 1: one leg with real motor limits",
+  "scripts": {
+    "dev": "vite --host",
+    "build": "vite build",
+    "preview": "vite preview --host",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@mujoco/mujoco": "^4.2.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "vite": "^8.4.5"
+  },
+  "private": true,
+  "type": "module"
+}
