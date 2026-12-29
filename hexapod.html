@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fabricator Engine: hexapod</title>
+    <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 2l7 5-6 7' fill='none' stroke='%233b82f6' stroke-width='3'/></svg>" />
+  </head>
+  <body>
+    <main>
+      <div class="stage">
+        <canvas id="view" aria-label="3D view of the six-legged robot"></canvas>
+        <p id="loading">Loading physics engine…</p>
+      </div>
+
+      <section class="panel">
+        <!-- Hold these to walk -->
+        <div class="buttons drive">
+          <button id="left">↺ Left</button>
+          <button id="forward">Forward</button>
+          <button id="right">Right ↻</button>
+          <button id="pause">Pause</button>
+          <button id="back">Back</button>
+          <button id="reset">Reset</button>
+        </div>
+        <p class="note">Hold a button to walk. Hold two to walk and turn. The white stripe marks the front.</p>
+
+        <div class="readouts">
+          <p class="wide"><b id="state">–</b></p>
+          <p>Real speed <b id="real-speed">–</b></p>
+          <p>Tilt <b id="tilt">–</b></p>
+          <div class="wide" id="busiest">
+            <p>Hardest-working motor: <b id="busiest-name">–</b></p>
+            <p id="busiest-torque">–</p>
+            <div class="bar"><i id="busiest-bar"></i></div>
+            <p id="limited">–</p>
+          </div>
+          <div class="wide">
+            <h2>Feet, seen from above</h2>
+            <!-- Front at the top. Numbers match the order of the legs in hexapod.js -->
+            <div class="feet"><b id="foot-0">–</b><b id="foot-3">–</b><b id="foot-1">–</b><b id="foot-4">–</b><b id="foot-2">–</b><b id="foot-5">–</b></div>
+          </div>
+          <p class="wide">Frames per second <b id="fps">–</b></p>
+        </div>
+
+        <div class="sliders">
+          <label>Walking speed <output id="speed-value"></output><input id="speed" type="range" /></label>
+          <label>Step height <output id="stepHeight-value"></output><input id="stepHeight" type="range" /></label>
+          <label>Motor torque limit <output id="torque-value"></output><input id="torque" type="range" /></label>
+          <label>Body mass <output id="mass-value"></output><input id="mass" type="range" /></label>
+          <label>Foot friction <output id="friction-value"></output><input id="friction" type="range" /></label>
+        </div>
+
+        <a class="page-link" href="./index.html">← Leg simulator</a>
+      </section>
+    </main>
+    <script type="module" src="/src/hexapod/main.js"></script>
+  </body>
+</html>

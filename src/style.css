@@ -59,6 +59,17 @@ a { color: #93b8ff; }
 #download:active { background: #1d4fc4; }
 button:disabled { opacity: 0.5; }
 
+/* Hexapod page */
+.drive { grid-template-columns: repeat(3, 1fr); }
+.drive button { min-height: 60px; padding: 0; user-select: none; -webkit-user-select: none; touch-action: none; }
+#forward, #back, #left, #right { background: #2563eb; }
+#forward.held, #back.held, #left.held, #right.held { background: #1d4fc4; }
+.wide { grid-column: 1 / -1; }
+.feet { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; margin-top: 4px; text-align: center; }
+.feet b { padding: 6px; border-radius: 8px; background: #3a4860; }
+.feet [data-state='grip'] { color: #6ee7a8; }
+.feet [data-state='slip'] { color: #ff8a8a; }
+
 /* Tablet held upright: picture on top, controls below. */
 @media (orientation: portrait) {
   main { grid-template-columns: 1fr; grid-template-rows: 45dvh 1fr; }

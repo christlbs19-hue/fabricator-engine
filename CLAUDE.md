@@ -11,7 +11,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 ## Roadmap
 1. One robot leg with real motor limits (**built, online and works for me; tablet smoothness not confirmed yet**)
    - Side test: adjustable bracket with STL export (**built, waiting for my tablet check**)
-2. Six-legged hexapod that walks
+2. Six-legged hexapod that walks (**built, waiting for my tablet check**)
 3. Virtual electronics running code that controls the motors
 4. Stress analysis by material and thickness
 5. Export: 3D-print files, PCB files, parts list
@@ -49,12 +49,17 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   converts from metres on the way in. Everything else stays SI.
 - **FreeCAD is not in the app.** It may be used separately to double-check mass and stress.
 
+- **Hexapod walks as a tripod** (`hexapodGait.js`): fixed foot paths, no balance sensors.
+  Its body has a free joint, so it can fall. 1 ms steps are enough here; a test checks for creep.
+- **Hexapod motors have weight** (60 g each, `motorBody` in `parts/hexapod.js`).
+
 ## Known simplifications
+- The hexapod walks on flat ground only, and its legs can pass through each other.
 - Bracket mass assumes solid PLA; a print with infill weighs less. The bracket is not
   on the robot yet and has no strength check.
 - One torque slider sets both motors. The limit is the same at every speed
   (real motors get weaker as they spin faster).
-- Motor weight isn't modelled separately. Links are solid capsules that can't bend.
+- On the single leg, motor weight isn't modelled separately. Links are solid capsules that can't bend.
 - Robot parts collide with the floor but not with each other.
 - The part values are plausible, not from a real datasheet.
 
@@ -68,3 +73,6 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   "standing still" crept 27 mm/s. A test now guards against it.
 - **Rolling isn't slipping.** A ball foot's centre moves when it rolls. Measure the
   speed of the point touching the floor.
+- **Steady walking needs almost no grip.** On flat ground, near-ice doesn't slow the
+  hexapod. Friction matters when speed CHANGES: it starts slower and slides further
+  when stopping.

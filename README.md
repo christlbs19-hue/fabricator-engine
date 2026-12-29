@@ -28,6 +28,19 @@ parts.js ──► buildModel.js ──► legSim.js ──► scene.js     (3D 
 | `src/ui/` | Sliders, buttons and readouts |
 | `tests/leg.test.js` | Checks the physics automatically |
 
+### The hexapod page
+
+`hexapod.html` is a six-legged robot with 18 motors. Hold a button to make it walk.
+
+| File | Job |
+|---|---|
+| `src/parts/hexapod.js` | Its parts, leg positions, walking settings and slider limits |
+| `src/physics/hexapodGait.js` | Where each foot should be while walking or turning |
+| `src/physics/hexapodModel.js` | Turns the parts into MJCF |
+| `src/physics/hexapodSim.js` | Runs the physics. No graphics |
+| `src/hexapod/` | The page itself: 3D view, buttons, sliders and readouts |
+| `tests/hexapod.test.js` | Checks standing, walking, turning, slipping and collapsing |
+
 ### The bracket page
 
 `bracket.html` is a separate page: sliders → exact shape → mass and an STL file to 3D print.

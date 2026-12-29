@@ -9,7 +9,7 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
-    // Two separate pages, so each one only downloads the engine it needs.
-    rolldownOptions: { input: ['index.html', 'bracket.html'] },
+    // Separate pages, so each one only downloads the engine it needs.
+    rolldownOptions: { input: ['index.html', 'hexapod.html', 'bracket.html'] },
   },
 });
