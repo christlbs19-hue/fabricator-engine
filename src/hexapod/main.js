@@ -8,6 +8,7 @@ import { HexapodSim } from '../physics/hexapodSim.js';
 import { HexapodScene } from './hexapodScene.js';
 import { setupControls } from './hexapodControls.js';
 import { showReadouts } from './hexapodReadouts.js';
+import { keepOffline } from '../ui/keepOffline.js';
 
 const PHYSICS_CHUNK = 0.001; // s
 const MAX_CATCH_UP = 0.05;   // s
@@ -52,7 +53,7 @@ async function start() {
   requestAnimationFrame(frame);
 }
 
-start().catch((error) => {
+start().then(keepOffline).catch((error) => {
   console.error(error);
   document.getElementById('loading').textContent = `Could not start: ${error.message ?? error}`;
 });

@@ -1,5 +1,6 @@
 // hexapodControls.js — hold-to-walk buttons and sliders. They only call methods on the sim.
 
+import { setupHoldButtons } from '../ui/holdButtons.js';
 import { GAIT, HEXAPOD_RANGES } from '../parts/hexapod.js';
 
 const el = (id) => document.getElementById(id);
@@ -28,44 +29,16 @@ export function setupControls(sim, app) {
 
   // Hold a button to walk; hold two to walk and turn at the same time.
   const directions = { forward: [1, 0], back: [-1, 0], left: [0, 1], right: [0, -1] };
-  const held = new Set();
-  const sendCommand = () => {
+  setupHoldButtons(Object.keys(directions), (held) => {
     let forward = 0;
     let turn = 0;
     for (const name of held) {
       forward += directions[name][0];
       turn += directions[name][1];
     }
+    if (held.size) setPaused(false);
     sim.walk(forward, turn);
-  };
-  for (const name of Object.keys(directions)) {
-    const button = el(name);
-    const press = () => {
-      held.add(name);
-      button.classList.add('held');
-      setPaused(false);
-      sendCommand();
-    };
-    const release = () => {
-      if (!held.delete(name)) return;
-      button.classList.remove('held');
-      sendCommand();
-    };
-    button.addEventListener('pointerdown', (e) => {
-      button.setPointerCapture(e.pointerId); // keep walking if the finger drifts off the button
-      press();
-    });
-    for (const event of ['pointerup', 'pointercancel', 'lostpointercapture', 'blur']) {
-      button.addEventListener(event, release);
-    }
-    // Keyboard: hold Enter or Space on the button.
-    button.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') press(); });
-    button.addEventListener('keyup', release);
-    button.addEventListener('contextmenu', (e) => e.preventDefault()); // long press opens a menu on Android
-    // Leaving the page must not leave the robot walking.
-    window.addEventListener('blur', release);
-    document.addEventListener('visibilitychange', release);
-  }
+  });
 
   el('pause').addEventListener('click', () => setPaused(!app.paused));
   el('reset').addEventListener('click', () => { sim.reset(); setPaused(false); });

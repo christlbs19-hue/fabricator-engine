@@ -14,12 +14,13 @@ const GAIT_EVERY = 0.005;     // s. New motor targets 200 times a second, like a
 const SPEED_SMOOTHING = 0.5;  // s. The body surges with each step; show the average
 
 export class HexapodSim {
-  constructor(mujoco, robot) {
+  /** walker: decides the 18 motor angles. Milestone 3 swaps in a circuit board here. */
+  constructor(mujoco, robot, walker = new TripodGait(robot, GAIT)) {
     this.mj = mujoco;
     this.robot = robot;
     this.model = mujoco.MjModel.from_xml_string(buildHexapodXML(robot));
     this.data = new mujoco.MjData(this.model);
-    this.gait = new TripodGait(robot, GAIT);
+    this.gait = walker;
 
     const id = (type, name) => mujoco.mj_name2id(this.model, type.value, name);
     const T = mujoco.mjtObj;

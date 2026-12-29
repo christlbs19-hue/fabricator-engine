@@ -7,6 +7,7 @@ import { LegSim } from './physics/legSim.js';
 import { LegScene } from './render/scene.js';
 import { setupControls } from './ui/controls.js';
 import { showReadouts } from './ui/readouts.js';
+import { keepOffline } from './ui/keepOffline.js';
 
 const PHYSICS_CHUNK = 0.001; // s, two MuJoCo steps of 0.5 ms
 const MAX_CATCH_UP = 0.05;   // s, see below
@@ -51,7 +52,7 @@ async function start() {
   requestAnimationFrame(frame);
 }
 
-start().catch((error) => {
+start().then(keepOffline).catch((error) => {
   console.error(error);
   document.getElementById('loading').textContent = `Could not start: ${error.message ?? error}`;
 });

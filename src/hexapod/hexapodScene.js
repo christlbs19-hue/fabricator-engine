@@ -41,6 +41,10 @@ export class HexapodScene extends LegScene {
     });
   }
 
+  motorColor(state, a) {
+    return state.motorsAtLimit[a] ? MOTOR_AT_LIMIT : MOTOR_OK;
+  }
+
   draw(state) {
     const { geom_xpos: pos, geom_xmat: rot } = this.sim.data;
     for (const { index: i, mesh } of [...this.geomMeshes, ...this.motorMeshes]) {
@@ -56,7 +60,7 @@ export class HexapodScene extends LegScene {
       if (foot >= 0) mesh.material.color.setHex(FOOT_COLORS[state.feet[foot]]);
     }
     this.motorMeshes.forEach(({ mesh }, a) =>
-      mesh.material.color.setHex(state.motorsAtLimit[a] ? MOTOR_AT_LIMIT : MOTOR_OK));
+      mesh.material.color.setHex(this.motorColor(state, a)));
 
     // Move the camera along with the body. (MuJoCo's y is Three.js's -z.)
     const step = new THREE.Vector3(state.x, 0, -state.y).sub(this.follow);

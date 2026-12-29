@@ -70,7 +70,25 @@ button:disabled { opacity: 0.5; }
 .feet [data-state='grip'] { color: #6ee7a8; }
 .feet [data-state='slip'] { color: #ff8a8a; }
 
+/* Electronics page */
+main.coding { grid-template-columns: 1fr minmax(320px, 46%); }
+.coding .panel > * { min-width: 0; }
+#run { background: #2563eb; }
+.picker { grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+select { min-height: 48px; border: 0; border-radius: 8px; padding: 0 12px; background: #3a4860; color: inherit; font: inherit; }
+.editor { display: flex; height: 320px; border-radius: 8px; background: #141a24; overflow: hidden; }
+.editor > *, .messages { font: 14px/20px ui-monospace, 'Roboto Mono', monospace; }
+#line-numbers { padding: 8px; color: #8291aa; text-align: right; overflow: hidden; user-select: none; -webkit-user-select: none; }
+#code { flex: 1; min-width: 0; padding: 8px 8px 8px 0; border: 0; background: transparent; color: inherit; resize: none; white-space: pre; overflow: auto; outline-offset: -3px; }
+.messages { height: 120px; padding: 8px; border-radius: 8px; background: #141a24; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; }
+.messages.tall { height: 360px; white-space: pre; overflow-wrap: normal; }
+.messages .error { color: #ff8a8a; }
+#status[data-state='error'], #status[data-state='stuck'] { color: #ff8a8a; }
+#status[data-state='running'] { color: #6ee7a8; }
+summary { min-height: 48px; display: flex; align-items: center; font-weight: 600; cursor: pointer; }
+
 /* Tablet held upright: picture on top, controls below. */
 @media (orientation: portrait) {
-  main { grid-template-columns: 1fr; grid-template-rows: 45dvh 1fr; }
+  main, main.coding { grid-template-columns: 1fr; grid-template-rows: 45dvh 1fr; }
+  main.coding { grid-template-rows: 38dvh 1fr; } /* leaves more room for the code */
 }

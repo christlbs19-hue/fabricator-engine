@@ -19,7 +19,8 @@ export function buildHexapodXML(robot) {
   const joint = (name, axis, i) => {
     const [lo, hi] = LIMITS[name];
     return `<joint name="${name}_${i}" type="hinge" axis="${axis}"
-      range="${(lo - 5) * DEG} ${(hi + 5) * DEG}" armature="${motor.rotorInertia}"/>`;
+      range="${(lo - 5) * DEG} ${(hi + 5) * DEG}" armature="${motor.rotorInertia}"
+      frictionloss="${motor.gearFriction ?? 0}"/>`;
   };
   // A motor's housing: a small cylinder lying along the axis it turns.
   const housing = (name, i, pos, turn) =>

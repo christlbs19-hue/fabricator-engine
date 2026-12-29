@@ -41,6 +41,25 @@ parts.js ──► buildModel.js ──► legSim.js ──► scene.js     (3D 
 | `src/hexapod/` | The page itself: 3D view, buttons, sliders and readouts |
 | `tests/hexapod.test.js` | Checks standing, walking, turning, slipping and collapsing |
 
+### The electronics page
+
+`electronics.html` lets you program the hexapod in Python, on a virtual Raspberry Pi Pico.
+
+```
+your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wiredRobot.js (physics)
+```
+
+| File in `src/electronics/` | Job |
+|---|---|
+| `programs/` | The five example programs |
+| `python/robot.py` | Helpers for your programs: `move`, `place_foot`, `stand_up`, `pressed` |
+| `python/pca9685.py` | Python driver for the servo boards |
+| `python/machine.py`, `python/_setup.py` | Stand in for the real Pico's pins and clock |
+| `pico.js`, `pca9685.js`, `wiring.js` | The virtual hardware |
+| `picoLink.js`, `worker.js`, `picoService.js` | Run the Pico outside the page, so it can't freeze |
+| `wiredRobot.js` | The hexapod, driven by servo pulses |
+| `main.js`, `editor.js`, `programs.js`, `electronicsScene.js` | The page itself |
+
 ### The bracket page
 
 `bracket.html` is a separate page: sliders → exact shape → mass and an STL file to 3D print.

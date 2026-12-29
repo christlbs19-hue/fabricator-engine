@@ -9,6 +9,7 @@
     "test": "node --test"
   },
   "dependencies": {
+    "@micropython/micropython-webassembly-pyscript": "^1.29.0-6",
     "@mujoco/mujoco": "^4.2.0",
     "replicad": "^1.2.2",
     "replicad-opencascadejs": "^1.2.1",

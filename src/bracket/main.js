@@ -5,6 +5,7 @@ import { BRACKET, BRACKET_RANGES } from '../parts/brackets.js';
 import { loadCad } from '../cad/loadCad.js';
 import { buildBracket, bracketMass, bracketMesh, bracketSTL } from '../cad/bracket.js';
 import { BracketScene } from './bracketScene.js';
+import { keepOffline } from '../ui/keepOffline.js';
 
 const MM = 1000; // the screen shows mm, the code uses metres
 const el = (id) => document.getElementById(id);
@@ -75,7 +76,7 @@ async function start() {
   el('loading').remove();
 }
 
-start().catch((error) => {
+start().then(keepOffline).catch((error) => {
   console.error(error);
   el('loading').textContent = `Could not start: ${error.message ?? error}`;
 });

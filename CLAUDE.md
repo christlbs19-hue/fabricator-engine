@@ -11,8 +11,10 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 ## Roadmap
 1. One robot leg with real motor limits (**built, online and works for me; tablet smoothness not confirmed yet**)
    - Side test: adjustable bracket with STL export (**built, waiting for my tablet check**)
-2. Six-legged hexapod that walks (**built, waiting for my tablet check**)
+2. Six-legged hexapod that walks (**built, online and works for me; tablet frame rate not noted yet**)
 3. Virtual electronics running code that controls the motors
+   - Part one: Pico, servo boards, Python programs (**built, waiting for my tablet check**)
+   - Part two: battery, wiring, balance sensors
 4. Stress analysis by material and thickness
 5. Export: 3D-print files, PCB files, parts list
 
@@ -28,7 +30,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - SI units inside the code (m, kg, N·m, rad). Degrees only at the UI edge.
 - Part data lives in `src/parts/parts.js`, not in physics or rendering code.
 - Physics code never imports graphics, so tests can run it.
-- Few dependencies: MuJoCo, Three.js, Replicad (with its OpenCascade engine), Vite. Tests use Node's own runner.
+- Few dependencies: MuJoCo, Three.js, Replicad (with its OpenCascade engine), MicroPython, Vite. Tests use Node's own runner.
 
 ## Commands
 `npm run dev`, `npm test`, `npm run build`. Pushing to `main` publishes the site.
@@ -53,7 +55,18 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   Its body has a free joint, so it can fall. 1 ms steps are enough here; a test checks for creep.
 - **Hexapod motors have weight** (60 g each, `motorBody` in `parts/hexapod.js`).
 
+- **Programs run in real MicroPython**, inside a web worker, so Stop always works.
+  One fresh worker per run: MicroPython uses globals, so two copies in one place corrupt
+  each other (the tests use threads for the same reason).
+- **The Pico runs on robot time**, not real time (`python/_setup.py`), about 40 ms ahead of
+  the physics, so its orders arrive in time. `asyncio.run(` is turned into `await asyncio.run(`.
+- **Servo boards keep their memory** when a program stops, like real ones. Reset clears it.
+- **Fast loading:** each page starts its engine download early (`vite.config.js`), and
+  `public/sw.js` keeps files on the device. Only files with a hash in their name are served
+  from the saved copy first, so updates always show up.
+
 ## Known simplifications
+- The Pico runs much faster than a real one, and I2C takes no time. No battery yet.
 - The hexapod walks on flat ground only, and its legs can pass through each other.
 - Bracket mass assumes solid PLA; a print with infill weighs less. The bracket is not
   on the robot yet and has no strength check.

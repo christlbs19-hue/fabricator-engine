@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Fabricator Engine: electronics</title>
+    <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 2l7 5-6 7' fill='none' stroke='%233b82f6' stroke-width='3'/></svg>" />
+  </head>
+  <body>
+    <main class="coding">
+      <div class="stage">
+        <canvas id="view" aria-label="3D view of the six-legged robot"></canvas>
+        <p id="loading">Loading physics engine…</p>
+      </div>
+
+      <section class="panel">
+        <div class="buttons drive">
+          <button id="run" disabled>Run</button>
+          <button id="stop" disabled>Stop</button>
+          <button id="reset">Reset</button>
+        </div>
+        <p class="wide" role="status"><b id="status">Loading…</b></p>
+
+        <label class="picker">Program <select id="program"></select></label>
+        <div class="editor">
+          <pre id="line-numbers" aria-hidden="true"></pre>
+          <textarea id="code" aria-label="Python program" spellcheck="false" autocapitalize="off"
+                    autocomplete="off" autocorrect="off" wrap="off"></textarea>
+        </div>
+        <div class="buttons">
+          <button id="indent">Indent (4 spaces)</button>
+          <button id="restore">Restore original</button>
+        </div>
+
+        <h2>Messages</h2>
+        <pre id="messages" class="messages" tabindex="0"></pre>
+
+        <h2>Buttons wired to the Pico</h2>
+        <div class="buttons drive">
+          <button id="left">↺ Left</button>
+          <button id="forward">Forward</button>
+          <button id="right">Right ↻</button>
+          <button id="back">Back</button>
+        </div>
+        <p class="note">They only do something if your program reads them, like “5. Walk”.</p>
+
+        <div class="readouts">
+          <p>Light <b id="led">–</b></p>
+          <p>Motors on <b id="motors-on">–</b></p>
+          <p>Real speed <b id="real-speed">–</b></p>
+          <p>Tilt <b id="tilt">–</b></p>
+          <p>Motors at limit <b id="limited">–</b></p>
+          <p>Frames per second <b id="fps">–</b></p>
+        </div>
+
+        <details>
+          <summary>Look inside robot.py</summary>
+          <p class="note">The helper file your programs import. It is read-only here.</p>
+          <pre id="library" class="messages tall" tabindex="0"></pre>
+        </details>
+
+        <a class="page-link" href="./hexapod.html">← Six-legged robot</a>
+        <p class="note">Runs <a href="https://micropython.org">MicroPython</a> (MIT licence). Your changes are saved on this device only.</p>
+      </section>
+    </main>
+    <script type="module" src="/src/electronics/main.js"></script>
+  </body>
+</html>
