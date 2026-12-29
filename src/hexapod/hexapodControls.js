@@ -1,23 +1,10 @@
 // hexapodControls.js — hold-to-walk buttons and sliders. They only call methods on the sim.
 
+import { setupSlider } from '../ui/slider.js';
 import { setupHoldButtons } from '../ui/holdButtons.js';
 import { GAIT, HEXAPOD_RANGES } from '../parts/hexapod.js';
 
 const el = (id) => document.getElementById(id);
-
-/** scale: what to multiply the real value by for the screen (metres → mm is 1000). */
-function setupSlider(id, range, { unit, digits = 0, scale = 1 }, startValue, onChange) {
-  const input = el(id);
-  const toScreen = (v) => Number((v * scale).toFixed(3));
-  const show = () => (el(`${id}-value`).textContent = `${Number(input.value).toFixed(digits)} ${unit}`);
-  Object.assign(input, { min: toScreen(range.min), max: toScreen(range.max), step: toScreen(range.step) });
-  input.value = toScreen(startValue);
-  show();
-  input.addEventListener('input', () => {
-    show();
-    onChange(Number(input.value) / scale);
-  });
-}
 
 export function setupControls(sim, app) {
   const { robot } = sim;

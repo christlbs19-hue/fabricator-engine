@@ -38,7 +38,7 @@ export function picoService(post) {
       post({ type: 'started' }); // first: a program that never waits keeps us busy from here on
       pico.start(message.code);
     } else if (message.type === 'advance') {
-      for (const [pin, value] of Object.entries(message.pins)) pico.pins[pin] = value;
+      pico.setInputs(message.inputs);
       const changes = await pico.advanceTo(message.time);
       post({
         type: 'advanced',

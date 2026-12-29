@@ -24,22 +24,30 @@ async function startPico(code, registers) {
   return pico;
 }
 
-/** Pico and robot together, the way the page runs them. */
+/** Pico and robot together, the way the page runs them: no power, no Pico. */
 async function runRobot(code, seconds, { hold = () => [], robot = new WiredRobot(mujoco), registers } = {}) {
-  const pico = await startPico(code, registers);
-  const begin = robot.time;
+  let pico = await startPico(code, registers);
+  let begin = robot.time;
+  let restarts = 0;
   const states = [];
   for (let t = 0; t < seconds; t += 0.02) {
     const held = hold(t);
     const pins = Object.fromEntries(
       Object.entries(BUTTON_PINS).map(([name, pin]) => [pin, held.includes(name) ? 1 : 0]));
-    const changes = await pico.advanceTo((t + 0.04) * 1000, pins);
+    if (!robot.power.picoOn) {
+      pico = null;
+    } else if (!pico) {
+      pico = await startPico(code);
+      begin = robot.time;
+      restarts++;
+    }
+    const changes = !pico ? [] : await pico.advanceTo((robot.time - begin + 0.04) * 1000, { pins, ...robot.readSensors() });
     robot.sendPulses(changes.map((c) => ({ time: begin + c.time / 1000, pulses: c.pulses })));
     robot.advance(0.02);
     states.push(robot.readState());
   }
-  assert.equal(pico.error, undefined, pico.error?.text);
-  return { pico, robot, printed: pico.printed, states, last: states.at(-1) };
+  assert.equal(pico?.error, undefined, pico?.error?.text);
+  return { pico, robot, restarts, printed: pico?.printed, states, last: states.at(-1) };
 }
 
 test('servo board: starts off, and turns registers into pulses', () => {
@@ -142,4 +150,75 @@ test('walk: backward and both turns', async () => {
   assert.ok((await go('back')).x < -0.2);
   assert.ok((await go('left')).headingDeg > 45);
   assert.ok((await go('right')).headingDeg < -45);
+});
+
+// ---- Part two: battery, wiring and balance sensor ------------------------------
+
+const fastStandUp = programs['3-stand-up.py'].replace('SECONDS = 1.5', 'SECONDS = 0.2');
+function robotWith(settings) {
+  const robot = new WiredRobot(mujoco);
+  Object.assign(robot.power, settings);
+  robot.reset();
+  return robot;
+}
+
+test('standing up fast restarts the Pico on shared wiring, but not on separate wiring', async () => {
+  assert.notEqual(fastStandUp, programs['3-stand-up.py']);
+  const shared = await runRobot(fastStandUp, 3, { robot: robotWith({ wiring: 'shared' }) });
+  assert.ok(shared.restarts >= 1, `${shared.restarts} restarts`);
+  const separate = await runRobot(fastStandUp, 3, { robot: robotWith({ wiring: 'separate' }) });
+  assert.equal(separate.restarts, 0);
+  assert.ok(separate.last.z > 0.125);
+});
+
+test('standing up slowly works on both, and shared wiring can also walk', async () => {
+  for (const wiring of ['shared', 'separate']) {
+    const { restarts, last } = await runRobot(programs['5-walk.py'], 6, {
+      robot: robotWith({ wiring }), hold: (t) => (t > 2 ? ['forward'] : []),
+    });
+    assert.equal(restarts, 0, wiring);
+    assert.ok(last.x > 0.25, `${wiring}: ${last.x}`);
+  }
+});
+
+test('a nearly empty battery makes weak motors struggle', async () => {
+  const walk = async (charge) => {
+    const robot = robotWith({ charge });
+    robot.setRatedTorque(0.45);
+    const { states } = await runRobot(programs['5-walk.py'], 8, { robot, hold: (t) => (t > 2 ? ['forward'] : []) });
+    const walking = states.slice(150);
+    return walking.reduce((sum, s) => sum + s.motorsAtLimit.filter(Boolean).length, 0) / walking.length;
+  };
+  const [full, empty] = [await walk(1), await walk(0.03)];
+  assert.ok(empty > 2 * full, `motors at their limit: full ${full.toFixed(2)}, empty ${empty.toFixed(2)}`);
+});
+
+test('battery check: prints the real voltage and warns when it is low', async () => {
+  const full = await runRobot(programs['6-battery-check.py'], 4);
+  assert.match(full.printed[0], /battery: 8\.\d\d V/);
+  assert.ok(!full.printed.some((line) => line.includes('LOW')));
+  const low = await runRobot(programs['6-battery-check.py'], 4, { robot: robotWith({ charge: 0.05 }) });
+  assert.match(low.printed.at(-1), /LOW!/);
+});
+
+test('tilt: the sensor measures the slope to within 1°', async () => {
+  const robot = new WiredRobot(mujoco);
+  robot.setSlope(10);
+  const { printed } = await runRobot(programs['7-tilt.py'], 3.5, { robot });
+  const [nose, left] = printed.at(-1).match(/-?\d+\.\d/g).map(Number);
+  assert.ok(Math.abs(nose - 10) < 1, printed.at(-1));
+  assert.ok(Math.abs(left) < 1, printed.at(-1));
+});
+
+test('stay level: keeps the body within 2° on a 10° slope, up or down', async () => {
+  for (const slope of [10, -10]) {
+    const robot = new WiredRobot(mujoco);
+    robot.setSlope(slope);
+    const plain = await runRobot(programs['3-stand-up.py'], 3, { robot });
+    assert.ok(plain.last.tiltDeg > 8, 'without the program it leans with the ground');
+    const level = await runRobot(programs['8-stay-level.py'], 6, { robot, registers: plain.pico.registers });
+    const worst = Math.max(...level.states.slice(-100).map((s) => s.tiltDeg));
+    assert.ok(worst < 2, `slope ${slope}: tilt ${worst.toFixed(1)}°`);
+    assert.ok(level.last.z > 0.09);
+  }
 });

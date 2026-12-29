@@ -12,6 +12,15 @@ export class ElectronicsScene extends HexapodScene {
     super(canvas, mujoco, sim);
     this.boards = this.buildBoards();
     this.world.add(this.boards);
+
+    // Robot and floor go into one group, so a slope can turn them together.
+    this.ground = new THREE.Group();
+    this.ground.add(this.world, this.floor);
+    this.scene.add(this.ground);
+  }
+
+  placeOnScreen(point) {
+    return point.applyEuler(this.ground.rotation);
   }
 
   /** Decoration only: they weigh nothing extra (the body's mass includes electronics). */
@@ -28,15 +37,17 @@ export class ElectronicsScene extends HexapodScene {
       group.add(mesh);
       return mesh;
     };
-    // The two servo boards, left and right, and the Pico between them
+    // The two servo boards, left and right, the Pico between them, the sensor behind it
     for (const y of [0.034, -0.034]) add([0.062, 0.025, 0.003], [-0.02, y, top + 0.003], 0x1d4ed8);
     add([0.051, 0.021, 0.003], [-0.02, 0, top + 0.003], 0x15803d);
     add([0.012, 0.012, 0.002], [-0.02, 0, top + 0.005], 0x111827); // its processor
+    add([0.02, 0.016, 0.003], [-0.075, 0, top + 0.003], 0x6d28d9);
     this.led = add([0.007, 0.007, 0.005], [0.022, 0, top + 0.004], LED_OFF); // drawn oversized
     return group;
   }
 
   draw(state) {
+    this.ground.rotation.z = THREE.MathUtils.degToRad(state.slope); // uphill = the front goes up
     const b = this.sim.ids.body;
     const { xpos, xmat } = this.sim.data;
     const r = xmat.slice(9 * b, 9 * b + 9);

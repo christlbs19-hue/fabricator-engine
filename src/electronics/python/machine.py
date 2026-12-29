@@ -1,5 +1,5 @@
 # machine.py — stands in for the real "machine" module, which controls the Pico's pins.
-# Only the parts this robot needs: Pin and I2C.
+# Only the parts this robot needs: Pin, ADC and I2C.
 import _board
 
 
@@ -31,6 +31,18 @@ class Pin:
 
     def toggle(self):
         self.value(1 - self.value())
+
+
+class ADC:
+    """Measures a voltage from 0 to 3.3 V as a number from 0 to 65535."""
+
+    def __init__(self, pin):
+        self.number = pin.number if isinstance(pin, Pin) else pin
+        if self.number not in (26, 27, 28):
+            raise ValueError("only pins 26, 27 and 28 can measure voltage")
+
+    def read_u16(self):
+        return _board.read_adc(self.number)
 
 
 class I2C:

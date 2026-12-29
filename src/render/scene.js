@@ -20,8 +20,8 @@ export class LegScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1b2330);
-    this.scene.fog = new THREE.Fog(0x1b2330, 1, 4); // fade the floor into the background
+    this.scene.background = new THREE.Color(0x14171c);
+    this.scene.fog = new THREE.Fog(0x14171c, 1, 4); // fade the floor into the background
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.2));
     const sun = new THREE.DirectionalLight(0xffffff, 2);
     sun.position.set(0.5, 1, 0.8);
@@ -55,9 +55,9 @@ export class LegScene {
     const tile = document.createElement('canvas');
     tile.width = tile.height = 128;
     const pen = tile.getContext('2d');
-    pen.fillStyle = '#2b3648';
+    pen.fillStyle = '#1f242b';
     pen.fillRect(0, 0, 128, 128);
-    pen.strokeStyle = '#5f769a';
+    pen.strokeStyle = '#454f5c';
     pen.lineWidth = 4;
     pen.strokeRect(0, 0, 128, 128);
 

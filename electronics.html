@@ -3,65 +3,110 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Fabricator Engine: electronics</title>
+    <meta name="theme-color" content="#14171c" />
+    <title>Program · Fabricator Engine</title>
     <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 2l7 5-6 7' fill='none' stroke='%233b82f6' stroke-width='3'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0913a' stroke-width='2.5'><path d='M7 4l9 7-7 9'/><circle cx='7' cy='4' r='2.5'/><circle cx='16' cy='11' r='2.5'/><circle cx='9' cy='20' r='2.5'/></svg>" />
   </head>
   <body>
+    <!-- navigation -->
     <main class="coding">
       <div class="stage">
         <canvas id="view" aria-label="3D view of the six-legged robot"></canvas>
+        <dl class="hud">
+          <div><dt>Battery</dt><dd id="volts">–</dd></div>
+          <div><dt>Current</dt><dd id="amps">–</dd></div>
+          <div><dt>Charge</dt><dd id="charge-left">–</dd></div>
+          <div><dt>Tilt</dt><dd id="tilt">–</dd></div>
+          <div><dt>Speed</dt><dd id="real-speed">–</dd></div>
+        </dl>
+        <!-- Hold these to walk -->
+        <div class="pad" role="group" aria-label="Hold to walk">
+          <button id="left" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+          <button id="forward" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 12l7-7 7 7"/></svg></button>
+          <button id="right" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
+          <button id="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7"/></svg></button>
+        </div>
         <p id="loading">Loading physics engine…</p>
       </div>
 
       <section class="panel">
-        <div class="buttons drive">
-          <button id="run" disabled>Run</button>
-          <button id="stop" disabled>Stop</button>
+        <div class="toolbar three">
+          <button id="run" class="primary" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M7 4l13 8-13 8z"/></svg>Run</button>
+          <button id="stop" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path class="solid" d="M6 6h12v12H6z"/></svg>Stop</button>
           <button id="reset">Reset</button>
         </div>
-        <p class="wide" role="status"><b id="status">Loading…</b></p>
+        <p class="status" id="status" role="status">Loading…</p>
 
-        <label class="picker">Program <select id="program"></select></label>
-        <div class="editor">
-          <pre id="line-numbers" aria-hidden="true"></pre>
-          <textarea id="code" aria-label="Python program" spellcheck="false" autocapitalize="off"
-                    autocomplete="off" autocorrect="off" wrap="off"></textarea>
-        </div>
-        <div class="buttons">
-          <button id="indent">Indent (4 spaces)</button>
-          <button id="restore">Restore original</button>
+        <div class="tabs" role="tablist" aria-label="Parts of this page">
+          <button role="tab" aria-controls="tab-code">Code</button>
+          <button role="tab" aria-controls="tab-power">Power</button>
+          <button role="tab" aria-controls="tab-library">robot.py</button>
         </div>
 
-        <h2>Messages</h2>
-        <pre id="messages" class="messages" tabindex="0"></pre>
-
-        <h2>Buttons wired to the Pico</h2>
-        <div class="buttons drive">
-          <button id="left">↺ Left</button>
-          <button id="forward">Forward</button>
-          <button id="right">Right ↻</button>
-          <button id="back">Back</button>
-        </div>
-        <p class="note">They only do something if your program reads them, like “5. Walk”.</p>
-
-        <div class="readouts">
-          <p>Light <b id="led">–</b></p>
-          <p>Motors on <b id="motors-on">–</b></p>
-          <p>Real speed <b id="real-speed">–</b></p>
-          <p>Tilt <b id="tilt">–</b></p>
-          <p>Motors at limit <b id="limited">–</b></p>
-          <p>Frames per second <b id="fps">–</b></p>
+        <div id="tab-code" role="tabpanel" aria-label="Code">
+          <label class="picker">Program <select id="program"></select></label>
+          <div class="editor">
+            <pre id="line-numbers" aria-hidden="true"></pre>
+            <div class="code-area">
+              <pre id="code-colors" aria-hidden="true"></pre>
+              <textarea id="code" aria-label="Python program" spellcheck="false" autocapitalize="off"
+                        autocomplete="off" autocorrect="off" wrap="off"></textarea>
+            </div>
+          </div>
+          <div class="toolbar two small">
+            <button id="indent">Indent</button>
+            <button id="restore">Restore original</button>
+          </div>
+          <h2>Messages</h2>
+          <pre id="messages" class="messages" tabindex="0"></pre>
+          <p class="note">The arrows on the picture are buttons wired to the Pico. They only do something if your program reads them, like “5. Walk”. Your changes are saved on this device only.</p>
         </div>
 
-        <details>
-          <summary>Look inside robot.py</summary>
-          <p class="note">The helper file your programs import. It is read-only here.</p>
+        <div id="tab-power" role="tabpanel" aria-label="Power" hidden>
+          <section>
+            <h2>Current, last 10 seconds</h2>
+            <canvas id="current-graph" class="graph" role="img" aria-label="Graph of the current from the battery. The value now is shown on the 3D picture."></canvas>
+            <button id="replace-fuse" class="primary" hidden>Replace the fuse</button>
+          </section>
+          <section>
+            <h2>Battery</h2>
+            <div id="battery" class="choice" role="radiogroup" aria-label="Battery size"></div>
+            <label>Charge <output id="charge-value"></output><input id="charge" type="range" /></label>
+          </section>
+          <section>
+            <h2>Wiring</h2>
+            <div id="wiring" class="choice" role="radiogroup" aria-label="Wiring"></div>
+            <p id="wiring-note" class="note"></p>
+          </section>
+          <section>
+            <h2>Fuse</h2>
+            <div id="fuse" class="choice" role="radiogroup" aria-label="Fuse"></div>
+          </section>
+          <section>
+            <h2>Motors and ground</h2>
+            <label>Motor strength at 7.4 V <output id="strength-value"></output><input id="strength" type="range" /></label>
+            <label>Ground slope <output id="slope-value"></output><input id="slope" type="range" /></label>
+          </section>
+          <section>
+            <h2>Live</h2>
+            <dl class="facts">
+              <div><dt>At the motors</dt><dd id="motor-volts">–</dd></div>
+              <div><dt>Pico</dt><dd id="pico">–</dd></div>
+              <div><dt>Light</dt><dd id="led">–</dd></div>
+              <div><dt>Motors on</dt><dd id="motors-on">–</dd></div>
+              <div><dt>Motors at limit</dt><dd id="limited">–</dd></div>
+              <div><dt>Frames per second</dt><dd id="fps">–</dd></div>
+            </dl>
+          </section>
+          <p class="note">Battery, fuse and motor numbers are realistic guesses. Don’t choose real parts with them.</p>
+        </div>
+
+        <div id="tab-library" role="tabpanel" aria-label="robot.py" hidden>
+          <p class="note">The helper file your programs import. Read-only.</p>
           <pre id="library" class="messages tall" tabindex="0"></pre>
-        </details>
-
-        <a class="page-link" href="./hexapod.html">← Six-legged robot</a>
-        <p class="note">Runs <a href="https://micropython.org">MicroPython</a> (MIT licence). Your changes are saved on this device only.</p>
+          <p class="note">Runs <a href="https://micropython.org">MicroPython</a> (MIT licence).</p>
+        </div>
       </section>
     </main>
     <script type="module" src="/src/electronics/main.js"></script>

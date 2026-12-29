@@ -6,14 +6,17 @@
 # Joints: SWING turns the leg forward and back, LIFT raises the thigh, KNEE bends it.
 # Distances are in metres: x = forward, y = left, z = up.
 import asyncio, math
-from machine import Pin, I2C
+from machine import Pin, ADC, I2C
 from pca9685 import PCA9685
+from mpu6050 import MPU6050
 
 SWING, LIFT, KNEE = 0, 1, 2
 
 # --- Wiring ---------------------------------------------------------------
 i2c = I2C(0, sda=Pin(4), scl=Pin(5), freq=400_000)
 servo_boards = (PCA9685(i2c, 0x40), PCA9685(i2c, 0x41))  # left legs, right legs
+balance = MPU6050(i2c)
+battery_pin = ADC(26)
 led = Pin("LED", Pin.OUT)
 buttons = {
     "forward": Pin(10, Pin.IN, Pin.PULL_DOWN),
@@ -36,6 +39,19 @@ MIDDLE = (0, 60, 90)  # the angle each kind of servo has at a 1500 us pulse
 
 def pressed(name):
     return buttons[name].value() == 1
+
+
+def battery_volts():
+    """Battery voltage. Two resistors divide it by 3, because a pin survives only 3.3 V."""
+    return battery_pin.read_u16() / 65535 * 3.3 * 3
+
+
+def tilt():
+    """(nose up, left side up) in degrees. 0, 0 means level."""
+    x, y, z = balance.acceleration()
+    nose = math.atan2(x, math.sqrt(y * y + z * z))
+    left = math.atan2(y, z)
+    return math.degrees(nose), math.degrees(left)
 
 
 def move(leg, joint, degrees):

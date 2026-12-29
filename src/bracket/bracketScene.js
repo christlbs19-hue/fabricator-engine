@@ -10,14 +10,14 @@ export class BracketScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x1b2330);
+    this.scene.background = new THREE.Color(0x14171c);
     this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.2));
     const sun = new THREE.DirectionalLight(0xffffff, 2);
     sun.position.set(40, -60, 100);
     this.scene.add(sun);
 
     // One grid square is 10 mm, so you can judge the size by eye.
-    const grid = new THREE.GridHelper(200, 20, 0x5f769a, 0x35435a);
+    const grid = new THREE.GridHelper(200, 20, 0x566170, 0x2e3640);
     grid.rotation.x = Math.PI / 2; // GridHelper is made for y-up
     grid.position.z = -0.1;        // just below the part, or the two would flicker
     this.scene.add(grid);

@@ -28,10 +28,33 @@ const loadEnginesEarly = {
   },
 };
 
+// The same bar on top of every page. Each page has the line <!-- navigation -->.
+const PAGES = [
+  ['index.html', 'Leg'],
+  ['hexapod.html', 'Hexapod'],
+  ['electronics.html', 'Program'],
+  ['bracket.html', 'Bracket'],
+];
+const navigation = {
+  name: 'navigation',
+  transformIndexHtml: {
+    order: 'pre',
+    handler(html, { path }) {
+      const here = path === '/' ? 'index.html' : path.slice(1);
+      const links = PAGES.map(([file, name]) =>
+        `<a href="./${file}"${file === here ? ' aria-current="page"' : ''}>${name}</a>`).join('');
+      return html.replace('<!-- navigation -->', `<header class="top">
+      <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l9 7-7 9"/><circle cx="7" cy="4" r="2.5"/><circle cx="16" cy="11" r="2.5"/><circle cx="9" cy="20" r="2.5"/></svg><b>Fabricator</b></span>
+      <nav aria-label="Pages">${links}</nav>
+    </header>`);
+    },
+  },
+};
+
 export default defineConfig({
   // Relative paths, so the site works at <you>.github.io/<any-repo-name>/
   base: './',
-  plugins: [loadEnginesEarly],
+  plugins: [navigation, loadEnginesEarly],
   worker: { format: 'es' },
   // MuJoCo and the CAD engine find their .wasm file next to their own .js file.
   // Vite's dev-server pre-bundling would move the .js and break that, so leave them alone.

@@ -41,6 +41,11 @@ export class HexapodScene extends LegScene {
     });
   }
 
+  /** The electronics page tilts the ground, which moves the robot on the screen. */
+  placeOnScreen(point) {
+    return point;
+  }
+
   motorColor(state, a) {
     return state.motorsAtLimit[a] ? MOTOR_AT_LIMIT : MOTOR_OK;
   }
@@ -63,7 +68,7 @@ export class HexapodScene extends LegScene {
       mesh.material.color.setHex(this.motorColor(state, a)));
 
     // Move the camera along with the body. (MuJoCo's y is Three.js's -z.)
-    const step = new THREE.Vector3(state.x, 0, -state.y).sub(this.follow);
+    const step = this.placeOnScreen(new THREE.Vector3(state.x, 0, -state.y)).sub(this.follow);
     this.follow.add(step);
     this.camera.position.add(step);
     this.controls.target.add(step);

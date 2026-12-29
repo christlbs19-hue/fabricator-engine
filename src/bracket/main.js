@@ -5,26 +5,11 @@ import { BRACKET, BRACKET_RANGES } from '../parts/brackets.js';
 import { loadCad } from '../cad/loadCad.js';
 import { buildBracket, bracketMass, bracketMesh, bracketSTL } from '../cad/bracket.js';
 import { BracketScene } from './bracketScene.js';
+import { setupSlider } from '../ui/slider.js';
 import { keepOffline } from '../ui/keepOffline.js';
 
 const MM = 1000; // the screen shows mm, the code uses metres
 const el = (id) => document.getElementById(id);
-
-function setupSlider(name, size, onChange) {
-  const input = el(name);
-  const range = BRACKET_RANGES[name];
-  const toMM = (metres) => Number((metres * MM).toFixed(3)); // hides rounding dust like 4.000000001
-  const show = () => (el(`${name}-value`).textContent = `${input.value} mm`);
-  Object.assign(input, { min: toMM(range.min), max: toMM(range.max), step: toMM(range.step) });
-  input.value = toMM(size[name]);
-  input.disabled = false;
-  show();
-  input.addEventListener('input', () => {
-    size[name] = Number(input.value) / MM;
-    show();
-    onChange();
-  });
-}
 
 function saveFile(blob, filename) {
   const link = document.createElement('a');
@@ -63,7 +48,13 @@ async function start() {
     });
   }
 
-  for (const name of Object.keys(BRACKET_RANGES)) setupSlider(name, size, requestRebuild);
+  for (const [name, range] of Object.entries(BRACKET_RANGES)) {
+    const digits = name === 'length' ? 0 : 1;
+    setupSlider(name, range, { unit: 'mm', scale: MM, digits }, size[name], (value) => {
+      size[name] = value;
+      requestRebuild();
+    });
+  }
   rebuild();
 
   el('download').addEventListener('click', () => {

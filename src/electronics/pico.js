@@ -8,7 +8,8 @@
 
 import { loadMicroPython } from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
 import { Pca9685 } from './pca9685.js';
-import { LED_PIN, SERVO_BOARDS, outputOf } from './wiring.js';
+import { Mpu6050 } from './mpu6050.js';
+import { LED_PIN, BATTERY_PIN, BATTERY_DIVIDER, SENSOR, SERVO_BOARDS, outputOf } from './wiring.js';
 
 const MOTORS = 18;
 const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
@@ -44,6 +45,8 @@ export class Pico {
     this.clock = 0;       // ms since the program started
     this.wakeAt = null;   // ms, when Python wants to run next
     this.pins = new Array(30).fill(0);
+    this.battery = 0;     // V
+    this.sensor = new Mpu6050();
     this.plugInBoards();
     this.state = 'ready'; // → running → finished or error
     this.lastSent = '';
@@ -56,17 +59,32 @@ export class Pico {
 
   /** What the Python side (python/machine.py and python/_setup.py) may touch. */
   hardware() {
-    const chip = (address) => this.chips[SERVO_BOARDS.indexOf(address)];
+    const chip = (address) => (address === SENSOR ? this.sensor : this.chips[SERVO_BOARDS.indexOf(address)]);
     return {
       ticks_us: () => Math.round(this.clock * 1000),
       wake_in: (ms) => { this.wakeAt = this.clock + ms; },
       skip_us: (us) => { this.clock += us / 1000; },
       get_pin: (n) => this.pins[n],
       set_pin: (n, value) => { this.pins[n] = value; },
+      read_adc: (n) => this.readVoltage(n),
       i2c_has: (address) => chip(address) !== undefined,
       i2c_write: (address, register, hex) => chip(address).write(register, fromHex(hex)),
       i2c_read: (address, register, count) => toHex(chip(address).read(register, count)),
     };
+  }
+
+  /** What the outside world does: buttons, battery and movement. */
+  setInputs({ pins = {}, battery, accel, gyro }) {
+    for (const [pin, value] of Object.entries(pins)) this.pins[pin] = value;
+    if (battery !== undefined) this.battery = battery;
+    this.motion = accel ? { accel, gyro } : this.motion;
+  }
+
+  /** The Pico measures 0 to 3.3 V in 4096 steps and scales that up to 0–65535. */
+  readVoltage(pin) {
+    if (pin !== BATTERY_PIN) return 0;
+    const steps = Math.min(4095, Math.round((this.battery / BATTERY_DIVIDER / 3.3) * 4095));
+    return steps * 16 + (steps >> 8);
   }
 
   /** Start a program. It begins to run at the next advanceTo(). */
@@ -93,6 +111,7 @@ export class Pico {
     while (this.state === 'running' && this.wakeAt !== null && this.wakeAt <= time) {
       this.clock = Math.max(this.clock, this.wakeAt);
       this.wakeAt = null;
+      if (this.motion) this.sensor.measure(this.motion.accel, this.motion.gyro);
       this.wakePython();
       await letPythonRun();
       this.collect(changes);

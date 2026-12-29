@@ -3,14 +3,17 @@
 const el = (id) => document.getElementById(id);
 const FOOT_WORDS = { grip: 'Grip', slip: 'Slip', air: 'Air' };
 
+/** [colour of the dot, text] */
 function describe({ tiltDeg, z }) {
-  if (tiltDeg > 60) return 'Fallen over: press Reset';
-  if (z < 0.08) return 'Collapsed: the motors are too weak';
-  return 'On its feet';
+  if (tiltDeg > 60) return ['bad', 'Fallen over: press Reset'];
+  if (z < 0.08) return ['bad', 'Collapsed: the motors are too weak'];
+  return ['good', 'On its feet'];
 }
 
 export function showReadouts(state) {
-  el('state').textContent = describe(state);
+  const [color, text] = describe(state);
+  if (el('state').textContent !== text) el('state').textContent = text;
+  el('state').dataset.state = color;
   // "+ 0" turns a silly "-0.00" into "0.00"
   el('real-speed').textContent = `${(Math.round(state.speed * 100) / 100 + 0).toFixed(2)} m/s`;
   el('tilt').textContent = `${state.tiltDeg.toFixed(1)}°`;

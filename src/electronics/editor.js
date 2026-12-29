@@ -1,27 +1,38 @@
-// editor.js — a small code editor: line numbers, and help with Python's indentation.
+// editor.js — a small code editor: line numbers, colours, and help with indentation.
+//
+// WHY two layers: a text box can't colour single words. So the real text box is
+// see-through, and a coloured copy of the text lies exactly behind it.
+
+import { colorPython } from './colorPython.js';
 
 const LINE_HEIGHT = 20; // px, must match style.css
 
 export function setupEditor(onChange) {
   const code = document.getElementById('code');
   const numbers = document.getElementById('line-numbers');
+  const colors = document.getElementById('code-colors');
   let count = 0;
 
-  const showNumbers = () => {
+  const showText = () => {
     const lines = code.value.split('\n').length;
     if (lines !== count) {
       count = lines;
       numbers.textContent = Array.from({ length: lines }, (_, i) => i + 1).join('\n');
     }
+    colorPython(colors, code.value);
+    followScroll();
+  };
+  const followScroll = () => {
     numbers.scrollTop = code.scrollTop;
+    colors.style.transform = `translate(${-code.scrollLeft}px, ${-code.scrollTop}px)`;
   };
   const insert = (text) => {
     code.setRangeText(text, code.selectionStart, code.selectionEnd, 'end');
-    showNumbers();
+    showText();
     onChange(code.value);
   };
 
-  code.addEventListener('scroll', () => { numbers.scrollTop = code.scrollTop; });
+  code.addEventListener('scroll', followScroll);
   code.addEventListener('input', (event) => {
     // After Enter, start the new line as far in as the one above; further after a ":".
     if (event.inputType === 'insertLineBreak' || event.inputType === 'insertParagraph') {
@@ -29,7 +40,7 @@ export function setupEditor(onChange) {
       const indent = above.match(/^ */)[0] + (/:\s*(#.*)?$/.test(above) ? '    ' : '');
       if (indent) return insert(indent);
     }
-    showNumbers();
+    showText();
     onChange(code.value);
   });
   document.getElementById('indent').addEventListener('click', () => {
@@ -42,7 +53,8 @@ export function setupEditor(onChange) {
     set(text) {
       code.value = text;
       code.scrollTop = 0;
-      showNumbers();
+      code.scrollLeft = 0;
+      showText();
     },
     /** Select a line and scroll to it, without popping up the keyboard. */
     showLine(line) {

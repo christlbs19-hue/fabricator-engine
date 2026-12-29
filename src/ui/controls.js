@@ -1,27 +1,9 @@
 // controls.js — sliders and buttons. They only call methods on the simulation.
 
 import { SLIDER_RANGES } from '../parts/parts.js';
+import { setupSlider } from './slider.js';
 
 const el = (id) => document.getElementById(id);
-
-/** Connect one slider: set its range, show its value, report changes. */
-function setupSlider(id, range, unit, digits, startValue, onChange) {
-  const input = el(id);
-  const label = el(`${id}-value`);
-  const show = () => (label.textContent = `${Number(input.value).toFixed(digits)} ${unit}`);
-  Object.assign(input, { min: range.min, max: range.max, step: range.step });
-  input.value = startValue;
-  show();
-  input.addEventListener('input', () => {
-    show();
-    onChange(Number(input.value));
-  });
-  return {
-    get value() { return Number(input.value); },
-    // Setting .value from code does not fire "input", so this can't loop back.
-    set(value) { input.value = value; show(); },
-  };
-}
 
 export function setupControls(sim, app) {
   const { robot } = sim;
@@ -31,11 +13,11 @@ export function setupControls(sim, app) {
     sim.cancelPush(); // your finger wins over the automatic motion
     sim.setTargets(hip.value, knee.value);
   };
-  const hip = setupSlider('hip', SLIDER_RANGES.hipDeg, '°', 0, start.hipDeg, moveJoints);
-  const knee = setupSlider('knee', SLIDER_RANGES.kneeDeg, '°', 0, start.kneeDeg, moveJoints);
-  setupSlider('torque', SLIDER_RANGES.torque, 'N·m', 2, robot.hipMotor.maxTorque, (v) => sim.setTorqueLimit(v));
-  setupSlider('mass', SLIDER_RANGES.mass, 'kg', 2, robot.body.mass, (v) => sim.setBodyMass(v));
-  setupSlider('friction', SLIDER_RANGES.friction, '', 2, robot.foot.friction, (v) => sim.setFootFriction(v));
+  const hip = setupSlider('hip', SLIDER_RANGES.hipDeg, { unit: '°', digits: 0 }, start.hipDeg, moveJoints);
+  const knee = setupSlider('knee', SLIDER_RANGES.kneeDeg, { unit: '°', digits: 0 }, start.kneeDeg, moveJoints);
+  setupSlider('torque', SLIDER_RANGES.torque, { unit: 'N·m', digits: 2 }, robot.hipMotor.maxTorque, (v) => sim.setTorqueLimit(v));
+  setupSlider('mass', SLIDER_RANGES.mass, { unit: 'kg', digits: 2 }, robot.body.mass, (v) => sim.setBodyMass(v));
+  setupSlider('friction', SLIDER_RANGES.friction, { unit: '', digits: 2 }, robot.foot.friction, (v) => sim.setFootFriction(v));
 
   const setPaused = (paused) => {
     app.paused = paused;

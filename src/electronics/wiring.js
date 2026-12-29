@@ -2,6 +2,9 @@
 
 export const BUTTON_PINS = { forward: 10, back: 11, left: 12, right: 13 }; // 1 = pressed
 export const LED_PIN = 25;
+export const BATTERY_PIN = 26;
+export const BATTERY_DIVIDER = 3; // two resistors divide by 3: a Pico pin survives only 3.3 V
+export const SENSOR = 0x68; // I2C address of the balance sensor
 export const SERVO_BOARDS = [0x40, 0x41]; // I2C addresses: left legs, right legs
 
 /** Motor number (leg × 3 + joint) → which board and which output on it. */

@@ -77,6 +77,7 @@ export function buildHexapodXML(robot) {
       <!-- Weightless white stripe on top that shows which end is the front. -->
       <geom name="nose" type="box" pos="${bx * 0.85} 0 ${bz}" size="0.006 ${by * 0.7} 0.002"
             mass="0" contype="0" conaffinity="0" rgba="0.95 0.97 1 1"/>
+      <site name="middle" pos="0 0 0"/>
       ${robot.legs.map(leg).join('')}
     </body>
   </worldbody>
@@ -88,6 +89,9 @@ export function buildHexapodXML(robot) {
     <touch site="foot_site_${i}"/>
     <framelinvel objtype="site" objname="foot_site_${i}"/>
     <frameangvel objtype="site" objname="foot_site_${i}"/>`).join('')}
+    <!-- Balance sensor in the middle of the body, used by the electronics page -->
+    <accelerometer site="middle"/>
+    <gyro site="middle"/>
   </sensor>
 
   <keyframe>

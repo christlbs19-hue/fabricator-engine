@@ -23,6 +23,7 @@ export class PicoThread {
         this.printed.push(...(reply.lines ?? []));
         if (reply.type === 'printed') return;
         this.worker.off('message', listen);
+        this.worker.off('error', reject);
         resolve(reply);
       };
       this.worker.on('message', listen);
@@ -31,8 +32,8 @@ export class PicoThread {
     });
   }
 
-  async advanceTo(time, pins = {}) {
-    const { changes, state, error, registers } = await this.ask({ type: 'advance', time, pins });
+  async advanceTo(time, inputs = {}) {
+    const { changes, state, error, registers } = await this.ask({ type: 'advance', time, inputs });
     Object.assign(this, { state, error, registers });
     return changes;
   }

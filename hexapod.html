@@ -3,57 +3,67 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Fabricator Engine: hexapod</title>
+    <meta name="theme-color" content="#14171c" />
+    <title>Hexapod · Fabricator Engine</title>
     <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 2l7 5-6 7' fill='none' stroke='%233b82f6' stroke-width='3'/></svg>" />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0913a' stroke-width='2.5'><path d='M7 4l9 7-7 9'/><circle cx='7' cy='4' r='2.5'/><circle cx='16' cy='11' r='2.5'/><circle cx='9' cy='20' r='2.5'/></svg>" />
   </head>
   <body>
+    <!-- navigation -->
     <main>
       <div class="stage">
         <canvas id="view" aria-label="3D view of the six-legged robot"></canvas>
+        <dl class="hud">
+          <div><dt>Speed</dt><dd id="real-speed">–</dd></div>
+          <div><dt>Tilt</dt><dd id="tilt">–</dd></div>
+          <div><dt>Frames/s</dt><dd id="fps">–</dd></div>
+        </dl>
+        <!-- Hold these to walk -->
+        <div class="pad" role="group" aria-label="Hold to walk">
+          <button id="left" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+          <button id="forward" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 12l7-7 7 7"/></svg></button>
+          <button id="right" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
+          <button id="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7"/></svg></button>
+        </div>
         <p id="loading">Loading physics engine…</p>
       </div>
 
       <section class="panel">
-        <!-- Hold these to walk -->
-        <div class="buttons drive">
-          <button id="left">↺ Left</button>
-          <button id="forward">Forward</button>
-          <button id="right">Right ↻</button>
+        <div class="toolbar two">
           <button id="pause">Pause</button>
-          <button id="back">Back</button>
           <button id="reset">Reset</button>
         </div>
-        <p class="note">Hold a button to walk. Hold two to walk and turn. The white stripe marks the front.</p>
+        <p class="status" id="state" role="status">–</p>
 
-        <div class="readouts">
-          <p class="wide"><b id="state">–</b></p>
-          <p>Real speed <b id="real-speed">–</b></p>
-          <p>Tilt <b id="tilt">–</b></p>
-          <div class="wide" id="busiest">
-            <p>Hardest-working motor: <b id="busiest-name">–</b></p>
-            <p id="busiest-torque">–</p>
-            <div class="bar"><i id="busiest-bar"></i></div>
-            <p id="limited">–</p>
-          </div>
-          <div class="wide">
-            <h2>Feet, seen from above</h2>
-            <!-- Front at the top. Numbers match the order of the legs in hexapod.js -->
-            <div class="feet"><b id="foot-0">–</b><b id="foot-3">–</b><b id="foot-1">–</b><b id="foot-4">–</b><b id="foot-2">–</b><b id="foot-5">–</b></div>
-          </div>
-          <p class="wide">Frames per second <b id="fps">–</b></p>
-        </div>
-
-        <div class="sliders">
+        <section>
+          <h2>Walking</h2>
+          <p class="note">Hold the arrows on the picture. Hold two to walk and turn. The white stripe marks the front.</p>
           <label>Walking speed <output id="speed-value"></output><input id="speed" type="range" /></label>
           <label>Step height <output id="stepHeight-value"></output><input id="stepHeight" type="range" /></label>
+        </section>
+
+        <section>
+          <h2>Robot and floor</h2>
           <label>Motor torque limit <output id="torque-value"></output><input id="torque" type="range" /></label>
           <label>Body mass <output id="mass-value"></output><input id="mass" type="range" /></label>
           <label>Foot friction <output id="friction-value"></output><input id="friction" type="range" /></label>
-        </div>
+        </section>
 
-        <a class="page-link" href="./electronics.html">Program this robot in Python →</a>
-        <a class="page-link" href="./index.html">← Leg simulator</a>
+        <section>
+          <h2>Hardest-working motor</h2>
+          <div class="joint one" id="busiest">
+            <h3 id="busiest-name">–</h3>
+            <p id="busiest-torque">–</p>
+            <div class="bar"><i id="busiest-bar"></i></div>
+            <p id="limited" class="wide note">–</p>
+          </div>
+        </section>
+
+        <section>
+          <h2>Feet, seen from above</h2>
+          <!-- Front at the top. Numbers match the order of the legs in hexapod.js -->
+          <div class="feet"><b id="foot-0">–</b><b id="foot-3">–</b><b id="foot-1">–</b><b id="foot-4">–</b><b id="foot-2">–</b><b id="foot-5">–</b></div>
+        </section>
       </section>
     </main>
     <script type="module" src="/src/hexapod/main.js"></script>

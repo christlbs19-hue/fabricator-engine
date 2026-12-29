@@ -2,7 +2,10 @@
 
 import wasmUrl from '@micropython/micropython-webassembly-pyscript/micropython.wasm?url';
 
-const LOOK_AHEAD = 0.04; // s. The program runs slightly ahead, so its orders arrive in time
+// The program runs slightly ahead of the robot, so its orders arrive in time. On a slow
+// device each picture takes longer, so it has to run further ahead.
+const LEAST_AHEAD = 0.04; // s
+const MOST_AHEAD = 0.15;  // s
 const STUCK_AFTER = 1500; // ms without an answer
 
 export class PicoLink {
@@ -33,6 +36,8 @@ export class PicoLink {
     this.began = robotTime;
     this.waiting = true;
     this.askedAt = performance.now();
+    this.lastTick = robotTime;
+    this.ahead = LEAST_AHEAD;
     this.stuck = false;
     this.started = false;
     if (this.spare.broken) this.spare = this.prepareWorker(); // e.g. it was offline: try again
@@ -65,13 +70,16 @@ export class PicoLink {
   }
 
   /** Call once per frame: lets the program run up to just after the robot's time. */
-  tick(robotTime, pins) {
+  tick(robotTime, inputs) {
     if (!this.worker) return;
     const now = performance.now();
+    const needed = 2.5 * (robotTime - this.lastTick);
+    this.lastTick = robotTime;
+    this.ahead = Math.min(MOST_AHEAD, Math.max(LEAST_AHEAD, needed, this.ahead * 0.98));
     if (!this.waiting) {
       this.waiting = true;
       this.askedAt = now;
-      this.worker.postMessage({ type: 'advance', time: (robotTime - this.began + LOOK_AHEAD) * 1000, pins });
+      this.worker.postMessage({ type: 'advance', time: (robotTime - this.began + this.ahead) * 1000, inputs });
     } else if (this.started && !this.stuck && now - this.askedAt > STUCK_AFTER) {
       this.stuck = true;
       this.on.status('stuck');

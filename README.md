@@ -25,7 +25,7 @@ parts.js ──► buildModel.js ──► legSim.js ──► scene.js     (3D 
 | `src/physics/legSim.js` | Runs the physics. No graphics, so tests can use it |
 | `src/physics/loadMujoco.js` | Loads the MuJoCo engine |
 | `src/render/scene.js` | Draws what the physics says |
-| `src/ui/` | Sliders, buttons and readouts |
+| `src/ui/` | Sliders, buttons, tabs, the live graph and the leg's readouts |
 | `tests/leg.test.js` | Checks the physics automatically |
 
 ### The hexapod page
@@ -51,14 +51,16 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 
 | File in `src/electronics/` | Job |
 |---|---|
-| `programs/` | The five example programs |
+| `programs/` | The eight example programs |
 | `python/robot.py` | Helpers for your programs: `move`, `place_foot`, `stand_up`, `pressed` |
 | `python/pca9685.py` | Python driver for the servo boards |
 | `python/machine.py`, `python/_setup.py` | Stand in for the real Pico's pins and clock |
-| `pico.js`, `pca9685.js`, `wiring.js` | The virtual hardware |
+| `pico.js`, `pca9685.js`, `mpu6050.js`, `wiring.js` | The virtual hardware |
+| `powerSupply.js` | Battery, wires, fuse. Its numbers are in `src/parts/power.js` |
+| `powerPanel.js` | The Power tab |
 | `picoLink.js`, `worker.js`, `picoService.js` | Run the Pico outside the page, so it can't freeze |
 | `wiredRobot.js` | The hexapod, driven by servo pulses |
-| `main.js`, `editor.js`, `programs.js`, `electronicsScene.js` | The page itself |
+| `main.js`, `editor.js`, `colorPython.js`, `programs.js`, `electronicsScene.js` | The page itself |
 
 ### The bracket page
 

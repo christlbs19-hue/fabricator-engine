@@ -9,6 +9,8 @@ import { ElectronicsScene } from './electronicsScene.js';
 import { PicoLink } from './picoLink.js';
 import { BUTTON_PINS } from './wiring.js';
 import { setupEditor } from './editor.js';
+import { setupPowerPanel } from './powerPanel.js';
+import { setupTabs } from '../ui/tabs.js';
 import { libraries, programs, loadCode, saveCode } from './programs.js';
 
 const PHYSICS_CHUNK = 0.001; // s
@@ -17,14 +19,17 @@ const READOUT_EVERY = 0.1;   // s
 const MAX_MESSAGES = 300;    // lines kept on screen
 const el = (id) => document.getElementById(id);
 
+// [colour of the dot, text]
 const STATUS = {
-  ready: 'Ready: press Run',
-  starting: 'Starting the Pico…',
-  running: 'Running',
-  finished: 'Program finished. The motors keep their last position.',
-  stopped: 'Stopped. The motors keep their last position.',
-  error: 'Your program has a mistake: see Messages',
-  stuck: 'Stuck: a loop never waits. Press Stop, then add “await asyncio.sleep_ms(20)” inside it.',
+  ready: ['', 'Ready: press Run'],
+  starting: ['careful', 'Starting the Pico…'],
+  running: ['good', 'Running'],
+  finished: ['', 'Program finished. The motors keep their last position.'],
+  stopped: ['', 'Stopped. The motors keep their last position.'],
+  error: ['bad', 'Your program has a mistake: see Messages'],
+  stuck: ['bad', 'Stuck: a loop never waits. Press Stop, then add “await asyncio.sleep_ms(20)” inside it.'],
+  restarting: ['careful', 'The Pico lost power and is restarting…'],
+  noPower: ['bad', 'The Pico has no power'],
 };
 
 function setupMessages() {
@@ -66,19 +71,34 @@ function setupPrograms() {
 }
 
 async function start() {
+  const tabs = setupTabs(document.querySelector('.tabs'));
   const editor = setupPrograms();
   const messages = setupMessages();
   const mujoco = await loadMujoco();
   const robot = new WiredRobot(mujoco);
   const scene = new ElectronicsScene(el('view'), mujoco, robot);
   let led = 0;
+  let wanted = null;   // the program that should be running, also after a restart
+  let hadPower = true;
+  let current = 'ready';
 
+  const showStatus = () => {
+    const { fuseBlown, flat } = robot.power;
+    let [color, text] = STATUS[current];
+    if (flat) [color, text] = ['bad', 'The battery is empty. Raise Charge under Power.'];
+    else if (fuseBlown) [color, text] = ['bad', 'The fuse blew: too much current for too long. Replace it under Power.'];
+    if (el('status').textContent === text) return; // don't repeat it to screen readers
+    el('status').textContent = text;
+    el('status').dataset.state = color;
+  };
   const setStatus = (name, error) => {
-    el('status').textContent = STATUS[name];
-    el('status').dataset.state = name;
-    el('stop').disabled = !pico.worker;
+    current = name;
+    if (name === 'finished' || name === 'error') wanted = null;
+    el('stop').disabled = wanted === null;
+    showStatus();
     if (error) {
       messages.add(error.text.split('\n'), 'error');
+      tabs.open('tab-code');
       if (error.line) editor.showLine(error.line);
     }
   };
@@ -91,21 +111,48 @@ async function start() {
     },
   });
 
+  /** No power means no Pico. When the power is back it starts your program again. */
+  function checkPower() {
+    const { picoOn, picoDiedAt } = robot.power;
+    if (picoOn === hadPower) return;
+    hadPower = picoOn;
+    if (!picoOn) {
+      pico.powerOff();
+      led = 0;
+      messages.add([`⚡ Only ${picoDiedAt.toFixed(1)} V left for the Pico: it switched off`], 'event');
+      setStatus(wanted === null ? 'noPower' : 'restarting');
+    } else if (wanted !== null) {
+      messages.add(['Pico restarted: your program begins again'], 'event');
+      pico.run(wanted, robot.time);
+    } else {
+      setStatus('ready');
+    }
+  }
+
+  const powerPanel = setupPowerPanel(robot, {
+    onReplaceFuse: () => robot.power.replaceFuse(),
+  });
+
   el('run').addEventListener('click', () => {
     messages.clear();
     robot.forgetPulses();
     led = 0;
-    pico.run(editor.value, robot.time);
+    wanted = editor.value;
+    if (robot.power.picoOn) pico.run(wanted, robot.time);
+    else setStatus('restarting');
   });
   el('stop').addEventListener('click', () => {
+    wanted = null;
     pico.stop();
     robot.forgetPulses();
     led = 0;
     setStatus('stopped');
   });
   el('reset').addEventListener('click', () => {
+    wanted = null;
     pico.powerOff();
     robot.reset();
+    hadPower = robot.power.picoOn;
     led = 0;
     setStatus('ready');
   });
@@ -131,7 +178,8 @@ async function start() {
 
     const pins = {};
     for (const [name, pin] of Object.entries(BUTTON_PINS)) pins[pin] = held.has(name) ? 1 : 0;
-    pico.tick(robot.time, pins);
+    checkPower();
+    pico.tick(robot.time, { pins, ...robot.readSensors() });
 
     const state = { ...robot.readState(), led };
     sinceReadout += realTime;
@@ -144,9 +192,12 @@ async function start() {
       el('real-speed').textContent = `${(Math.round(state.speed * 100) / 100 + 0).toFixed(2)} m/s`;
       el('tilt').textContent = `${state.tiltDeg.toFixed(1)}°`;
       el('fps').textContent = Math.round(frames / sinceReadout);
+      powerPanel.showNumbers(state);
+      showStatus();
       sinceReadout = 0;
       frames = 0;
     }
+    powerPanel.draw(steps * PHYSICS_CHUNK);
     scene.draw(state);
     requestAnimationFrame(frame);
   }

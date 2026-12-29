@@ -13,8 +13,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Side test: adjustable bracket with STL export (**built, waiting for my tablet check**)
 2. Six-legged hexapod that walks (**built, online and works for me; tablet frame rate not noted yet**)
 3. Virtual electronics running code that controls the motors
-   - Part one: Pico, servo boards, Python programs (**built, waiting for my tablet check**)
-   - Part two: battery, wiring, balance sensors
+   - Part one: Pico, servo boards, Python programs (**built, online and works for me**)
+   - Part two: battery, wiring, fuse, balance sensor (**built, waiting for my tablet check**)
 4. Stress analysis by material and thickness
 5. Export: 3D-print files, PCB files, parts list
 
@@ -65,8 +65,18 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   `public/sw.js` keeps files on the device. Only files with a hash in their name are served
   from the saved copy first, so updates always show up.
 
+- **Power** (`powerSupply.js`): current from motor torque → voltage lost in battery and wire
+  (Ohm's law) → weaker motors, and a Pico restart below its minimum. A restart also wipes the
+  servo boards and starts the program again. The fuse melts from I² heat.
+- **A slope is tilted gravity**, not a tilted floor. The 3D view turns the picture to match.
+- **Look:** all colours are variables at the top of `style.css`. Orange = main action or where
+  you are; green, yellow and red only mean good, careful and bad. The top bar is added to
+  every page by `vite.config.js`. Shared controls live in `src/ui/`.
+
 ## Known simplifications
-- The Pico runs much faster than a real one, and I2C takes no time. No battery yet.
+- The Pico runs much faster than a real one, and I2C takes no time.
+- Battery, wire, fuse and servo-current numbers are guesses. Motor speed doesn't depend on
+  voltage. Wiring is a choice between two ready-made setups.
 - The hexapod walks on flat ground only, and its legs can pass through each other.
 - Bracket mass assumes solid PLA; a print with infill weighs less. The bracket is not
   on the robot yet and has no strength check.
@@ -89,3 +99,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Steady walking needs almost no grip.** On flat ground, near-ice doesn't slow the
   hexapod. Friction matters when speed CHANGES: it starts slower and slides further
   when stopping.
+- **Fast moves cost current.** Standing up in 0.2 s peaks at about 11 A, in 1.5 s at 5 A.
+  On shared wiring the fast one restarts the Pico.
+- **Feedback can be too eager.** With a gain of 0.05 the levelling program shook: its own
+  movement disturbed the sensor. 0.02 settles to within 0.2°.

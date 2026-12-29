@@ -3,33 +3,38 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Fabricator Engine: bracket</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'><path d='M4 2l7 5-6 7' fill='none' stroke='%233b82f6' stroke-width='3'/></svg>" />
+    <meta name="theme-color" content="#14171c" />
+    <title>Bracket · Fabricator Engine</title>
+    <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0913a' stroke-width='2.5'><path d='M7 4l9 7-7 9'/><circle cx='7' cy='4' r='2.5'/><circle cx='16' cy='11' r='2.5'/><circle cx='9' cy='20' r='2.5'/></svg>" />
   </head>
   <body>
+    <!-- navigation -->
     <main>
       <div class="stage">
         <canvas id="view" aria-label="3D view of the bracket"></canvas>
+        <dl class="hud">
+          <div><dt>Mass, solid PLA</dt><dd id="mass">–</dd></div>
+          <div><dt>Rebuild time</dt><dd id="build-time">–</dd></div>
+        </dl>
         <p id="loading">Loading CAD engine… (about 7 MB the first time)</p>
       </div>
 
       <section class="panel">
-        <a class="page-link" href="./index.html">← Leg simulator</a>
-
-        <div class="readouts">
-          <p>Mass, solid PLA<br /><b id="mass" class="big">–</b></p>
-          <p>Rebuild time<br /><b id="build-time" class="big">–</b></p>
-        </div>
-
-        <div class="sliders">
+        <section>
+          <h2>Size</h2>
           <label>Length <output id="length-value"></output><input id="length" type="range" disabled /></label>
           <label>Thickness <output id="thickness-value"></output><input id="thickness" type="range" disabled /></label>
           <label>Hole size <output id="holeDiameter-value"></output><input id="holeDiameter" type="range" disabled /></label>
-        </div>
+          <p class="note">The plate is 20 mm wide. One grid square is 10 mm.</p>
+        </section>
 
-        <button id="download" disabled>Download STL</button>
+        <section>
+          <h2>3D print</h2>
+          <button id="download" class="primary" disabled>Download STL</button>
+          <p class="note">STL files have no unit: choose mm if your printing app asks. A print with infill weighs less than the solid mass shown.</p>
+        </section>
 
-        <p class="note">The plate is 20 mm wide. One grid square is 10 mm. STL files have no unit: choose mm if your printing app asks.</p>
         <p class="note">
           Shapes by <a href="https://github.com/sgenoud/replicad">Replicad</a> (<a href="./licenses/replicad-MIT.txt">MIT</a>)
           and <a href="https://github.com/Open-Cascade-SAS/OCCT">Open CASCADE</a> (<a href="./licenses/opencascade-LGPL-2.1.txt">LGPL 2.1</a>).
