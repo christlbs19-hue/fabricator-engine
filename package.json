@@ -10,6 +10,8 @@
   },
   "dependencies": {
     "@mujoco/mujoco": "^4.2.0",
+    "replicad": "^1.2.2",
+    "replicad-opencascadejs": "^1.2.1",
     "three": "^0.188.0"
   },
   "devDependencies": {

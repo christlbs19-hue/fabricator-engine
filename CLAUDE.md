@@ -9,7 +9,8 @@ later export files to manufacture them. Animation comes from physics: I command 
 joint, and the motion results from motor strength, gravity, friction and collisions.
 
 ## Roadmap
-1. One robot leg with real motor limits (**built, waiting for my tablet check**)
+1. One robot leg with real motor limits (**built, online and works for me; tablet smoothness not confirmed yet**)
+   - Side test: adjustable bracket with STL export (**built, waiting for my tablet check**)
 2. Six-legged hexapod that walks
 3. Virtual electronics running code that controls the motors
 4. Stress analysis by material and thickness
@@ -27,7 +28,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - SI units inside the code (m, kg, N·m, rad). Degrees only at the UI edge.
 - Part data lives in `src/parts/parts.js`, not in physics or rendering code.
 - Physics code never imports graphics, so tests can run it.
-- Few dependencies: MuJoCo, Three.js, Vite. Tests use Node's own runner.
+- Few dependencies: MuJoCo, Three.js, Replicad (with its OpenCascade engine), Vite. Tests use Node's own runner.
 
 ## Commands
 `npm run dev`, `npm test`, `npm run build`. Pushing to `main` publishes the site.
@@ -42,7 +43,15 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   a one-legged robot would fall. Real stepping comes with the hexapod.
 - **Relative paths** (`base: './'`), so the site works under any repo name.
 
+- **Replicad makes exact part shapes** in the browser. It has its own page (`bracket.html`),
+  because the CAD engine is a ~7 MB download that the leg page must not load.
+- **`src/cad/` works in mm**, because STL has no unit and printing apps assume mm. It
+  converts from metres on the way in. Everything else stays SI.
+- **FreeCAD is not in the app.** It may be used separately to double-check mass and stress.
+
 ## Known simplifications
+- Bracket mass assumes solid PLA; a print with infill weighs less. The bracket is not
+  on the robot yet and has no strength check.
 - One torque slider sets both motors. The limit is the same at every speed
   (real motors get weaker as they spin faster).
 - Motor weight isn't modelled separately. Links are solid capsules that can't bend.

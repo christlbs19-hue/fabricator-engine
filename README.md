@@ -28,6 +28,18 @@ parts.js ──► buildModel.js ──► legSim.js ──► scene.js     (3D 
 | `src/ui/` | Sliders, buttons and readouts |
 | `tests/leg.test.js` | Checks the physics automatically |
 
+### The bracket page
+
+`bracket.html` is a separate page: sliders → exact shape → mass and an STL file to 3D print.
+
+| File | Job |
+|---|---|
+| `src/parts/brackets.js` | Bracket sizes, slider limits and plastic density |
+| `src/cad/loadCad.js` | Loads the CAD engine (Replicad + OpenCascade) |
+| `src/cad/bracket.js` | Builds the shape, mass and STL. No graphics, so tests can use it |
+| `src/bracket/` | The page itself: 3D view and sliders |
+| `tests/bracket.test.js` | Checks mass and STL size against hand calculations |
+
 ## Run it
 
 Needs Node 22 or newer.
