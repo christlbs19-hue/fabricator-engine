@@ -8,6 +8,7 @@ const ENGINES = {
   'hexapod.html': ['mujoco'],
   'electronics.html': ['mujoco'],
   'bracket.html': ['replicad_single'],
+  'model.html': [], // its engine runs in a worker, which can't use an early download
 };
 const loadEnginesEarly = {
   name: 'load-engines-early',
@@ -34,6 +35,7 @@ const PAGES = [
   ['hexapod.html', 'Hexapod'],
   ['electronics.html', 'Program'],
   ['bracket.html', 'Bracket'],
+  ['model.html', 'Model'],
 ];
 const navigation = {
   name: 'navigation',
@@ -63,6 +65,6 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
     // Separate pages, so each one only downloads the engine it needs.
-    rolldownOptions: { input: ['index.html', 'hexapod.html', 'electronics.html', 'bracket.html'] },
+    rolldownOptions: { input: ['index.html', 'hexapod.html', 'electronics.html', 'bracket.html', 'model.html'] },
   },
 });

@@ -62,6 +62,20 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `wiredRobot.js` | The hexapod, driven by servo pulses |
 | `main.js`, `editor.js`, `colorPython.js`, `programs.js`, `electronicsScene.js` | The page itself |
 
+### The modelling page
+
+`model.html`: tap a face or an edge, drag its arrow, press Done. Export as STL or STEP.
+
+| File in `src/model/` | What it does |
+|---|---|
+| `modeler.js` | The modelling itself: parts, steps, undo, files. No screen, so tests can use it |
+| `describe.js` | Turns a shape into triangles, and says what each face and edge is |
+| `modelWorker.js`, `modelLink.js` | Run the modeler in the background |
+| `tools.js`, `toolPanel.js` | What each tool asks for, and how that is shown |
+| `modelScene.js`, `handles.js`, `sketchPad.js` | The 3D view, the arrows and drawing |
+| `storage.js` | Keeps your model on this device |
+| `../../tests/model.test.js` | Checks every tool against volumes worked out by hand |
+
 ### The bracket page
 
 `bracket.html` is a separate page: sliders → exact shape → mass and an STL file to 3D print.

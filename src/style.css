@@ -112,6 +112,32 @@ button svg { width: 18px; height: 18px; }
 .pad button svg { width: 24px; height: 24px; }
 .pad #back { grid-column: 2; }
 
+/* ---- Modelling page ---- */
+.stage > .hud:has(+ .corner-buttons) { right: 124px; }
+.corner-buttons, .view-buttons { position: absolute; display: flex; gap: 6px; }
+.corner-buttons { top: 12px; right: 12px; }
+.view-buttons { left: 12px; bottom: 12px; }
+.corner-buttons button, .view-buttons button { background: rgb(38 44 53 / 88%); border-color: var(--line); }
+.corner-buttons button { width: 50px; padding: 0; }
+.corner-buttons svg { width: 22px; height: 22px; }
+.view-buttons button { padding: 0 12px; font-weight: 500; }
+main.modeling .panel { display: grid; gap: 16px; align-content: start; }
+main.modeling .panel > * { margin: 0; padding: 0; border: 0; }
+#tool:not([hidden]) ~ #usual { padding-top: 16px; border-top: 1px solid var(--line); }
+#usual { display: grid; gap: 16px; }
+main.modeling #part-actions, main.modeling #part-actions[hidden] + section { padding-top: 0; border-top: 0; }
+.inputs { display: grid; gap: 8px; }
+.number { display: grid; grid-template-columns: 1fr 48px 92px 48px; gap: 4px; align-items: center; }
+.number.signed { grid-template-columns: 1fr 48px 48px 80px 48px; }
+.number label { display: block; }
+.number button { padding: 0; font-size: 20px; }
+.number input { min-width: 0; height: 48px; padding: 0 8px; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunken); color: var(--text); font: inherit; font-weight: 600; text-align: center; }
+.error, .hint[data-state='bad'] { color: var(--bad); }
+.file { position: relative; display: grid; place-items: center; min-height: 48px; border-radius: var(--round); background: var(--raised); font-weight: 600; cursor: pointer; }
+.file input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.file:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.working .stage { cursor: progress; }
+
 /* ---- Status line ---- */
 .status { display: flex; gap: 9px; align-items: baseline; min-height: 22px; font-weight: 600; }
 .status::before { content: ''; flex: none; width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
@@ -200,13 +226,19 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
 /* ---- Held upright: picture on top, controls below ---- */
 @media (orientation: portrait) {
   main, main.coding { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44% minmax(0, 1fr); }
+  main.modeling { grid-template-rows: 54% minmax(0, 1fr); }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 560px) {
   .top { gap: 8px; padding: 0 4px 0 12px; }
   .brand b { display: none; }
   .top nav { flex: 1; justify-content: space-between; }
-  .top a { padding: 0 9px; }
+  .top a { padding: 0 7px; }
+  .corner-buttons { top: 8px; right: 8px; }
+  .view-buttons { left: 8px; bottom: 8px; }
+  .tooling .view-buttons { display: none; } /* they would cover the arrows */
+  .number.signed { grid-template-columns: 48px 48px 1fr 48px; }
+  .number.signed label { grid-column: 1 / -1; }
   .hud { top: 8px; left: 8px; right: 8px; gap: 4px; }
   .hud div { padding: 3px 7px 4px; }
   dt { font-size: 12px; }
@@ -217,4 +249,8 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
   .pad button { min-height: 48px; }
   .pad #back { grid-column: auto; }
   .pad #right { order: 1; }
+}
+@media (max-width: 340px) {
+  .brand { display: none; }
+  .top { padding: 0 2px; }
 }

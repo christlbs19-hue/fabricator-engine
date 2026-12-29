@@ -1,0 +1,55 @@
+// toolPanel.js — shows the open tool: its choices, its numbers, and Done / Cancel.
+
+import { fillChoice } from '../ui/choice.js';
+import { numberField } from '../ui/numberField.js';
+
+const el = (id) => document.getElementById(id);
+
+export class ToolPanel {
+  /** onChange(key, value), snap(): the step for the − and + buttons */
+  constructor({ onChange, snap }) {
+    this.onChange = onChange;
+    this.snap = snap;
+    this.fields = new Map();
+  }
+
+  show(tool) {
+    el('tool').hidden = !tool;
+    this.fields.clear();
+    if (!tool) return;
+    el('tool-title').textContent = tool.title;
+    el('tool-note').textContent = tool.note ?? '';
+    el('tool-note').hidden = !tool.note;
+    const inputs = [];
+    for (const { key, label, options } of tool.choices ?? []) {
+      const group = document.createElement('div');
+      group.className = 'choice';
+      group.setAttribute('role', 'radiogroup');
+      group.setAttribute('aria-label', label);
+      fillChoice(group, `tool-${key}`, options, tool.values[key], (value) => this.onChange(key, value));
+      inputs.push(group);
+    }
+    for (const { key, label, unit, min, step } of tool.fields) {
+      const field = numberField({
+        label, unit, min, step: step ?? this.snap, value: tool.values[key], onChange: (value) => this.onChange(key, value),
+      });
+      this.fields.set(key, field);
+      inputs.push(field.element);
+    }
+    el('tool-inputs').replaceChildren(...inputs);
+  }
+
+  /** After an arrow moved: new numbers, without building everything again. */
+  refresh(tool) {
+    for (const [key, field] of this.fields) field.set(tool.values[key]);
+  }
+
+  setReady(ready) {
+    el('done').disabled = !ready;
+  }
+
+  fail(message) {
+    el('tool-error').textContent = message ?? '';
+    el('tool-error').hidden = !message;
+  }
+}

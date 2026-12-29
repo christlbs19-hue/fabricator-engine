@@ -2,7 +2,10 @@
 
 /** options: [[value, label]]. The element with this id becomes the group. */
 export function setupChoice(id, options, startValue, onChange) {
-  const group = document.getElementById(id);
+  fillChoice(document.getElementById(id), id, options, startValue, onChange);
+}
+
+export function fillChoice(group, id, options, startValue, onChange) {
   group.append(...options.map(([value, text]) => {
     const label = document.createElement('label');
     const input = Object.assign(document.createElement('input'), {

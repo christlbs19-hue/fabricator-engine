@@ -1,0 +1,72 @@
+// describe.js — everything the screen needs to know about one part: triangles, edges,
+// and what each face and edge is, so a tap can say "a hole of 8 mm".
+
+import { add, dot, flatFrame, fromFrame, length, sub, toFrame, unit } from './vec.js';
+
+const FINENESS = { tolerance: 0.05, angularTolerance: 0.2 }; // mm, radians
+const tidy = (v) => Math.round(v * 1e4) / 1e4; // hides rounding dust
+
+export function describe(cad, shape) {
+  const mesh = shape.mesh(FINENESS);
+  const lines = shape.meshEdges(FINENESS);
+  const faces = new Map(shape.faces.map((f) => [f.hashCode, f]));
+  const edges = new Map(shape.edges.map((e) => [e.hashCode, e]));
+  const [min, max] = shape.boundingBox.bounds;
+  return {
+    vertices: Float32Array.from(mesh.vertices),
+    normals: Float32Array.from(mesh.normals),
+    triangles: Uint32Array.from(mesh.triangles),
+    lines: Float32Array.from(lines.lines),
+    faces: mesh.faceGroups.map(({ start, count, faceId }) => ({
+      id: faceId, start, count, ...describeFace(faces.get(faceId), pointsOf(mesh, start, count)),
+    })),
+    edges: lines.edgeGroups.map(({ start, count, edgeId }) => ({
+      id: edgeId, start, count, length: tidy(edges.get(edgeId).length),
+    })),
+    min: min.map(tidy),
+    max: max.map(tidy),
+    volume: cad.measureVolume(shape), // mm³
+  };
+}
+
+function pointsOf({ vertices, triangles }, start, count) {
+  const used = new Set(triangles.slice(start, start + count));
+  return [...used].map((n) => vertices.slice(3 * n, 3 * n + 3));
+}
+
+/** Flat faces and full round ones can be pushed and pulled. Others can only be looked at. */
+export function describeFace(face, points) {
+  if (face.geomType === 'PLANE') {
+    const normal = face.normalAt().toTuple().map(tidy);
+    // The middle of the outline, not of the material: a new hole must not move it.
+    const rough = flatFrame(points[0], normal);
+    const flat = points.map((p) => toFrame(rough, p));
+    const [u, v] = [0, 1].map((i) => flat.map((p) => p[i]));
+    const [u0, u1, v0, v1] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)];
+    const origin = fromFrame(rough, [(u0 + u1) / 2, (v0 + v1) / 2]).map((x) => Math.round(x * 100) / 100);
+    // Rounding may lift the middle off the face: put it back.
+    const centre = add(origin, rough.normal, dot(sub(points[0], origin), rough.normal));
+    return { kind: 'flat', centre, normal: rough.normal, size: [tidy(u1 - u0), tidy(v1 - v0)] };
+  }
+  const round = face.geomType === 'CYLINDRE' && describeRound(face);
+  return round || { kind: 'other' };
+}
+
+function describeRound(face) {
+  const at = (u, v) => face.pointOnSurface(u, v).toTuple();
+  if (length(sub(at(0, 0), at(1, 0))) > 1e-3) return null; // not all the way round
+  // Opposite points on the rim: the axis runs through their middle.
+  const [a, b] = [at(0, 0), at(0.5, 0)];
+  const base = add(a, b).map((v) => v / 2);
+  const height = length(sub(at(0, 1), a));
+  const spot = face.pointOnSurface(0.25, 0.5);
+  const normal = unit(face.normalAt(spot).toTuple());
+  const centre = spot.toTuple();
+  return {
+    kind: 'round', centre, normal, base, height,
+    axis: unit(sub(at(0, 1), a)),
+    rims: face.edges.map((e) => e.hashCode), // easier to hit with a finger than the wall itself
+    diameter: tidy(length(sub(a, b))),
+    hole: dot(normal, sub(centre, base)) < 0, // its surface looks inward
+  };
+}

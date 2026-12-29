@@ -1,0 +1,428 @@
+// main.js (modelling page) — connects taps, tools, the 3D picture and the CAD worker.
+//
+// The way of working follows Chili3D and Plasticity: choose something, drag its arrow,
+// see the result right away, and press Done (or simply tap the next thing).
+
+import '../style.css';
+import { MATERIALS } from '../parts/materials.js';
+import { ModelScene } from './modelScene.js';
+import { ModelLink } from './modelLink.js';
+import { Handles } from './handles.js';
+import { SketchPad } from './sketchPad.js';
+import { ToolPanel } from './toolPanel.js';
+import { saveModel, loadModel } from './storage.js';
+import { flatFrame } from './vec.js';
+import * as tools from './tools.js';
+import { numberField } from '../ui/numberField.js';
+import { setupChoice } from '../ui/choice.js';
+import { saveFile } from '../ui/saveFile.js';
+import { keepOffline } from '../ui/keepOffline.js';
+
+const el = (id) => document.getElementById(id);
+const GROUND = flatFrame([0, 0, 0], [0, 0, 1]);
+const TAP = 8; // px a finger may slide and still be a tap
+const HINTS = {
+  faces: 'Tap a face to push or pull it, or an edge to round it.',
+  parts: 'Tap one or more parts.',
+  empty: 'Nothing here yet. Add a box, a cylinder or a drawing.',
+};
+
+const scene = new ModelScene(el('view'));
+const link = new ModelLink();
+let snap = 1;            // mm
+let pick = 'faces';      // or 'parts'
+let choice = null;       // see ModelScene.showChoice
+let tool = null;         // the open tool, see tools.js
+let drawingOn = null;    // { frame, part } while drawing
+let working = false;     // a step is being done
+
+const picture = (id) => scene.parts.get(id)?.picture;
+const chosenFace = () => picture(choice?.part)?.faces.find((f) => f.id === choice.face);
+/** The hole or post whose rim is chosen. */
+const roundAtRim = () => (choice?.edges?.length === 1
+  ? picture(choice.part).faces.find((f) => f.rims?.includes(choice.edges[0])) : undefined);
+const allParts = () => [...scene.parts.keys()];
+const round = (mm) => Math.round(Math.round(mm / snap) * snap * 1000) / 1000;
+
+// ---- Tools ------------------------------------------------------------------------
+
+const panel = new ToolPanel({ onChange: (key, value) => changeTool({ [key]: value }, key), snap: () => snap });
+const handles = new Handles(scene);
+
+function openTool(next) {
+  tool = next;
+  panel.show(tool);
+  panel.fail(null);
+  if (tool) document.querySelector('.panel').scrollTop = 0;
+  showArrows();
+  tryTool();
+  showPanel();
+}
+
+function showArrows() {
+  handles.show((tool?.arrows?.() ?? []).map((arrow) => ({
+    ...arrow,
+    onDrag: (mm) => {
+      const values = arrow.onDrag(round(mm));
+      const rebuild = 'mode' in values && values.mode !== tool.values.mode;
+      changeTool(values, rebuild ? 'mode' : null);
+      panel.refresh(tool);
+    },
+  })));
+}
+
+/** key: which input changed, or null if an arrow did. */
+function changeTool(values, key) {
+  Object.assign(tool.values, values);
+  tool.changed?.(key);
+  // Some choices change which numbers belong to the tool.
+  if (tool.choices?.some((c) => c.key === key)) panel.show(tool);
+  if (choice?.face !== undefined && tool.distance !== undefined) moveHighlight();
+  scene.redraw();
+  tryTool();
+}
+
+/** The chosen face moves along at once; the exact shape follows when it is ready. */
+function moveHighlight() {
+  const face = chosenFace();
+  if (face?.kind === 'flat') scene.highlight.position.set(...face.normal.map((v) => v * tool.distance));
+}
+
+async function tryTool() {
+  const mine = tool;
+  const step = tool?.step() ?? null;
+  panel.setReady(step !== null);
+  link.dropPreviews();
+  if (!step) {
+    panel.fail(null);
+    scene.clearPreview();
+    return;
+  }
+  try {
+    const result = await link.preview(step);
+    if (!result || tool !== mine || working || tool.step() === null) return;
+    scene.showPreview(result);
+    if (tool.fit) scene.keepInView(result.pictures);
+    tool.fit = false; // only once: later it would pull the picture away from your finger
+    panel.fail(null);
+  } catch (error) {
+    if (tool !== mine) return;
+    scene.clearPreview();
+    panel.fail(error.message);
+  }
+}
+
+/** Does what the open tool shows. Returns false if that wasn't possible. */
+async function finishTool() {
+  if (working) return false;
+  const step = tool?.step();
+  if (!step) {
+    openTool(null);
+    return true;
+  }
+  return change('commit', { step }, (message) => panel.fail(message));
+}
+
+/** Everything that changes the model comes through here. */
+async function change(what, extra, onError = say) {
+  if (working) return false;
+  working = true;
+  link.dropPreviews();
+  document.body.classList.add('working');
+  try {
+    receive(await link.ask(what, extra));
+    say(null);
+    save();
+    return true;
+  } catch (error) {
+    scene.clearPreview();
+    onError(error.message);
+    return false;
+  } finally {
+    working = false;
+    document.body.classList.remove('working');
+  }
+}
+
+function receive({ parts, select, canUndo, canRedo }) {
+  scene.setParts(parts);
+  el('undo').disabled = !canUndo;
+  el('redo').disabled = !canRedo;
+  const wholeParts = select?.parts !== undefined;
+  choose(select && (wholeParts ? pick === 'parts' : true) ? select : null);
+}
+
+async function save() {
+  try {
+    await saveModel(await link.ask('save'));
+  } catch (error) {
+    say(`Not saved on this device: ${error.message}`);
+  }
+}
+
+// ---- Choosing -----------------------------------------------------------------------
+
+function choose(next) {
+  choice = next;
+  scene.showChoice(choice);
+  const face = chosenFace();
+  if (face && face.kind !== 'other') openTool(tools.pushTool(choice.part, face));
+  else if (choice?.edges) openTool(tools.edgeTool(choice.part, choice.edges, picture(choice.part)));
+  else openTool(null);
+}
+
+async function tap(spot, pointerType) {
+  let hit = scene.hit(spot, pointerType, pick === 'parts');
+  // More edges of the same part join the ones already chosen.
+  if (choice?.edges && hit?.edge !== undefined && hit.part === choice.part) {
+    const { edges } = choice;
+    const at = edges.indexOf(hit.edge);
+    if (at < 0) edges.push(hit.edge);
+    else if (edges.length > 1) edges.splice(at, 1);
+    else return choose(null);
+    scene.showChoice(choice);
+    tryTool();
+    showPanel();
+    return;
+  }
+  if (tool?.step()) {
+    if (!await finishTool()) return;
+    hit = scene.hit(spot, pointerType, pick === 'parts'); // the shape has changed
+  }
+  if (pick === 'parts') {
+    const parts = choice?.parts ?? [];
+    if (!hit) choose(null);
+    else if (parts.includes(hit.part)) choose(parts.length > 1 ? { parts: parts.filter((p) => p !== hit.part) } : null);
+    else choose({ parts: [...parts, hit.part] });
+  } else if (!hit) choose(null);
+  else if (hit.edge !== undefined) choose({ part: hit.part, edges: [hit.edge] });
+  else choose(hit.part === choice?.part && hit.face === choice?.face ? null : hit);
+}
+
+function listenForTaps() {
+  const view = el('view');
+  let down = null;
+  const fingers = new Set();
+  view.addEventListener('pointerdown', (e) => {
+    fingers.add(e.pointerId);
+    down = fingers.size === 1 && !drawingOn ? { x: e.offsetX, y: e.offsetY } : null;
+  });
+  const up = (e) => {
+    fingers.delete(e.pointerId);
+    const from = down;
+    down = null;
+    if (e.type !== 'pointerup' || !from || drawingOn || working || e.button > 0) return;
+    if (Math.hypot(e.offsetX - from.x, e.offsetY - from.y) > TAP) return;
+    tap(from, e.pointerType);
+  };
+  view.addEventListener('pointerup', up);
+  view.addEventListener('pointercancel', up);
+  // An arrow keeps the up event for itself, so clean up here too.
+  window.addEventListener('pointerup', (e) => fingers.delete(e.pointerId), true);
+}
+
+// ---- Drawing ---------------------------------------------------------------------------
+
+const pad = new SketchPad(scene, { snap: () => snap, onChange: showDrawing });
+
+function startDrawing(frame, part, size) {
+  openTool(null);
+  scene.showChoice(null);
+  drawingOn = { frame, part };
+  el('draw-tool').replaceChildren();
+  setupChoice('draw-tool', [['rectangle', 'Rectangle'], ['circle', 'Circle'], ['outline', 'Outline']], 'rectangle',
+    (kind) => pad.setTool(kind));
+  pad.start(frame, size);
+  showPanel();
+}
+
+const FIELDS = {
+  rectangle: [['width', 'Width', 0.1], ['height', 'Height', 0.1], ['x', 'Middle, across'], ['y', 'Middle, up']],
+  circle: [['diameter', 'Diameter', 0.1], ['x', 'Middle, across'], ['y', 'Middle, up']],
+};
+
+/** newShape is false while only the numbers change, so typing isn't interrupted. */
+function showDrawing(from, newShape) {
+  const { shapes, outline, tool: kind } = from;
+  const last = shapes.at(-1);
+  el('draw-note').textContent = {
+    rectangle: 'Drag from corner to corner. Two fingers move and zoom.',
+    circle: 'Drag from the middle outward. Two fingers move and zoom.',
+    outline: 'Tap the corners one by one. Tap the first one again to close it.',
+  }[kind];
+  el('draw-close').hidden = outline.length < 3;
+  el('draw-undo').disabled = !shapes.length && !outline.length;
+  el('draw-done').disabled = !shapes.length;
+  if (!newShape) return;
+  const fields = (last && FIELDS[last.kind]) ?? [];
+  el('draw-inputs').replaceChildren(...fields.map(([key, label, min]) =>
+    numberField({ label, value: last[key], min, step: () => snap, onChange: (value) => pad.adjust({ [key]: value }) }).element));
+}
+
+function stopDrawing() {
+  pad.stop();
+  drawingOn = null;
+  showPanel();
+}
+
+// ---- Panel ---------------------------------------------------------------------------------
+
+function say(message) {
+  el('hint').textContent = message ?? (scene.parts.size ? HINTS[pick] : HINTS.empty);
+  el('hint').dataset.state = message ? 'bad' : '';
+}
+
+const mm = (v) => String(Math.round(v * 100) / 100);
+
+function describeChoice() {
+  const face = chosenFace();
+  if (face) {
+    if (face.kind === 'flat') return ['Face', `${mm(face.size[0])} × ${mm(face.size[1])} mm`];
+    if (face.kind === 'round') return [face.hole ? 'Hole' : 'Post', `⌀ ${mm(face.diameter)} mm`];
+    return ['Curved face', 'Can’t be pushed'];
+  }
+  if (choice?.edges) {
+    const total = picture(choice.part).edges.filter((e) => choice.edges.includes(e.id)).reduce((sum, e) => sum + e.length, 0);
+    return [choice.edges.length > 1 ? `${choice.edges.length} edges` : 'Edge', `${mm(total)} mm`];
+  }
+  if (!scene.parts.size) return ['Model', 'Empty'];
+  const { min, max } = scene.bounds(choice?.parts);
+  const count = choice?.parts?.length ?? scene.parts.size;
+  const name = choice?.parts?.length === 1 ? scene.parts.get(choice.parts[0]).name : `${count} ${count > 1 ? 'parts' : 'part'}`;
+  return [name, `${max.map((v, i) => mm(v - min[i])).join(' × ')} mm`];
+}
+
+function showPanel() {
+  const [name, size] = describeChoice();
+  el('chosen-name').textContent = name;
+  el('chosen-size').textContent = size;
+  const ids = choice?.parts ?? (choice ? [choice.part] : allParts());
+  const grams = ids.reduce((sum, id) => sum + (picture(id)?.volume ?? 0), 0) * 1e-9 * MATERIALS.pla.density * 1000;
+  el('mass').textContent = `${grams.toFixed(1)} g`;
+
+  document.body.classList.toggle('tooling', Boolean(tool));
+  el('hint').hidden = Boolean(tool);
+  const drawing = drawingOn !== null;
+  const several = (choice?.parts?.length ?? 0) > 1;
+  el('drawing').hidden = !drawing;
+  el('views').hidden = el('history').hidden = drawing;
+  el('usual').hidden = drawing;
+  el('part-actions').hidden = !choice?.parts || Boolean(tool);
+  el('join').hidden = el('cut').hidden = !several;
+  el('cut-note').hidden = !several;
+  el('draw-here').hidden = chosenFace()?.kind !== 'flat';
+  el('resize').hidden = !roundAtRim();
+  el('add').hidden = Boolean(tool);
+  if (!el('hint').dataset.state) say(null);
+}
+
+/** Room for a new part next to what is there. */
+const place = (size) => (scene.parts.size ? Math.ceil(scene.bounds().max[0]) + 10 + size / 2 : 0);
+
+/** Buttons first finish what is open, so nothing gets lost. */
+const button = (id, action) => el(id).addEventListener('click', async () => {
+  if (working || (tool?.step() && !await finishTool())) return;
+  action();
+});
+
+function setupButtons() {
+  el('done').addEventListener('click', finishTool);
+  el('cancel').addEventListener('click', () => { link.dropPreviews(); scene.clearPreview(); choose(null); });
+
+  button('add-box', () => { choose(null); openTool(tools.boxTool(place)); });
+  button('add-cylinder', () => { choose(null); openTool(tools.cylinderTool(place)); });
+  button('add-drawing', () => { choose(null); startDrawing(GROUND, null, 60); });
+  button('draw-here', () => {
+    const face = chosenFace();
+    if (face) startDrawing(flatFrame(face.centre, face.normal), choice.part, Math.max(...face.size));
+  });
+  button('resize', () => {
+    const face = roundAtRim();
+    if (face) choose({ part: choice.part, face: face.id });
+  });
+  const parts = () => [...choice.parts];
+  const box = () => scene.bounds(choice.parts);
+  button('move', () => openTool(tools.moveTool(parts(), box(), false)));
+  button('copy', () => openTool(tools.moveTool(parts(), box(), true)));
+  button('rotate', () => openTool(tools.rotateTool(parts())));
+  button('mirror', () => openTool(tools.mirrorTool(parts(), box())));
+  for (const type of ['join', 'cut', 'delete']) button(type, () => change('commit', { step: { type, parts: parts() } }));
+
+  const back = (what) => () => { openTool(null); change(what); };
+  el('undo').addEventListener('click', () => {
+    // An open tool with a change: undo means "forget that change".
+    if (tool?.step()) el('cancel').click();
+    else back('undo')();
+  });
+  el('redo').addEventListener('click', back('redo'));
+
+  el('draw-undo').addEventListener('click', () => pad.removeLast());
+  el('draw-close').addEventListener('click', () => pad.closeOutline());
+  el('draw-cancel').addEventListener('click', () => { stopDrawing(); choose(null); });
+  el('draw-done').addEventListener('click', () => {
+    const { frame, part } = drawingOn;
+    const { shapes } = pad;
+    stopDrawing();
+    choose(null);
+    openTool(tools.extrudeTool(frame, part, shapes));
+  });
+
+  for (const view of ['corner', 'top', 'front', 'right']) el(`view-${view}`).addEventListener('click', () => scene.look(view));
+
+  const exportAs = (kind) => async () => {
+    try {
+      saveFile(await link.ask(kind, { parts: choice?.parts }), `model.${kind}`);
+      say(null);
+    } catch (error) {
+      say(error.message);
+    }
+  };
+  button('stl', exportAs('stl'));
+  button('step', exportAs('step'));
+  el('open').addEventListener('change', async ({ target }) => {
+    const [file] = target.files;
+    target.value = ''; // so the same file can be chosen again
+    if (file && await change('open', { file })) scene.look('corner');
+  });
+  button('clear', () => { if (scene.parts.size) change('commit', { step: { type: 'delete', parts: allParts() } }); });
+
+  setupChoice('pick', [['faces', 'Faces and edges'], ['parts', 'Whole parts']], pick, async (what) => {
+    if (tool?.step()) await finishTool();
+    pick = what;
+    choose(null);
+  });
+  setupChoice('snap', [[0.1, '0.1 mm'], [1, '1 mm'], [5, '5 mm']], snap, (step) => { snap = step; });
+
+  window.addEventListener('keydown', (e) => {
+    const typing = e.target.matches?.('input[type="text"]');
+    if (e.key === 'Enter' && tool && (typing || e.target === document.body)) finishTool();
+    else if (e.key === 'Escape') el(drawingOn ? 'draw-cancel' : 'cancel').click();
+    else if (typing || drawingOn) return;
+    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); el(e.shiftKey ? 'redo' : 'undo').click(); }
+    else if (e.key === 'Delete' && choice?.parts) el('delete').click();
+  });
+}
+
+async function start() {
+  const saved = await loadModel().catch(() => null); // private windows may refuse
+  let opened = false;
+  if (saved) {
+    try {
+      receive(await link.ask('load', { text: saved }));
+      opened = true;
+    } catch (error) {
+      console.error(error);
+    }
+  }
+  if (!opened) receive(await link.ask('commit', { step: { type: 'box', width: 40, depth: 40, height: 20 } }));
+  setupButtons();
+  listenForTaps();
+  scene.look('corner');
+  say(null);
+  el('loading').remove();
+}
+
+start().then(keepOffline).catch((error) => {
+  console.error(error);
+  el('loading').textContent = `Could not start: ${error.message ?? error}`;
+});

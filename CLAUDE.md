@@ -18,7 +18,10 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 4. Stress analysis by material and thickness
    - Part one: test bench with live stress map on the bracket page (**built, online**)
    - Part two: live stress in the walking robot's legs (**built, waiting for my tablet check**)
-5. Export: 3D-print files, PCB files, parts list
+5. Modelling tool in the style of Plasticity, modelled on how Chili3D works
+   - First version: push/pull, round/bevel, draw on faces, move/join/cut, STL and STEP (**built, waiting for my tablet check**)
+   - Later: curved surfaces, stress tests on own shapes, own parts on the robot
+6. Export: 3D-print files, PCB files, parts list
 
 Build one milestone at a time. Show a short plan and wait for approval first.
 
@@ -85,7 +88,15 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   there: it only grows with smaller bricks. We read half a thickness away from it.
 - **Blue map, red above the limit.** Light = high stress. Red is never used below the limit.
 
+- **Modelling** (`src/model/`): `modeler.js` holds the parts and runs small step objects
+  (`{ type: 'push', ... }`), first as a preview, then for real. It runs in a worker. Undo keeps
+  the old lists of parts. This page uses mm everywhere, like all CAD files.
+- **Chili3D is only an example of how to work, never a source of code.** It is AGPL: copying
+  code would put this whole project under that licence.
+
 ## Known simplifications
+- Modelling: only flat faces and full round holes/posts can be pushed. Steps can be undone but
+  not edited later. One model at a time is kept on the device.
 - Stress: solid material, small bending, one stretch ratio (0.35) for all materials, no layer
   splitting, drops, wear or heat. In the legs only the free part of each tube is checked:
   not the joints or screws. The legs don't visibly bend, and nothing snaps. Within 10% of CalculiX for normal
@@ -122,3 +133,4 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **A steady answer can still be wrong.** The peak stress stopped changing with a finer mesh,
   but was 28% too high: the one spot that mattered never got finer. Only the comparison with
   CalculiX showed it. Those numbers are now in `tests/stress.test.js`.
+- **Replicad destroys a shape when it moves, mirrors, exports or groups it.** Always `clone()` first.
