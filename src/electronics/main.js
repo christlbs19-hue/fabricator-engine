@@ -78,7 +78,9 @@ async function start() {
   const robot = new WiredRobot(mujoco);
   const scene = new ElectronicsScene(el('view'), mujoco, robot);
   let led = 0;
-  let wanted = null;   // the program that should be running, also after a restart
+  // The program stored on the Pico. Like a real one, it runs again after a power loss,
+  // even if it had already finished. Stop, Reset or a mistake clears it.
+  let wanted = null;
   let hadPower = true;
   let current = 'ready';
 
@@ -93,8 +95,8 @@ async function start() {
   };
   const setStatus = (name, error) => {
     current = name;
-    if (name === 'finished' || name === 'error') wanted = null;
-    el('stop').disabled = wanted === null;
+    if (name === 'error') wanted = null;
+    el('stop').disabled = wanted === null || name === 'finished';
     showStatus();
     if (error) {
       messages.add(error.text.split('\n'), 'error');
