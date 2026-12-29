@@ -3,6 +3,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
+import { StressView } from '../stress/stressView.js';
+
 export class BracketScene {
   constructor(canvas) {
     this.canvas = canvas;
@@ -20,6 +22,9 @@ export class BracketScene {
     const grid = new THREE.GridHelper(200, 20, 0x566170, 0x2e3640);
     grid.rotation.x = Math.PI / 2; // GridHelper is made for y-up
     grid.position.z = -0.1;        // just below the part, or the two would flicker
+    // Draw it first, and let everything cover it: a bent part dips below the grid.
+    grid.renderOrder = -1;
+    grid.material.depthWrite = false;
     this.scene.add(grid);
 
     this.part = new THREE.Mesh(
@@ -30,11 +35,13 @@ export class BracketScene {
       new THREE.BufferGeometry(),
       new THREE.LineBasicMaterial({ color: 0x3a2408 }),
     );
-    this.scene.add(this.part, this.edges);
+    this.stress = new StressView();
+    this.stress.group.visible = false;
+    this.scene.add(this.part, this.edges, this.stress.group);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 1, 2000);
     this.camera.up.set(0, 0, 1);
-    this.camera.position.set(50, -120, 110);
+    this.camera.position.set(38, -92, 84);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.minDistance = 40;
     this.controls.maxDistance = 500;
@@ -57,6 +64,27 @@ export class BracketScene {
     this.part.geometry = shape;
     this.edges.geometry = new THREE.EdgesGeometry(shape, 30); // only corners sharper than 30°
     this.draw();
+  }
+
+  /** Either the exact shape or the stress map. */
+  showStress(yes) {
+    this.stress.group.visible = yes;
+    this.part.visible = this.edges.visible = !yes;
+    this.draw();
+  }
+
+  /** Calls onTap(raycaster) for a short tap. Dragging turns the view, so that doesn't count. */
+  listenForTaps(onTap) {
+    let down = null;
+    this.canvas.addEventListener('pointerdown', (e) => { down = e.isPrimary ? [e.clientX, e.clientY] : null; });
+    this.canvas.addEventListener('pointerup', (e) => {
+      if (!down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 8) return;
+      const box = this.canvas.getBoundingClientRect();
+      const ray = new THREE.Raycaster();
+      ray.setFromCamera(new THREE.Vector2(
+        ((e.clientX - box.left) / box.width) * 2 - 1, 1 - ((e.clientY - box.top) / box.height) * 2), this.camera);
+      onTap(ray);
+    });
   }
 
   draw() {

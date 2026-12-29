@@ -1,10 +1,11 @@
-// main.js (bracket page) — sliders → exact shape → mass, picture and STL file.
+// main.js (bracket page) — sliders → exact shape → mass, picture, stress and STL file.
 
 import '../style.css';
 import { BRACKET, BRACKET_RANGES } from '../parts/brackets.js';
 import { loadCad } from '../cad/loadCad.js';
 import { buildBracket, bracketMass, bracketMesh, bracketSTL } from '../cad/bracket.js';
 import { BracketScene } from './bracketScene.js';
+import { setupTestBench } from './testBench.js';
 import { setupSlider } from '../ui/slider.js';
 import { keepOffline } from '../ui/keepOffline.js';
 
@@ -24,16 +25,20 @@ async function start() {
   const scene = new BracketScene(el('view'));
   const size = { ...BRACKET }; // our own copy, so the catalogue never changes
   let shape = null;
+  const bench = setupTestBench(scene, size, () => showMass());
+
+  function showMass() {
+    el('mass').textContent = `${(bracketMass(cad, shape, size.material) * 1000).toFixed(1)} g`;
+  }
 
   function rebuild() {
-    const began = performance.now();
     const next = buildBracket(cad, size);
     // The CAD engine has its own memory, which JavaScript doesn't clean up promptly.
     shape?.delete();
     shape = next;
     scene.showPart(bracketMesh(shape));
-    el('mass').textContent = `${(bracketMass(cad, shape, size.material) * 1000).toFixed(1)} g`;
-    el('build-time').textContent = `${Math.round(performance.now() - began)} ms`;
+    showMass();
+    bench.shapeChanged();
   }
 
   // WHY wait for the next frame: a finger can move a slider several times per

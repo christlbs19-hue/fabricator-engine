@@ -68,7 +68,11 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 
 | File | Job |
 |---|---|
-| `src/parts/brackets.js` | Bracket sizes, slider limits and plastic density |
+| `src/parts/brackets.js` | Bracket sizes and slider limits |
+| `src/parts/materials.js` | Weight, stiffness and strength of each material |
+| `src/stress/` | The stress calculation (runs in the background) and the coloured map |
+| `src/bracket/testBench.js` | Force, material and live answers |
+| `tests/stress.test.js` | Checks the stress against formulas and against CalculiX |
 | `src/cad/loadCad.js` | Loads the CAD engine (Replicad + OpenCascade) |
 | `src/cad/bracket.js` | Builds the shape, mass and STL. No graphics, so tests can use it |
 | `src/bracket/` | The page itself: 3D view and sliders |

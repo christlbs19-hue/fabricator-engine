@@ -14,19 +14,50 @@
       <div class="stage">
         <canvas id="view" aria-label="3D view of the bracket"></canvas>
         <dl class="hud">
-          <div><dt>Mass, solid PLA</dt><dd id="mass">–</dd></div>
-          <div><dt>Rebuild time</dt><dd id="build-time">–</dd></div>
+          <div><dt>Peak stress</dt><dd id="peak">–</dd></div>
+          <div><dt>Safety factor</dt><dd id="factor">–</dd></div>
+          <div><dt>Bends</dt><dd id="bending">–</dd></div>
+          <div><dt>Mass</dt><dd id="mass">–</dd></div>
         </dl>
+        <div class="legend" id="legend">
+          <p id="touched">Tap the bracket to read the stress there</p>
+          <div class="ramp"><i id="ramp"></i><i id="over"></i></div>
+          <div class="ramp-text"><span>0</span><span id="half"></span><span id="full"></span></div>
+        </div>
         <p id="loading">Loading CAD engine… (about 7 MB the first time)</p>
       </div>
 
       <section class="panel">
+        <p class="status" id="verdict" role="status">Loading…</p>
+
+        <section>
+          <h2>Stress test</h2>
+          <div id="direction" class="choice" role="radiogroup" aria-label="Direction of the force"></div>
+          <label>Force <output id="force-value"></output><input id="force" type="range" disabled /></label>
+          <div id="material" class="choice" role="radiogroup" aria-label="Material"></div>
+          <p class="note">The left end is bolted down. The arrow shows the force. 10 N is about the weight of 1 kg. A safety factor of 2 means it could take twice this force.</p>
+        </section>
+
         <section>
           <h2>Size</h2>
           <label>Length <output id="length-value"></output><input id="length" type="range" disabled /></label>
           <label>Thickness <output id="thickness-value"></output><input id="thickness" type="range" disabled /></label>
           <label>Hole size <output id="holeDiameter-value"></output><input id="holeDiameter" type="range" disabled /></label>
           <p class="note">The plate is 20 mm wide. One grid square is 10 mm.</p>
+        </section>
+
+        <section>
+          <h2>Picture</h2>
+          <div id="show" class="choice" role="radiogroup" aria-label="What to show"></div>
+          <div id="colors" class="choice" role="radiogroup" aria-label="Colour scale"></div>
+          <p class="note" id="colors-note"></p>
+          <label>Exaggerate bending <output id="exaggerate-value"></output><input id="exaggerate" type="range" disabled /></label>
+          <p class="note" id="smaller" hidden>Drawn smaller than you asked, to keep it in the picture.</p>
+        </section>
+
+        <section>
+          <h2>What this can’t tell you</h2>
+          <p class="note">Printed parts split more easily between their layers, and infill makes them weaker. This test assumes a solid part. It doesn’t cover drops, wear or heat. The stress right at the washer’s edge is left out of the answer, because it can’t be calculated reliably. Don’t rely on it where a break could hurt someone.</p>
         </section>
 
         <section>

@@ -10,12 +10,14 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 
 ## Roadmap
 1. One robot leg with real motor limits (**built, online and works for me; tablet smoothness not confirmed yet**)
-   - Side test: adjustable bracket with STL export (**built, waiting for my tablet check**)
+   - Side test: adjustable bracket with STL export (**built and works for me**)
 2. Six-legged hexapod that walks (**built, online and works for me; tablet frame rate not noted yet**)
 3. Virtual electronics running code that controls the motors
    - Part one: Pico, servo boards, Python programs (**built, online and works for me**)
    - Part two: battery, wiring, fuse, balance sensor (**built, waiting for my tablet check**)
 4. Stress analysis by material and thickness
+   - Part one: test bench with live stress map on the bracket page (**built, waiting for my tablet check**)
+   - Part two: live stress in the walking robot's legs (planned)
 5. Export: 3D-print files, PCB files, parts list
 
 Build one milestone at a time. Show a short plan and wait for approval first.
@@ -73,7 +75,17 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   you are; green, yellow and red only mean good, careful and bad. The top bar is added to
   every page by `vite.config.js`. Shared controls live in `src/ui/`.
 
+- **Stress** (`src/stress/`): our own small finite-element solver in a worker. One calculation
+  per shape for 1 N in each direction; force, material and colours are then only
+  multiplications, so they are live. Rough answer first, then a fine one.
+- **The washer's edge is left out of the peak stress.** A stiff, sharp edge has no real answer
+  there: it only grows with smaller bricks. We read half a thickness away from it.
+- **Blue map, red above the limit.** Light = high stress. Red is never used below the limit.
+
 ## Known simplifications
+- Stress: solid material, small bending, one stretch ratio (0.35) for all materials, no layer
+  splitting, drops, wear or heat. Within 10% of CalculiX for normal
+  plates; 8–13% too low for the thinnest, shortest one. Material limits are cautious typical values.
 - The Pico runs much faster than a real one, and I2C takes no time.
 - Battery, wire, fuse and servo-current numbers are guesses. Motor speed doesn't depend on
   voltage. Wiring is a choice between two ready-made setups.
@@ -103,3 +115,6 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   On shared wiring the fast one restarts the Pico.
 - **Feedback can be too eager.** With a gain of 0.05 the levelling program shook: its own
   movement disturbed the sensor. 0.02 settles to within 0.2°.
+- **A steady answer can still be wrong.** The peak stress stopped changing with a finer mesh,
+  but was 28% too high: the one spot that mattered never got finer. Only the comparison with
+  CalculiX showed it. Those numbers are now in `tests/stress.test.js`.

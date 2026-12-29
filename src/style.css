@@ -72,6 +72,17 @@ dd { font-weight: 600; }
 dd[data-state='bad'] { color: var(--bad); }
 dd[data-state='careful'] { color: var(--careful); }
 
+/* Stress colours, on top of the picture. stressView.js sets the colours. */
+.legend { position: absolute; left: 12px; bottom: 12px; width: min(300px, calc(100% - 24px)); padding: 8px 10px; border-radius: var(--round); background: rgb(15 18 21 / 78%); font-size: 13px; pointer-events: none; }
+.ramp { display: flex; gap: 2px; height: 10px; margin: 6px 0 3px; }
+.ramp i:first-child { flex: 4; border-radius: 2px 0 0 2px; }
+.ramp i:last-child { flex: 1; border-radius: 0 2px 2px 0; }
+/* 0 at the left, half and full at 2/5 and 4/5: where the red part starts */
+.ramp-text { position: relative; height: 1.4em; color: var(--muted); }
+.ramp-text span { position: absolute; white-space: nowrap; }
+.ramp-text span:nth-child(2) { left: 40%; transform: translateX(-50%); }
+.ramp-text span:nth-child(3) { left: 80%; transform: translateX(-50%); }
+
 /* ---- Buttons ---- */
 button {
   display: inline-flex; align-items: center; justify-content: center; gap: 8px;
@@ -199,6 +210,7 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
   dt { font-size: 12px; }
   .hud dd { font-size: 14px; }
   /* One low row, so the arrows cover as little of the robot as possible */
+  .legend { left: 8px; bottom: 8px; width: calc(100% - 16px); padding: 5px 8px; font-size: 12px; }
   .pad { left: 8px; right: 8px; bottom: 8px; grid-template-columns: repeat(4, 1fr); gap: 5px; }
   .pad button { min-height: 48px; }
   .pad #back { grid-column: auto; }
