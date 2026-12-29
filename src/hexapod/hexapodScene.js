@@ -7,6 +7,7 @@ import * as THREE from 'three';
 import { LegScene } from '../render/scene.js';
 
 const MOTOR_OK = 0x3b82f6;
+export const MOTOR_NEUTRAL = 0x8a94a1; // next to a stress map, where blue means something
 const MOTOR_AT_LIMIT = 0xef4444;
 const FOOT_COLORS = { grip: 0x34d399, slip: 0xef4444, air: 0x64748b };
 const GRID_SQUARE = 0.05; // m, must match the floor picture in scene.js
@@ -19,6 +20,7 @@ export class HexapodScene extends LegScene {
     this.controls.minDistance = 0.35;
     this.controls.maxDistance = 2.5;
     this.follow = new THREE.Vector3();
+    this.motorOk = MOTOR_OK;
   }
 
   buildFloor() {
@@ -47,7 +49,7 @@ export class HexapodScene extends LegScene {
   }
 
   motorColor(state, a) {
-    return state.motorsAtLimit[a] ? MOTOR_AT_LIMIT : MOTOR_OK;
+    return state.motorsAtLimit[a] ? MOTOR_AT_LIMIT : this.motorOk;
   }
 
   draw(state) {

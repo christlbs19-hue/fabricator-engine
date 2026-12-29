@@ -16,7 +16,8 @@
         <dl class="hud">
           <div><dt>Speed</dt><dd id="real-speed">–</dd></div>
           <div><dt>Tilt</dt><dd id="tilt">–</dd></div>
-          <div><dt>Frames/s</dt><dd id="fps">–</dd></div>
+          <div><dt>Leg stress</dt><dd id="leg-stress">–</dd></div>
+          <div><dt>Safety</dt><dd id="leg-factor">–</dd></div>
         </dl>
         <!-- Hold these to walk -->
         <div class="pad" role="group" aria-label="Hold to walk">
@@ -34,6 +35,30 @@
           <button id="reset">Reset</button>
         </div>
         <p class="status" id="state" role="status">–</p>
+
+        <section>
+          <h2>Leg stress</h2>
+          <div class="legend inline">
+            <div class="ramp"><i id="ramp"></i><i id="over"></i></div>
+            <div class="ramp-text"><span>0</span><span id="half"></span><span id="full"></span></div>
+          </div>
+          <dl class="facts">
+            <div><dt>Hardest loaded now</dt><dd id="leg-name">–</dd></div>
+            <div><dt>Worst so far</dt><dd id="leg-worst">–</dd></div>
+            <div><dt>Frames per second</dt><dd id="fps">–</dd></div>
+          </dl>
+          <button id="forget-worst">Start measuring again</button>
+          <div id="show" class="choice" role="radiogroup" aria-label="What to show"></div>
+          <div id="colors" class="choice" role="radiogroup" aria-label="Colour scale"></div>
+        </section>
+
+        <section>
+          <h2>Leg tubes</h2>
+          <div id="material" class="choice" role="radiogroup" aria-label="Material"></div>
+          <label>Diameter <output id="diameter-value"></output><input id="diameter" type="range" /></label>
+          <label>Wall thickness <output id="wall-value"></output><input id="wall" type="range" /></label>
+          <p class="note"><span id="tube-info"></span> Overloaded tubes turn red but don’t snap, and the walk doesn’t show how much they bend. Joints, screws and drops are not checked.</p>
+        </section>
 
         <section>
           <h2>Walking</h2>

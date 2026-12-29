@@ -8,6 +8,9 @@ import { HexapodSim } from '../physics/hexapodSim.js';
 import { HexapodScene } from './hexapodScene.js';
 import { setupControls } from './hexapodControls.js';
 import { showReadouts } from './hexapodReadouts.js';
+import { LegStress } from '../stress/legStress.js';
+import { LegStressView } from './legStressView.js';
+import { setupLegPanel } from './legPanel.js';
 import { keepOffline } from '../ui/keepOffline.js';
 
 const PHYSICS_CHUNK = 0.001; // s
@@ -18,7 +21,9 @@ async function start() {
   const mujoco = await loadMujoco();
   const sim = new HexapodSim(mujoco, HEXAPOD);
   const scene = new HexapodScene(document.getElementById('view'), mujoco, sim);
-  const app = { paused: false };
+  const stress = new LegStress(sim);
+  const legs = setupLegPanel(sim, stress, new LegStressView(scene, stress));
+  const app = { paused: false, onReset: () => stress.forgetWorst() };
   setupControls(sim, app);
   document.getElementById('loading').remove();
 
@@ -42,11 +47,12 @@ async function start() {
     sinceReadout += realTime;
     frames++;
     if (sinceReadout >= READOUT_EVERY) {
-      showReadouts(state);
+      showReadouts(state, legs.showNumbers());
       document.getElementById('fps').textContent = Math.round(frames / sinceReadout);
       sinceReadout = 0;
       frames = 0;
     }
+    legs.draw();
     scene.draw(state);
     requestAnimationFrame(frame);
   }

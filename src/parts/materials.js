@@ -6,10 +6,10 @@
 // All numbers are cautious, typical values, not from one real product.
 
 export const MATERIALS = {
-  pla:       { name: 'PLA',       density: 1240, stiffness: 2.6e9, limit: 35e6,  fails: 'Breaks', printed: true },
-  petg:      { name: 'PETG',      density: 1270, stiffness: 1.8e9, limit: 30e6,  fails: 'Breaks', printed: true },
-  nylon:     { name: 'Nylon',     density: 1010, stiffness: 1.3e9, limit: 28e6,  fails: 'Breaks', printed: true },
-  aluminium: { name: 'Aluminium', density: 2700, stiffness: 69e9,  limit: 240e6, fails: 'Bends for good', printed: false },
+  pla:       { name: 'PLA',       density: 1240, stiffness: 2.6e9, limit: 35e6,  fails: 'Breaks', wouldFail: 'would break', printed: true },
+  petg:      { name: 'PETG',      density: 1270, stiffness: 1.8e9, limit: 30e6,  fails: 'Breaks', wouldFail: 'would break', printed: true },
+  nylon:     { name: 'Nylon',     density: 1010, stiffness: 1.3e9, limit: 28e6,  fails: 'Breaks', wouldFail: 'would break', printed: true },
+  aluminium: { name: 'Aluminium', density: 2700, stiffness: 69e9,  limit: 240e6, fails: 'Bends for good', wouldFail: 'would bend for good', printed: false },
 };
 
 // How much a material gets thinner when stretched (Poisson's ratio). It differs a little

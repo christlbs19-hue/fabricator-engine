@@ -3,41 +3,16 @@
 
 import * as THREE from 'three';
 import { DIRECTIONS } from './analysePlate.js';
+import { colorStrip, stressMaterial, RAMP_PART } from './colors.js';
 
 const MM = 1000;
-// Dark = relaxed, light = highly stressed. Red only appears above the limit.
-export const COLORS = ['#1f3a68', '#2f62b5', '#5b9dff', '#b3d3ff', '#f5f9ff'];
-export const OVER = '#ff4d4d';
-const RAMP_PART = 0.8;     // the rest of the picture strip is red
 const MOST_MOVEMENT = 40;  // mm: more would swing the plate out of the picture
-
-/** The colours as a strip of 256 pixels. Every spot of the part points at one of them. */
-function colorStrip() {
-  const pixels = new Uint8Array(256 * 4);
-  const steps = COLORS.map((c) => new THREE.Color(c).convertLinearToSRGB());
-  const over = new THREE.Color(OVER).convertLinearToSRGB();
-  for (let i = 0; i < 256; i++) {
-    const at = Math.min(i / 255 / RAMP_PART, 1) * (steps.length - 1);
-    const from = Math.min(Math.floor(at), steps.length - 2);
-    // A little later than the limit itself, or exactly the limit would already look pink.
-    const color = i / 255 > RAMP_PART + 0.01 ? over : steps[from].clone().lerp(steps[from + 1], at - from);
-    pixels.set([color.r * 255, color.g * 255, color.b * 255, 255], 4 * i);
-  }
-  const strip = new THREE.DataTexture(pixels, 256, 1);
-  strip.colorSpace = THREE.SRGBColorSpace;
-  strip.magFilter = strip.minFilter = THREE.LinearFilter;
-  strip.needsUpdate = true;
-  return strip;
-}
 
 export class StressView {
   constructor() {
     this.group = new THREE.Group();
     this.strip = colorStrip();
-    // Mostly glowing, only a little shaded, so the colours stay close to the legend's.
-    this.part = new THREE.Mesh(new THREE.BufferGeometry(), new THREE.MeshStandardMaterial({
-      map: this.strip, color: 0x484848, emissiveMap: this.strip, emissive: 0xd4d4d4, roughness: 0.9, flatShading: true,
-    }));
+    this.part = new THREE.Mesh(new THREE.BufferGeometry(), stressMaterial(this.strip, { flatShading: true }));
     const steel = new THREE.MeshStandardMaterial({ color: 0x7d8794, roughness: 0.5 });
     const turned = (geometry) => geometry.rotateX(Math.PI / 2); // cylinders are made for y-up
     this.bolt = new THREE.Mesh(turned(new THREE.CylinderGeometry(1, 1, 1, 32)), steel);

@@ -6,7 +6,7 @@
 import { MATERIALS } from '../parts/materials.js';
 import { FORCE_RANGE, EXAGGERATE_RANGE, TEST_START } from '../parts/brackets.js';
 import { judge } from '../stress/verdict.js';
-import { COLORS, OVER } from '../stress/stressView.js';
+import { paintLegend } from '../stress/colors.js';
 import { setupSlider } from '../ui/slider.js';
 import { setupChoice } from '../ui/choice.js';
 
@@ -108,8 +108,7 @@ export function setupTestBench(scene, size, onMaterial) {
     stress.touch(ray);
     change({});
   });
-  el('ramp').style.background = `linear-gradient(to right, ${COLORS.join(', ')})`;
-  el('over').style.background = OVER;
+  paintLegend(el('ramp'), el('over'));
 
   return {
     shapeChanged() {

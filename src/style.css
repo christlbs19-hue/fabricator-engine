@@ -77,6 +77,8 @@ dd[data-state='careful'] { color: var(--careful); }
 .ramp { display: flex; gap: 2px; height: 10px; margin: 6px 0 3px; }
 .ramp i:first-child { flex: 4; border-radius: 2px 0 0 2px; }
 .ramp i:last-child { flex: 1; border-radius: 0 2px 2px 0; }
+/* The hexapod's legend lives in the panel: the arrows need the space on the picture. */
+.legend.inline { position: static; width: 100%; padding: 0; background: none; }
 /* 0 at the left, half and full at 2/5 and 4/5: where the red part starts */
 .ramp-text { position: relative; height: 1.4em; color: var(--muted); }
 .ramp-text span { position: absolute; white-space: nowrap; }

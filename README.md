@@ -72,6 +72,9 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/parts/materials.js` | Weight, stiffness and strength of each material |
 | `src/stress/` | The stress calculation (runs in the background) and the coloured map |
 | `src/bracket/testBench.js` | Force, material and live answers |
+| `src/stress/legStress.js` | Stress in the walking robot's leg tubes |
+| `src/hexapod/legPanel.js`, `legStressView.js` | Choosing the tubes, and drawing them in colour |
+| `tests/legStress.test.js` | Checks the leg stress against motors, foot sensors and formulas |
 | `tests/stress.test.js` | Checks the stress against formulas and against CalculiX |
 | `src/cad/loadCad.js` | Loads the CAD engine (Replicad + OpenCascade) |
 | `src/cad/bracket.js` | Builds the shape, mass and STL. No graphics, so tests can use it |

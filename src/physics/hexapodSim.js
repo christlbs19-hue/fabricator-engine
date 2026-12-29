@@ -26,6 +26,8 @@ export class HexapodSim {
     const T = mujoco.mjtObj;
     this.ids = {
       body: id(T.mjOBJ_BODY, 'body'),
+      thighs: robot.legs.map((_, i) => id(T.mjOBJ_BODY, `thigh_${i}`)),
+      shins: robot.legs.map((_, i) => id(T.mjOBJ_BODY, `shin_${i}`)),
       feet: robot.legs.map((_, i) => id(T.mjOBJ_GEOM, `foot_${i}`)),
       // Same order as the actuators: swing, lift, knee of leg 0, then leg 1...
       motors: robot.legs.flatMap((_, i) => JOINTS.map((j) => id(T.mjOBJ_GEOM, `${j}_motor_${i}`))),
@@ -34,6 +36,7 @@ export class HexapodSim {
     this.motorNames = robot.legs.flatMap(({ name }) => JOINTS.map((j) => `${name} ${j}`));
     this.torqueLimit = robot.motor.maxTorque;
     this.bodyMass = robot.body.mass;
+    this.afterStep = null; // legStress.js listens here
     this.stepsPerGait = Math.round(GAIT_EVERY / this.model.opt.timestep);
     this.reset();
   }
@@ -73,6 +76,35 @@ export class HexapodSim {
     this.model.body_mass[b] = kg;
     for (let i = 0; i < 3; i++) this.model.body_inertia[3 * b + i] *= scale;
     this.bodyMass = kg;
+    this.refreshModel();
+  }
+
+  /**
+   * Other tubes in all legs, without interrupting the walk.
+   * WHY a fresh model: MuJoCo works out weight and inertia from the shapes only while
+   * reading its XML. We let it do that and copy the numbers for the changed parts.
+   */
+  setLegTubes({ radius, massPerMetre }) {
+    const other = (part) => ({ ...part, radius, mass: massPerMetre * part.length });
+    this.robot = { ...this.robot, thigh: other(this.robot.thigh), shin: other(this.robot.shin) };
+    const fresh = this.mj.MjModel.from_xml_string(buildHexapodXML(this.robot));
+    const { model } = this;
+    const bodies = [...this.ids.thighs, ...this.ids.shins];
+    const geoms = Array.from(model.geom_bodyid, (b, g) => (bodies.includes(b) ? g : -1)).filter((g) => g >= 0);
+    const copy = (items, fields) => {
+      for (const [field, width] of Object.entries(fields)) {
+        const from = fresh[field];
+        const to = model[field];
+        for (const i of items) for (let k = i * width; k < (i + 1) * width; k++) to[k] = from[k];
+      }
+    };
+    copy(bodies, { body_mass: 1, body_ipos: 3, body_iquat: 4, body_inertia: 3, body_sameframe: 1 });
+    copy(geoms, { geom_size: 3, geom_pos: 3, geom_quat: 4, geom_rbound: 1, geom_aabb: 6, geom_sameframe: 1 });
+    fresh.delete();
+    this.refreshModel();
+  }
+
+  refreshModel() {
     // MuJoCo prepares some numbers from the masses. Redo them, using spare data
     // so that the running simulation isn't disturbed.
     const spare = new this.mj.MjData(this.model);
@@ -98,6 +130,7 @@ export class HexapodSim {
       }
       this.stepCount++;
       this.mj.mj_step(this.model, this.data);
+      this.afterStep?.();
       const { qvel } = this.data;
       for (const k of [0, 1]) this.velocity[k] += (qvel[k] - this.velocity[k]) * blend;
     }

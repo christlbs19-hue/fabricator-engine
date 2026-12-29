@@ -28,7 +28,7 @@ export function setupControls(sim, app) {
   });
 
   el('pause').addEventListener('click', () => setPaused(!app.paused));
-  el('reset').addEventListener('click', () => { sim.reset(); setPaused(false); });
+  el('reset').addEventListener('click', () => { sim.reset(); app.onReset(); setPaused(false); });
 
   const R = HEXAPOD_RANGES;
   setupSlider('speed', R.speed, { unit: 'm/s', digits: 2 }, GAIT.speed, (v) => sim.setSpeed(v));

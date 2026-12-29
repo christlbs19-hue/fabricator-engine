@@ -4,14 +4,16 @@ const el = (id) => document.getElementById(id);
 const FOOT_WORDS = { grip: 'Grip', slip: 'Slip', air: 'Air' };
 
 /** [colour of the dot, text] */
-function describe({ tiltDeg, z }) {
+function describe({ tiltDeg, z }, warning) {
   if (tiltDeg > 60) return ['bad', 'Fallen over: press Reset'];
   if (z < 0.08) return ['bad', 'Collapsed: the motors are too weak'];
+  if (warning) return ['bad', warning];
   return ['good', 'On its feet'];
 }
 
-export function showReadouts(state) {
-  const [color, text] = describe(state);
+/** warning: an overloaded leg, or null */
+export function showReadouts(state, warning) {
+  const [color, text] = describe(state, warning);
   if (el('state').textContent !== text) el('state').textContent = text;
   el('state').dataset.state = color;
   // "+ 0" turns a silly "-0.00" into "0.00"

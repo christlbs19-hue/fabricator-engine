@@ -46,3 +46,10 @@ export const HEXAPOD_RANGES = {
   mass: SLIDER_RANGES.mass,
   friction: SLIDER_RANGES.friction,
 };
+
+// The hexapod page lets you choose the tubes for all thighs and shins.
+export const LEG_TUBES = { material: 'pla', diameter: 0.008, wall: 0.001 }; // m
+export const LEG_TUBE_RANGES = {
+  diameter: { min: 0.005, max: 0.020, step: 0.001 }, // m, outside
+  wall: { min: 0.0005, max: 0.005, step: 0.0005 },   // m
+};

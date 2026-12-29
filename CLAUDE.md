@@ -16,8 +16,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Part one: Pico, servo boards, Python programs (**built, online and works for me**)
    - Part two: battery, wiring, fuse, balance sensor (**built, waiting for my tablet check**)
 4. Stress analysis by material and thickness
-   - Part one: test bench with live stress map on the bracket page (**built, waiting for my tablet check**)
-   - Part two: live stress in the walking robot's legs (planned)
+   - Part one: test bench with live stress map on the bracket page (**built, online**)
+   - Part two: live stress in the walking robot's legs (**built, waiting for my tablet check**)
 5. Export: 3D-print files, PCB files, parts list
 
 Build one milestone at a time. Show a short plan and wait for approval first.
@@ -78,13 +78,17 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Stress** (`src/stress/`): our own small finite-element solver in a worker. One calculation
   per shape for 1 N in each direction; force, material and colours are then only
   multiplications, so they are live. Rough answer first, then a fine one.
+- **Leg stress uses beam formulas** (`legStress.js`), not finite elements: MuJoCo gives the
+  force and moment in each joint, and a tube is simple enough. It runs after every physics
+  step, so short hits count too.
 - **The washer's edge is left out of the peak stress.** A stiff, sharp edge has no real answer
   there: it only grows with smaller bricks. We read half a thickness away from it.
 - **Blue map, red above the limit.** Light = high stress. Red is never used below the limit.
 
 ## Known simplifications
 - Stress: solid material, small bending, one stretch ratio (0.35) for all materials, no layer
-  splitting, drops, wear or heat. Within 10% of CalculiX for normal
+  splitting, drops, wear or heat. In the legs only the free part of each tube is checked:
+  not the joints or screws. The legs don't visibly bend, and nothing snaps. Within 10% of CalculiX for normal
   plates; 8–13% too low for the thinnest, shortest one. Material limits are cautious typical values.
 - The Pico runs much faster than a real one, and I2C takes no time.
 - Battery, wire, fuse and servo-current numbers are guesses. Motor speed doesn't depend on
