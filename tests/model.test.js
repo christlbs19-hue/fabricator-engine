@@ -662,3 +662,72 @@ test('slope: says how far a thin wall can go, and never turns it inside out', ()
   m.commit({ type: 'shell', part: 1, face: face(m, 1, looks(0, 0, 1)).id, thickness: 1 });
   assert.throws(() => m.commit({ type: 'slope', part: 1, face: null, angle: 10, stays: 'bottom' }), /At most 2\.5 degrees/);
 });
+
+test('inset: tray, raised step and rim, on every side of a box, and the largest edge that fits', () => {
+  for (const [normal, w, d] of [[[0, 0, 1], 60, 40], [[0, 0, -1], 60, 40], [[1, 0, 0], 40, 10], [[0, -1, 0], 60, 10]]) {
+    const inner = (w - 4) * (d - 4);
+    for (const [kind, change] of [['pocket', -inner * 3], ['raise', inner * 3], ['rim', (w * d - inner) * 3]]) {
+      const m = plate();
+      m.commit({ type: 'inset', part: 1, face: face(m, 1, looks(...normal)).id, inset: 2, depth: 3, kind });
+      near(volume(m), 24000 + change, `${kind} ${normal}`);
+    }
+  }
+  const m = plate();
+  assert.throws(() => m.commit({ type: 'inset', part: 1, face: face(m, 1, looks(0, 0, 1)).id, inset: 25, depth: 3, kind: 'pocket' }), /at most 19\.9 mm/);
+  // Holes stay open when a step is raised around them.
+  m.commit({ type: 'extrude', part: 1, frame: flatFrame([0, 0, 10], [0, 0, 1]), shapes: [{ kind: 'circle', x: 0, y: 0, diameter: 10 }], through: true });
+  m.commit({ type: 'inset', part: 1, face: face(m, 1, looks(0, 0, 1)).id, inset: 5, depth: 2, kind: 'raise' });
+  near(volume(m), 24000 + 50 * 30 * 2 - Math.PI * 25 * 12, 'hole through the step');
+});
+
+test('remove a hole or a post, also on both sides', () => {
+  const m = plate();
+  const hole = { type: 'extrude', part: 1, frame: flatFrame([15, 0, 10], [0, 0, 1]), shapes: [{ kind: 'circle', x: 0, y: 0, diameter: 8 }] };
+  m.commit({ ...hole, distance: -6, mirror: across('x') });
+  near(volume(m), 24000 - 2 * Math.PI * 16 * 6, 'two holes');
+  const round = () => m.describe(m.part(1)).faces.find((f) => f.kind === 'round');
+  m.commit({ type: 'fill', part: 1, face: round().id, mirror: across('x') });
+  near(volume(m), 24000, 'both gone');
+  assert.equal(m.describe(m.part(1)).faces.length, 6, 'a plain block again');
+  m.commit({ ...hole, distance: 5 });
+  m.commit({ type: 'fill', part: 1, face: round().id });
+  near(volume(m), 24000, 'post gone');
+});
+
+test('split: two pieces that add up, one side only, and a cut beside the part', () => {
+  const m = plate();
+  const plane = across('x', 10);
+  m.commit({ type: 'split', parts: [1], plane, keep: 'both' });
+  assert.deepEqual(m.parts.map((p) => Math.round(m.describe(p).volume)).sort((a, b) => a - b), [8000, 16000]);
+  for (const [keep, left] of [['front', 8000], ['back', 16000]]) {
+    const n = plate();
+    n.commit({ type: 'split', parts: [1], plane, keep });
+    assert.equal(n.parts.length, 1);
+    near(volume(n), left, keep);
+  }
+  assert.throws(() => plate().commit({ type: 'split', parts: [1], plane: across('x', 99), keep: 'both' }), /go through/);
+});
+
+test('outlines with bent sides: exact, both ways, repeated and turned', () => {
+  const half = (r) => (Math.PI * r * r) / 2;
+  // A 20 mm square whose sides are half circles outward or inward. Drawn counterclockwise,
+  // so left is inside.
+  const square = (bends) => [[0, 0], [20, 0], [20, 20], [0, 20]].map((p, i) => (bends[i] ? [...p, bends[i]] : p));
+  for (const [bends, area] of [
+    [[0, -10, 0, 0], 400 + half(10)], [[-10, 0, 0, 0], 400 + half(10)], [[0, 8, 0, 0], 400 - 116.8],
+    [[-10, -10, -10, -10], 400 + 4 * half(10)],
+  ]) {
+    const m = new Modeler(cad);
+    m.commit({ type: 'extrude', frame: GROUND, shapes: [{ kind: 'outline', points: square(bends) }], distance: 5 });
+    if (bends[1] === 8) {
+      const r = (100 + 64) / 16;
+      const angle = 2 * Math.asin(10 / r);
+      near(volume(m), (400 - (r * r * (angle - Math.sin(angle))) / 2) * 5, 'bent in');
+    } else near(volume(m), area * 5, String(bends));
+  }
+  const m = new Modeler(cad);
+  const shape = { kind: 'outline', points: square([0, -10, 0, 0]).map(([x, y, b]) => (b ? [x + 40, y, b] : [x + 40, y])), repeat: { kind: 'circle', count: 4, x: 0, y: 0 } };
+  m.commit({ type: 'extrude', frame: GROUND, shapes: [shape], distance: 5 });
+  assert.equal(m.parts.length, 4);
+  for (const p of m.parts) near(m.describe(p).volume, (400 + half(10)) * 5, 'each copy');
+});

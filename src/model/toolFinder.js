@@ -13,6 +13,9 @@ const GOALS = [
   { title: 'Soft corners', words: 'round rounded fillet smooth soft corner edge radius', needs: 'edge', then: 'Drag the arrow to round it.' },
   { title: 'Cut the corners off', words: 'bevel chamfer slanted corner edge cut off', needs: 'edge', then: 'Choose “Bevel”, then drag the arrow.' },
   { title: 'Make a tray, box or case', words: 'tray case box hollow shell container cup walls enclosure housing empty inside thin', button: 'hollow', needs: 'face', then: 'The face you tap becomes the opening.' },
+  { title: 'Tray, raised step or rim', words: 'inset offset rim lip edge tray recess pocket step border frame lid', button: 'inset', needs: 'face', then: 'Choose what to make, then set the edge.' },
+  { title: 'Remove a hole', words: 'fill close delete hole plug patch heal', button: 'fill', needs: 'hole' },
+  { title: 'Cut a part in two', words: 'split half halves divide saw slice two', button: 'split', needs: 'part', then: 'Drag the arrow to where it should be cut.' },
   { title: 'Add a shape on top, or cut one in', words: 'add boss post pocket slot groove rim sketch draw extrude shape cut', button: 'draw-here', needs: 'face', then: 'Draw a shape, then choose its height.' },
   { title: 'Lean the walls', words: 'lean slope tilt draft taper angle mould slanted wall', button: 'slope', needs: 'wall', then: 'Type the angle.' },
   { title: 'Wheel, knob or bottle', words: 'wheel knob bottle pulley spin revolve lathe turn round ring cone vase', button: 'add-spin' },
@@ -41,6 +44,7 @@ const NEEDS = {
   face: 'Now tap a flat face.',
   wall: 'Now tap an upright wall.',
   edge: 'Now tap an edge.',
+  hole: 'Now tap the wall or rim of the hole.',
   part: 'Now tap a part.',
   parts: 'Now tap two parts.',
 };

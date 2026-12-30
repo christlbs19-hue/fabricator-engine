@@ -2,7 +2,7 @@
 // One finger draws, two fingers move and zoom the view.
 
 import * as THREE from 'three';
-import { outlineOf, repeated } from './shapes.js';
+import { bendPoint, bentPoints, outlineOf, repeated } from './shapes.js';
 import { fromFrame, toFrame } from './vec.js';
 
 const CLOSE = 24; // px: tapping this near the first point closes the outline
@@ -19,6 +19,7 @@ export class SketchPad {
     this.material = new THREE.LineBasicMaterial({ color: 0xf0913a, depthTest: false, transparent: true /* or the grid would cover it */ });
     this.ghostMaterial = new THREE.LineBasicMaterial({ color: 0x5aa2ff, depthTest: false, transparent: true });
     this.dots = new THREE.PointsMaterial({ color: 0xf0913a, size: 9, sizeAttenuation: false, depthTest: false, transparent: true });
+    this.bendDot = new THREE.PointsMaterial({ color: 0x5aa2ff, size: 14, sizeAttenuation: false, depthTest: false, transparent: true });
     this.listen();
   }
 
@@ -93,6 +94,40 @@ export class SketchPad {
     this.changed(false);
   }
 
+  /** Change the newest corner of an outline. */
+  adjustCorner(values) {
+    const [x, y, bend] = this.outline.at(-1);
+    this.outline[this.outline.length - 1] = Object.values({ x, y, bend: bend ?? 0, ...values });
+    this.changed(false);
+  }
+
+  bendLast(bend) {
+    const { points } = this.shapes.at(-1);
+    points[0] = [points[0][0], points[0][1], bend];
+    this.changed(false);
+  }
+
+  /** The newest side of what is being drawn, or of a closed outline: { from, to, bend, set }. */
+  get lastSide() {
+    if (this.tool !== 'outline') return null;
+    if (this.outline.length > 1) {
+      const [from, to] = this.outline.slice(-2);
+      return { from, to, bend: to[2] ?? 0, set: (bend) => this.adjustCorner({ bend }) };
+    }
+    const shape = this.outline.length ? null : this.shapes.at(-1);
+    if (shape?.kind !== 'outline' || shape.repeat) return null;
+    const [to, from] = [shape.points[0], shape.points.at(-1)];
+    return { from, to, bend: to[2] ?? 0, set: (bend) => this.bendLast(bend) };
+  }
+
+  /** Is this spot on the blue dot that bends the last side? */
+  onBendDot({ x, y }) {
+    const side = this.lastSide;
+    if (!side) return false;
+    const dot = this.scene.toScreen(fromFrame(this.frame, bendPoint(side.from, side.to, side.bend)));
+    return Math.hypot(dot.x - x, dot.y - y) < CLOSE;
+  }
+
   removeLast() {
     if (this.tool === 'path') {
       this.path.pop();
@@ -141,10 +176,16 @@ export class SketchPad {
       }
       canvas.setPointerCapture(e.pointerId); // or a mouse would get stuck behind a size label
       from = { spot: { x: e.offsetX, y: e.offsetY }, point: this.pointAt(e) };
+      from.bends = this.tool === 'outline' && this.onBendDot(from.spot);
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!this.active || !from?.point || ['outline', 'path'].includes(this.tool)) return;
-      if (Math.hypot(e.offsetX - from.spot.x, e.offsetY - from.spot.y) < 6) return;
+      if (!this.active || !from?.point || (['outline', 'path'].includes(this.tool) && !from.bends)) return;
+      if (Math.hypot(e.offsetX - from.spot.x, e.offsetY - from.spot.y) < 6 && !from.moved) return;
+      if (from.bends) {
+        from.moved = true;
+        this.bendTo(this.pointAt(e));
+        return;
+      }
       this.draft = this.shapeBetween(from.point, this.pointAt(e));
       this.changed(false);
     });
@@ -154,7 +195,8 @@ export class SketchPad {
       const { draft } = this;
       this.draft = null;
       if (e.type === 'pointerup') {
-        if (['outline', 'path'].includes(this.tool)) this.addPoint(e);
+        if (from.moved) from.moved = false; // it bent a side
+        else if (['outline', 'path'].includes(this.tool)) this.addPoint(e);
         else if (draft) this.shapes.push(draft);
       }
       from = null;
@@ -172,6 +214,16 @@ export class SketchPad {
     if (!hit) return null;
     const step = this.snap();
     return toFrame(this.frame, hit.toArray()).map((v) => Math.round(Math.round(v / step) * step * 1000) / 1000);
+  }
+
+  /** Bend the last side so that it passes the finger. */
+  bendTo(point) {
+    const { from: [ax, ay], to: [bx, by], set } = this.lastSide;
+    if (!point) return;
+    const far = Math.hypot(bx - ax, by - ay) || 1;
+    const bend = ((point[1] - (ay + by) / 2) * (bx - ax) - (point[0] - (ax + bx) / 2) * (by - ay)) / far;
+    const step = this.snap();
+    set(Math.round(Math.round(bend / step) * step * 1000) / 1000);
   }
 
   shapeBetween(a, b) {
@@ -230,9 +282,17 @@ export class SketchPad {
     for (const shape of this.active ? this.ghosts : []) line(outlineOf(shape), true, this.ghostMaterial);
     for (const points of this.active ? [this.outline, this.path] : []) {
       if (!points.length) continue;
-      const dots = new THREE.Points(line(points, false), this.dots);
+      line(points === this.outline ? bentPoints(points, false) : points, false);
+      const dots = new THREE.Points(new THREE.BufferGeometry().setFromPoints(points.map((p) => new THREE.Vector3(...fromFrame(this.frame, p)))), this.dots);
       dots.renderOrder = 9;
       this.group.add(dots);
+    }
+    const side = this.active && this.lastSide;
+    if (side) {
+      const at = new THREE.Vector3(...fromFrame(this.frame, bendPoint(side.from, side.to, side.bend)));
+      const dot = new THREE.Points(new THREE.BufferGeometry().setFromPoints([at]), this.bendDot);
+      dot.renderOrder = 10;
+      this.group.add(dot);
     }
     this.scene.redraw();
   }

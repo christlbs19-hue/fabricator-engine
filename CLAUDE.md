@@ -27,6 +27,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Sizes that break a shape are refused, and the page offers the largest that fits (works for me)
    - Sizes on the model: tap one, type a new size or a sum like `50-8` (**built, waiting for my tablet check**)
    - Undo with names, change the last step, “Edge or face?”, find a tool by goal, show one part only (**built, waiting for my tablet check**)
+   - Tray/step/rim, split, remove a hole, bent sides in outlines (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
    - Next: own parts on the robot (own shin or thigh on the hexapod, with real weight and forces)
    - Later: curved surfaces
@@ -121,6 +122,11 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   steps of tools that are still in memory can be changed, so not after a reload.
 - **An unclear tap is not blocked by a question:** the best guess is chosen, and a button offers
   the other one ("Face instead").
+
+- **No imprint and no patch.** An imprinted line disappears in the next step, because the seam
+  clean-up joins the two halves of the face again; "Draw on this face" gives the same result.
+  Patch fills gaps between open surfaces, and we only have solids. "Remove this hole" covers the
+  practical use.
 
 ## Known simplifications
 - Strength of own parts: one force, spread evenly over the pushed faces; held faces don't move at

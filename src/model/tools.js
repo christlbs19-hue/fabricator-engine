@@ -340,6 +340,31 @@ export function slopeTool(part, face) {
   };
 }
 
+/** A tray, a raised step or a rim, following the outline of a flat face. */
+export function insetTool(part, face, info) {
+  return {
+    title: 'Tray, step or rim',
+    note: 'Follows the outline of the face, a little smaller all around.',
+    hidesChoice: true,
+    limit: 'inset',
+    values: { kind: 'pocket', inset: 3, depth: 3 },
+    choices: [{ key: 'kind', label: 'What to make', options: [['pocket', 'Push in'], ['raise', 'Raise'], ['rim', 'Only a rim']] }],
+    get fields() {
+      return [{ key: 'inset', label: 'Width of the edge', min: 0.1 }, { key: 'depth', label: this.values.kind === 'pocket' ? 'Depth' : 'Height', min: 0.1 }];
+    },
+    arrows() {
+      const way = () => (this.values.kind === 'pocket' ? -1 : 1);
+      return [{
+        at: () => add(info.centre, info.normal, way() * this.values.depth), direction: info.normal,
+        value: () => way() * this.values.depth,
+        onDrag: (mm) => ({ depth: Math.max(0.1, way() * mm) }),
+      }];
+    },
+    sizes() { return [sizeOf(this.values, 'depth', this.fields[1].label, { min: 0.1, arrow: 0 })]; },
+    step() { return { type: 'inset', part, face, ...this.values }; },
+  };
+}
+
 export function shellTool(part, face) {
   return {
     title: 'Hollow out',
@@ -482,5 +507,32 @@ export function mirrorTool(parts, box) {
     step() {
       return this.plane ? { type: 'mirror', parts, plane: this.plane, keep: this.values.keep } : null;
     },
+  };
+}
+
+/** Cut parts in two. The blue sheet shows where. */
+export function splitTool(parts, box) {
+  const centre = middle(box);
+  const n = (axis) => 'xyz'.indexOf(axis);
+  return {
+    title: 'Split',
+    note: 'Cuts right through along the blue sheet. Drag the arrow to move it.',
+    values: { axis: 'x', at: Math.round(centre[0] * 10) / 10, keep: 'both' },
+    choices: [
+      { key: 'axis', label: 'Direction', options: AXIS_CHOICE },
+      { key: 'keep', label: 'Keep', options: [['both', 'Both pieces'], ['back', '← This side'], ['front', 'That side →']] },
+    ],
+    fields: [{ key: 'at', label: 'Cut at' }],
+    changed(key) { if (key === 'axis') this.values.at = Math.round(centre[n(this.values.axis)] * 10) / 10; },
+    get plane() { return planeAcross(this.values.axis, this.values.at); },
+    arrows() {
+      const i = n(this.values.axis);
+      return [{
+        at: () => centre.map((v, k) => (k === i ? this.values.at : v)), direction: this.plane.normal, color: this.values.axis,
+        value: () => this.values.at, onDrag: (at) => ({ at }),
+      }];
+    },
+    sizes() { return [sizeOf(this.values, 'at', 'Cut at', { arrow: 0 })]; },
+    step() { return { type: 'split', parts, plane: this.plane, keep: this.values.keep }; },
   };
 }

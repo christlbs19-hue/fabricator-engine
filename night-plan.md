@@ -17,11 +17,12 @@ tablet and phone size → look at screenshots → fix → publish → check the 
 5. - [x] **Focus on this part:** hide the others for a moment
 
 ## Section 2: the tools that were left from the Plasticity list
-1. - [ ] **Arcs** in outlines
-2. - [ ] **Offset:** a drawn or existing outline, larger or smaller; with it, trays and rims
-3. - [ ] **Imprint:** divide a face, so that you can push a part of it
-4. - [ ] **Split** a part in two
-5. - [ ] **Patch:** first test if our engine can do it reliably. If not, say so
+1. - [x] **Arcs** in outlines: any side can be bent
+2. - [x] **Offset:** follow the outline of a face, for trays, raised steps and rims
+3. - [x] **Imprint:** looked into, not built. The engine joins the face again in the next step, and
+        “Draw on this face” already does the same job
+4. - [x] **Split** a part in two
+5. - [x] **Patch:** only useful for open surfaces, and we work with solids. Instead: **Remove this hole**
 
 ## Section 3: circuits (the big new part)
 1. - [ ] **Research:** open-source circuit simulators, part libraries, circuit-board formats, licences

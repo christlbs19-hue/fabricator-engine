@@ -13,7 +13,7 @@ import { ToolPanel } from './toolPanel.js';
 import { LiveMirror } from './liveMirror.js';
 import { saveModel, loadModel } from './storage.js';
 import { add, flatFrame } from './vec.js';
-import { DRAW_NOTES, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
+import { DRAW_NOTES, outlineInputs, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
 import { drawingSizes } from './dimensions.js';
 import { SizeLabels } from './sizeLabels.js';
 import { ToolFinder } from './toolFinder.js';
@@ -137,7 +137,7 @@ function showGuides() {
     scene.showMirror(null);
     return;
   }
-  scene.showMirror(tool?.title === 'Mirror' ? tool.plane : mirrorNow());
+  scene.showMirror(tool?.plane !== undefined || tool?.useFace ? tool.plane : mirrorNow());
   const { frame, plan } = drawingOn ?? {};
   const upright = plan === 'spin' && [-150, 150].map((v) => add(frame.origin, frame.y, v));
   scene.showLine(tool?.line ?? upright ?? null);
@@ -450,7 +450,10 @@ function showDrawing(from, newShape) {
   if (newShape || from.draft) showSizes();
 }
 
-const showDrawInputs = () => el('draw-inputs').replaceChildren(...(pad.tool === 'path' ? pointInputs : shapeInputs)(pad, () => snap));
+const showDrawInputs = () => {
+  const inputs = pad.tool === 'path' ? pointInputs : pad.outline.length ? outlineInputs : shapeInputs;
+  el('draw-inputs').replaceChildren(...inputs(pad, () => snap));
+};
 
 /** A size on the drawing was typed: the panel must show it too. */
 function changeDrawing(values) {
@@ -526,11 +529,14 @@ function showPanel() {
   el('part-actions').hidden = !choice?.parts || Boolean(tool);
   el('join').hidden = el('cut').hidden = el('overlap').hidden = !several;
   el('cut-note').hidden = !several;
-  el('draw-here').hidden = el('hollow').hidden = chosenFace()?.kind !== 'flat' || Boolean(tool?.hidesChoice);
+  el('draw-here').hidden = el('hollow').hidden = el('inset').hidden = chosenFace()?.kind !== 'flat' || Boolean(tool?.hidesChoice);
   const face = chosenFace();
   el('slope').hidden = el('draw-here').hidden || Math.abs(face.normal[2]) > 0.99;
   el('measure').hidden = el('test-strength').hidden = Boolean(tool);
   el('resize').hidden = !roundAtRim();
+  const round = roundAtRim() ?? (face?.kind === 'round' ? face : null);
+  el('fill').hidden = !round;
+  el('fill').textContent = round?.hole ? 'Remove this hole' : 'Remove this post';
   el('add').hidden = Boolean(tool);
   el('last-step').hidden = !lastStep || Boolean(tool?.step());
   el('last-name').textContent = lastStep?.name ?? '';
@@ -556,6 +562,7 @@ const finder = new ToolFinder({
     const face = chosenFace();
     if (need === 'face') return face?.kind === 'flat';
     if (need === 'wall') return face?.kind === 'flat' && Math.abs(face.normal[2]) <= 0.99;
+    if (need === 'hole') return Boolean(roundAtRim() ?? (face?.kind === 'round'));
     if (need === 'edge') return Boolean(choice?.edges);
     return (choice?.parts?.length ?? 0) >= (need === 'parts' ? 2 : 1);
   },
@@ -621,6 +628,11 @@ function setupButtons() {
     showPanel();
   });
   button('hollow', () => { if (chosenFace()) openTool(tools.shellTool(choice.part, choice.face)); });
+  button('inset', () => { if (chosenFace()) openTool(tools.insetTool(choice.part, choice.face, chosenFace())); });
+  button('fill', () => {
+    const face = roundAtRim() ?? chosenFace();
+    if (face?.kind === 'round') change('commit', { step: live.apply({ type: 'fill', part: choice.part, face: face.id }) });
+  });
   button('draw-here', () => {
     const face = chosenFace();
     if (face) startDrawing(flatFrame(face.centre, face.normal), choice.part, Math.max(...face.size));
@@ -634,6 +646,7 @@ function setupButtons() {
   button('move', () => openTool(tools.moveTool(parts(), box(), false)));
   button('copy', () => openTool(tools.moveTool(parts(), box(), true)));
   button('repeat', () => openTool(tools.patternTool(parts(), box())));
+  button('split', () => openTool(tools.splitTool(parts(), box())));
   button('rotate', () => openTool(tools.rotateTool(parts())));
   button('mirror', () => openTool(tools.mirrorTool(parts(), box())));
   for (const type of ['join', 'cut', 'overlap', 'delete']) button(type, () => change('commit', { step: { type, parts: parts() } }));

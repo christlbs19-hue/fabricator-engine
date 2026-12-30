@@ -11,7 +11,7 @@ export const DRAW_NOTES = {
   circle: 'Drag from the middle outward. Two fingers move and zoom.',
   slot: 'Drag from one round end to the other. Two fingers move and zoom.',
   polygon: 'Drag from the middle outward. 6 sides fit a nut: its size is from flat to flat.',
-  outline: 'Tap the corners one by one. Tap the first one again to close it.',
+  outline: 'Tap the corners one by one, and the first one again to close it. Drag the blue dot to bend a side.',
   path: 'Tap the points where a pipe or rail should pass. The bends get round later.',
 };
 
@@ -53,6 +53,16 @@ export function pointInputs(pad, snap) {
   }).element);
 }
 
+/** The numbers of the newest corner of an outline, and how much the side to it is bent. */
+export function outlineInputs(pad, snap) {
+  const point = pad.outline.at(-1);
+  const field = (label, i, name) => numberField({
+    label, value: point[i] ?? 0, step: snap, onChange: (value) => pad.adjustCorner({ [name]: value }),
+  }).element;
+  const n = pad.outline.length;
+  return [field(`Corner ${n}, across`, 0, 'x'), field(`Corner ${n}, up`, 1, 'y'), ...(n > 1 ? [field('Bend of this side', 2, 'bend')] : [])];
+}
+
 /** Returns the elements for the newest shape. pad: see sketchPad.js */
 export function shapeInputs(pad, snap) {
   const shape = pad.shapes.at(-1);
@@ -67,7 +77,12 @@ export function shapeInputs(pad, snap) {
   fillChoice(group, 'repeat', [['once', 'Once'], ['row', 'Row'], ['grid', 'Grid'], ['circle', 'Circle']],
     shape.repeat?.kind ?? 'once', (kind) => pad.adjust({ repeat: startRepeat(kind, shape) }, true));
   const title = Object.assign(document.createElement('h2'), { textContent: 'Repeat this shape' });
+  // Closing an outline adds one more side: from the last corner to the first.
+  const closing = shape.kind === 'outline' ? [numberField({
+    label: 'Bend of the last side', value: shape.points[0][2] ?? 0, step: snap, onChange: (bend) => pad.bendLast(bend),
+  }).element] : [];
   return [
+    ...closing,
     ...FIELDS[shape.kind].map(field(shape, (change) => pad.adjust(change))),
     title, group,
     ...(REPEAT_FIELDS[shape.repeat?.kind] ?? []).map(

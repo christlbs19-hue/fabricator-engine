@@ -19,7 +19,7 @@ import { PathError, roundedPath } from './path.js';
 import { roundAgain, squareOff, tilt } from './unround.js';
 import { isRoundWall, outerWalls, tiltRoundWall } from './walls.js';
 import { partPlaces, PatternError } from './pattern.js';
-import { corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
+import { bendPoint, bentPoints, corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
 import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
 import { add, cross, dot, flatFrame, fromFrame, length, sub } from './vec.js';
 
@@ -36,6 +36,7 @@ const PLAIN_ERRORS = {
   loft: 'These shapes can’t be blended. Try simpler ones.',
   slope: 'This slope isn’t possible here.',
   shell: 'These walls don’t fit. Try thinner ones.',
+  inset: 'That doesn’t work on this face. Try a narrower edge.',
 };
 
 /** An error with a message that is meant for the person, not for the programmer. */
@@ -56,6 +57,7 @@ const LIMITS = {
     none: ({ edges }) => (edges.length > 1 ? 'These edges can’t be done together. Try fewer at once.'
       : 'This edge can’t be rounded or bevelled, because of the shapes around it.'),
   },
+  inset: { key: 'inset', least: 0.1, most: (size) => `The edge can be at most ${size} mm wide here.` },
   shell: { key: 'thickness', least: 0.2, most: (size) => `Walls can be at most ${size} mm thick here.` },
   push: { key: 'distance', least: 0.1, most: (size, { distance }) => `This face can go ${distance < 0 ? 'in' : 'out'} at most ${size} mm.` },
 };
@@ -288,6 +290,43 @@ export class Modeler {
       if (!this.parts.some((p) => p.shape === shape) && this.broke(part.shape, shape)) throw new Error('broken result');
     }
     return { parts, select: this.sameFace(parts.find((p) => p.id === id), find) };
+  }
+
+  /**
+   * Use the outline of a flat face, made smaller by "inset" all around.
+   * kind: 'pocket' pushes the inside in, 'raise' pulls it out, 'rim' raises only the edge.
+   */
+  do_inset({ part: id, face: faceId, inset, depth, kind, mirror }) {
+    positive(inset, depth);
+    const part = this.part(id);
+    const { face, info } = this.faceOf(part, faceId);
+    if (info.kind !== 'flat') throw new ModelError('This works on flat faces only.');
+    const pull = (f, far) => this.cad.basicFaceExtrusion(f, new this.cad.Vector(info.normal.map((v) => v * far)));
+    const area = (f) => this.cad.measureArea(f);
+    const whole = area(this.cad.makeFace(face.clone().outerWire()));
+    // Which sign means "smaller" depends on how the engine made the outline.
+    const inner = [-inset, inset].map((by) => {
+      try { return this.cad.makeFace(face.clone().outerWire().offset2D(by, 'intersection')); } catch { return null; }
+    }).find((f) => f && area(f) < whole - 1e-6 && area(f) > 0.01);
+    if (!inner) throw new Error('no room inside');
+    if (kind === 'pocket') return { parts: this.shapeBy(part, pull(inner, -depth), false, mirror) };
+    // Both keep the holes of the face open.
+    const act = kind === 'raise' ? overlap : cut;
+    const tool = act(this.cad, pull(face.clone(), depth), pull(inner, depth));
+    if (!tool.faces.length) throw new Error('nothing to add');
+    return { parts: this.shapeBy(part, tool, true, mirror) };
+  }
+
+  /** Take away a round hole or post, as if it had never been there. */
+  do_fill({ part: id, face: faceId, mirror }) {
+    const part = this.part(id);
+    const { face, info } = this.faceOf(part, faceId);
+    if (info.kind !== 'round') throw new ModelError('Only round holes and posts can be removed.');
+    if (face.edges.some((e) => e.geomType !== 'CIRCLE' && e.geomType !== 'LINE')) {
+      throw new ModelError('This one ends on a slanted or curved face, so it can’t be removed exactly.');
+    }
+    const rod = this.cad.makeCylinder(info.diameter / 2, info.height, info.base, info.axis);
+    return { parts: this.shapeBy(part, rod, info.hole, mirror) };
   }
 
   /** Finds the moved face again, so you can keep pulling. score() gives a distance or false. */
@@ -584,6 +623,24 @@ export class Modeler {
     return { parts, select: { parts: ids } };
   }
 
+  /** Cut whole parts in two along a plane. keep: 'both', or only the 'front' (where the normal points) or 'back'. */
+  do_split({ parts: ids, plane, keep }) {
+    let { parts } = this;
+    const made = [];
+    for (const id of ids) {
+      const part = this.part(id);
+      const back = { ...plane, normal: plane.normal.map((v) => -v) };
+      const halves = [plane, back].map((p) => overlap(this.cad, part.shape, this.halfSpace(part, p)));
+      if (halves.some((h) => !this.solidsOf(h).length)) throw new ModelError('The cut has to go through the part. Move the blue sheet.');
+      const wanted = keep === 'both' ? halves : [halves[keep === 'front' ? 0 : 1]];
+      const [first, ...others] = wanted.flatMap((h) => this.solidsOf(h));
+      const pieces = [{ ...part, shape: first }, ...others.map((s) => this.newPart(s, 'Part'))];
+      made.push(...pieces);
+      parts = parts.flatMap((p) => (p.id === id ? pieces : [p]));
+    }
+    return { parts, select: { parts: made.map((p) => p.id) } };
+  }
+
   /** Copy one side of parts over the other. The side the normal points to is kept. */
   do_symmetric({ parts: ids, mirror }) {
     let { parts } = this;
@@ -760,9 +817,12 @@ function drawing(cad, shape) {
     if (!(Number.isInteger(shape.sides) && shape.sides >= 3 && shape.sides <= 12)) throw new ModelError('A polygon has 3 to 12 sides.');
   }
   const points = corners(shape);
-  if (linesCross(points)) throw new ModelError('The lines of this outline cross each other.');
+  if (linesCross(shape.kind === 'outline' ? bentPoints(points, true) : points)) throw new ModelError('The lines of this outline cross each other.');
+  const flat = ([x, y]) => [x, y];
+  const to = (pen, p, i) => (p[2] ? pen.threePointsArcTo(flat(p), bendPoint(points[i], p, p[2])) : pen.lineTo(flat(p)));
   const [start, ...rest] = points;
-  return rest.reduce((pen, p) => pen.lineTo(p), cad.draw(start)).close();
+  const pen = rest.reduce(to, cad.draw(flat(start)));
+  return start[2] ? to(pen, start, points.length - 1).close() : pen.close();
 }
 
 export function linesCross(points) {
