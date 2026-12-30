@@ -3,17 +3,17 @@
 **Goal:** you think “four holes in the corners” or “this arm on that servo”, and a few taps later it is there.
 A step gets its tick when it is built **and** tested. Each section is published on its own.
 
-## What gets in the way now
+## What got in the way
 Counted from the steps you have to do (a tap, a drag or one typed number is one action):
 
-| What you want | Now | Goal |
-|---|---|---|
-| Four M3 holes in the corners of a plate | 13 | 5 |
-| Move a part | 5 | 3 |
-| Round the four upright corners of a box | 7 | 4 |
-| Sink a servo into a plate, with pocket and screw holes | 7 | 4 |
-| Put your own arm on a servo horn | 8 or more, and never exact | 4 |
-| Put a wheel on a motor | 5 | 3 |
+| What you want | Before | Goal | Counted now, on tablet and phone size |
+|---|---|---|---|
+| Four M3 holes in the corners of a plate | 13 | 5 | 4 |
+| Move a part | 5 | 3 | 3 |
+| Round the four upright corners of a box | 7 | 4 | 4 |
+| Sink a servo into a plate, with pocket and screw holes | 7 | 4 | 4 |
+| Put your own arm on a servo horn | 8 or more, and never exact | 4 | 4 |
+| Put a wheel on a motor | 5 | 3 | 3 |
 
 Why it takes so long:
 - After a tap, the buttons for it are far down in the panel. On a phone three quarters of the panel is out of sight.
@@ -53,12 +53,21 @@ Why it takes so long:
    - A mirrored servo had no pocket. Now it gets its own
    - Small faces on a phone were hard to tap: their edges caught the finger
    - “Sunk” holes couldn't be dragged (a mistake of mine)
+   - A new box appeared inside an old one when you made it larger. Now it stays beside the others
+   - “Put against” used the middle of a side. Now the spot you tapped is the spot that lands there
 3. - [x] The same for the circuit and the program: “Electronics” puts battery, Pico, drivers and converters on free places, and says what doesn't fit. “Let a program drive it” makes circuit and program
 
 ## Section 5: Again from the beginning
-1. - [ ] Do all tasks of the table with real taps on tablet and phone, and count
-2. - [ ] Clumsy use: random taps and drags on every page
-3. - [ ] README, CLAUDE.md, honest report
+1. - [x] Do all tasks of the table with real taps on tablet and phone, and count
+2. - [x] Clumsy use: random taps and drags on every page
+3. - [x] README, CLAUDE.md, honest report
+
+Everything here was tested with a simulated tablet and phone, not yet with a real one.
+
+## Ideas for later
+- Turning a part by dragging an arc, and moving a hole that is there already
+- A servo that moves away leaves its old pocket behind
+- Electronics beside a machine that is screwed to the table, if its own plates are too small
 
 ## Rules
 - Nothing is taken away: every tool that exists stays, and “What do you want to make?” still finds it.

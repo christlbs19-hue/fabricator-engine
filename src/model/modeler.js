@@ -22,7 +22,7 @@ import { partPlaces, PatternError } from './pattern.js';
 import { atPlace, fitShape, placedSolid, roomFor } from '../library/fitShape.js';
 import { hasPicture, partOf, solidsOf } from '../library/catalogue.js';
 import { limitsOf } from '../library/solids.js';
-import { HERE, mirrored, shifted, spun } from '../library/place.js';
+import { carried, HERE, mirrored, movement, shifted, spun } from '../library/place.js';
 import { hung } from './riders.js';
 import { bendPoint, bentPoints, corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
 import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
@@ -806,25 +806,33 @@ export class Modeler {
   }
 
   /** Put a real part somewhere else. real: only if its size changes too. */
-  do_place({ part: id, place, real, room, on }) {
+  do_place({ part: id, place, real, room, on, along = [] }) {
     const part = this.part(id);
     if (!part.real) throw new ModelError('Only real parts can be put on something.');
     const next = { ...this.realPart(real ?? part.real, place), id, on: on ?? part.on, room: part.room };
-    return this.withRoomToo({ parts: this.parts.map((p) => (p === part ? next : p)), select: { parts: [id] } }, room);
+    const parts = this.takeAlong(along, movement(part.place, place)).map((p) => (p.id === id ? next : p));
+    return this.withRoomToo({ parts, select: { parts: [id] } }, room);
+  }
+
+  /** All parts, after these made the same movement (see movement() in library/place.js). */
+  takeAlong(ids, by) {
+    if (!ids.length) return this.parts;
+    return this.changed(ids, false, { shape: (s) => atPlace(s, by), place: (p) => carried(p, by) }).parts;
   }
 
   /**
    * Put an own part against something. place: where its own middle and directions go, if they are
    * those of the room now (see library/place.js). joined: the part it becomes one with, or null.
    */
-  do_against({ part: id, place, joined = null, on }) {
+  do_against({ part: id, place, joined = null, on, along = [] }) {
     const part = this.own(id);
     const moved = { ...part, shape: atPlace(part.shape.clone(), place), on };
-    if (joined === null) return { parts: this.parts.map((p) => (p === part ? moved : p)), select: { parts: [id] } };
+    const parts = this.takeAlong(along, place);
+    if (joined === null) return { parts: parts.map((p) => (p.id === id ? moved : p)), select: { parts: [id] } };
     const other = this.own(joined);
     const result = join(this.cad, other.shape, moved.shape);
     if (this.solidsOf(result).length > 1) throw new ModelError('These parts don’t touch each other here.');
-    return { parts: this.swap(other, result, this.without([part], other)), select: { parts: [joined] } };
+    return { parts: this.swap(other, result, this.without([part], other, parts)), select: { parts: [joined] } };
   }
 
   /** Cut the space that real parts need out of the own parts around them. */
@@ -866,8 +874,8 @@ export class Modeler {
   }
 
   /** All parts but these, which became one with another. What sat on them sits on that one now. */
-  without(gone, whole) {
-    return this.parts.filter((p) => !gone.includes(p)).map((p) => (p !== whole && gone.some((g) => g.id === p.on) ? { ...p, on: whole.id } : p));
+  without(gone, whole, parts = this.parts) {
+    return parts.filter((p) => !gone.includes(p)).map((p) => (p !== whole && gone.some((g) => g.id === p.on) ? { ...p, on: whole.id } : p));
   }
 
   /** The first part stays; the others are cut out of it and disappear, unless keep. Real ones stay: you still need them. */

@@ -21,8 +21,19 @@ const signed = (v) => Math.abs(v) > 1e-6;
 /** A size that is simply one of the tool's values. rest: see dimensions.js */
 const sizeOf = (values, key, label, rest) => ({ label, value: () => values[key], set: (v) => ({ [key]: v }), ...rest });
 
+/** While you didn't choose a place yourself, a new part stays beside the others, however large it gets. */
+function besideOthers(tool, place, size) {
+  let last = tool.values.x;
+  tool.changed = () => {
+    if (tool.values.x !== last) return;
+    last = place(tool.values[size]);
+    tool.values.x = last;
+  };
+  return tool;
+}
+
 export function boxTool(place) {
-  return {
+  return besideOthers({
     title: 'New box',
     fit: true, // see all of it when it appears
     values: { width: 40, depth: 40, height: 20, x: place(40), y: 0 },
@@ -40,11 +51,11 @@ export function boxTool(place) {
         sizeOf(values, key, SIDES[i].label, { min: 0.1, lines: () => boxLines(box(), i) }));
     },
     step() { return { type: 'box', ...this.values }; },
-  };
+  }, place, 'width');
 }
 
 export function cylinderTool(place) {
-  return {
+  return besideOthers({
     title: 'New cylinder',
     fit: true,
     values: { diameter: 20, height: 20, x: place(20), y: 0 },
@@ -69,7 +80,7 @@ export function cylinderTool(place) {
       ];
     },
     step() { return { type: 'cylinder', ...this.values }; },
-  };
+  }, place, 'diameter');
 }
 
 /**

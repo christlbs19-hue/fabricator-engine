@@ -7,9 +7,9 @@ import { align } from '../src/model/align.js';
 import { alikeEdges } from '../src/model/alike.js';
 import { holesTool } from '../src/model/holesTool.js';
 import { againstTool, placeTool } from '../src/model/realTools.js';
-import { mirrorTool } from '../src/model/tools.js';
+import { boxTool, mirrorTool } from '../src/model/tools.js';
 import { bottomOf, carriersOf, ridersOf, withRiders } from '../src/model/riders.js';
-import { spotOf, wayOf } from '../src/library/place.js';
+import { spotIn, spotOf, wayOf } from '../src/library/place.js';
 import { PARTS, partOf } from '../src/library/catalogue.js';
 import { electronicsFor, placeElectronics } from '../src/model/electronics.js';
 import { fitsOn } from '../src/library/fits.js';
@@ -390,4 +390,76 @@ test('holes can be dragged with every kind of head', () => {
     assert.equal(tool.arrows().length, 1, head);
     assert.deepEqual(tool.arrows()[0].onDrag([-8, 3, 10], 0).spots, [[-8, 3]]);
   }
+});
+
+test('a new box stays beside the others while you make it larger, until you move it', () => {
+  const beside = (size) => 50 + size / 2;
+  const tool = boxTool(beside);
+  tool.values.width = 90;
+  tool.changed('width');
+  assert.equal(tool.values.x, 95);
+  tool.values.x = 10;
+  tool.changed('x');
+  tool.values.width = 20;
+  tool.changed('width');
+  assert.equal(tool.values.x, 10);
+});
+
+test('what sits on a part comes along when you put that part somewhere else', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 60, depth: 40, height: 10 });
+  m.commit({ type: 'box', width: 80, depth: 30, height: 6, x: 120 });
+  const free = { point: [0, 0, 0], normal: [0, 0, 1] };
+  const servo = placeTool({ id: 'servo-sg90', free });
+  servo.useSpot(spotOn(m, 1, top(m.describe(m.part(1))), [0, 0, 10]), 1);
+  m.commit(servo.step());
+  const horn = placeTool({ id: 'horn-disc', free });
+  horn.useSpot({ hit: { point: [0, 0, 60], normal: [0, 0, 1] }, face: null, picture: m.describe(m.part(3)), part: 3, eye: [0, -200, 300] }, 1);
+  m.commit(horn.step());
+  /** Where the horn is, as seen from the servo. */
+  const seen = () => spotIn(m.part(3).place, m.part(4).place.at);
+  const before = seen();
+  const parts = () => new Map(m.parts.map((p) => [p.id, p]));
+
+  // The whole box, with its left side on the other plate
+  const picture = m.describe(m.part(1));
+  const side = picture.faces.find((f) => f.normal?.[0] < -0.99);
+  const tool = againstTool(1, 'Box', side, picture, ridersOf(parts(), [1]));
+  tool.useSpot(spotOn(m, 2, top(m.describe(m.part(2))), [120, 0, 6]), 1);
+  assert.deepEqual(tool.step().along, [3, 4]);
+  m.commit(tool.step());
+  near(m.describe(m.part(1)).min[2], 6);
+  seen().forEach((v, i) => near(v, before[i]));
+  // The servo still sits in its pocket: they don't overlap
+  near(cad.measureVolume(m.part(1).shape.clone().intersect(m.part(3).shape.clone())), 0);
+
+  // The servo alone, back on the plate: its horn stays on it
+  const again = placeTool({ id: 'servo-sg90', part: 3, along: ridersOf(parts(), [3]) });
+  again.useSpot(spotOn(m, 2, top(m.describe(m.part(2))), [90, 0, 6]), 1);
+  m.commit(again.step());
+  seen().forEach((v, i) => near(v, before[i]));
+});
+
+test('electronics don’t go on an arm that moves', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 60, depth: 40, height: 10 });
+  m.commit({ type: 'real', real: 'servo-sg90', on: 1, place: { at: [0, 0, 30], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } });
+  m.commit({ type: 'box', width: 200, depth: 100, height: 4, y: 200 });
+  const parts = new Map(m.parts.map((p) => [p.id, { on: p.on, picture: m.describe(p) }]));
+  parts.get(3).on = 2;
+  assert.ok(placeElectronics(parts, electronicsFor(['servo-sg90'])).list.every((p) => p.on === 1));
+});
+
+test('put against: the end of an arm that you tapped lands on the place, and near the middle it is the middle', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 60, depth: 60, height: 10 });
+  m.commit({ type: 'box', width: 90, depth: 20, height: 5, x: 100 });
+  const picture = m.describe(m.part(2));
+  const tool = againstTool(2, 'Arm', top(picture), picture, [], [100 - 35.2, 1.7, 5]);
+  tool.useSpot(spotOn(m, 1, top(m.describe(m.part(1))), [0, 0, 10]), 1);
+  m.commit(tool.step());
+  const { min, max } = m.describe(m.part(2));
+  near(min[1], -10, 'on its middle line');
+  near(Math.min(Math.abs(min[0]), max[0]), 10, 'its end is 10 mm from the place');
+  near(min[2], 10);
 });

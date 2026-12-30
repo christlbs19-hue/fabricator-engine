@@ -63,10 +63,10 @@ exercises in tablet and phone size → look at screenshots → fix → publish �
    of every leg yourself, with live stress. The four-legged walker shows how
 
 ## Section 9: again from the beginning
-1. - [ ] Use everything as a new user would, on tablet and phone, and write down each problem
-2. - [ ] Clumsy-user tests on all pages; compare physics with textbook formulas
-3. - [ ] Speed and memory
-4. - [ ] README, CLAUDE.md, honest report
+1. - [x] Use everything as a new user would, on tablet and phone, and write down each problem
+2. - [x] Clumsy-user tests on all pages; compare physics with textbook formulas
+3. - [x] Speed and memory
+4. - [x] README, CLAUDE.md, honest report
 
 ## Rules
 - Only files with a licence that allows it, with the maker's name. No facts invented: a number I

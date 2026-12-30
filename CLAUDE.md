@@ -30,6 +30,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Undo with names, change the last step, “Edge or face?”, find a tool by goal, show one part only (**built, waiting for my tablet check**)
    - Tray/step/rim, split, remove a hole, bent sides in outlines (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
+   - Less friction (`ease-plan.md`): buttons under the picture, holes in one go, parts that find each other (**built, waiting for my tablet check**)
    - Library of 92 real parts, plus parts in sizes (**built, waiting for my tablet check**). Plan: `parts-library-plan.md`
    - Own parts on the six-legged robot: `own-parts-plan.md`, not built. The Machine page does it for any machine
    - Later: curved surfaces
@@ -188,6 +189,15 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Machines to start from are scripts** (`tools/machines/`), built step by step with our own modeller, so they open and
   change like your own work. A test runs every one with its program.
 - **A belt isn't a part.** Two toothed pulleys in one line get a belt, unless you take it off.
+- **A row of buttons under the picture** (`bar.js`) shows only what fits the thing you tapped. Tap = face or edge, tap it
+  again = whole part, tap next to everything = nothing. There is no switch between faces and parts any more.
+- **Every part remembers what it sits on** (`part.on`, `riders.js`), so a wheel comes along with its motor. It is an offer
+  you see and can switch off in each tool, not a hidden rule. Deleting takes only what you chose.
+- **Placing guesses the usual way** (`goals.js`): a gear motor lies at the nearest edge with its shaft out, a caster goes
+  under the plate, a sunk servo cuts its pocket. The guess is shown as numbers and choices, so it can be changed.
+- **“Electronics”** (`electronics.js`) finds free places on own parts that don't move, and says what fits nowhere.
+  It must ask for the same kinds of parts as `makeCircuit.js`: change them together.
+- **Edges behind a surface can't be tapped,** and on a face that is small on the screen edges reach less far.
 - **Menu:** Model, Circuit, Machine, Robot. Program is linked from the Robot and start pages.
 
 ## Known simplifications
@@ -211,7 +221,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   ordered from a factory yet, so the first real board should be a small, cheap one.
 - Strength of own parts: one force, spread evenly over the pushed faces; held faces don't move at
   all. Sharp inside corners have more stress than shown. One part at a time, no screws or contact.
-- Live mirror: push, round/bevel, drawings and new boxes/cylinders only. Move, turn, join, cut
+- “Electronics” looks at boxes around parts, not at their exact shape, and not at wires or balance. Moving a servo leaves its old pocket.
+- Live mirror: push, round/bevel, holes, drawings, new boxes/cylinders and new real parts only. Move, turn, join, cut
   and delete work on the chosen parts alone.
 - Modelling: only flat faces and full round holes/posts can be pushed. Steps can be undone but
   not edited later. One model at a time is kept on the device.
@@ -250,6 +261,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Soft joints cheat.** MuJoCo's equality constraints gave way under load until `solimp` was set to
   0.9999. Gears then pass on the full force.
 - **Two halves of one part must never bump into each other**, or a gripper is stuck in itself.
+- **Watch a whole job, not single tools.** Every tool worked, but building a small car showed nine stumbles that no test had found.
+- **A second method with the same name silently replaces the first.** `follow` in `modeler.js` broke all pipes. Only running all
+  tests again showed it.
+- **Test every part in the library with every new way to place parts.** Tapping the bare floor failed online for a while.
 - **Test again after the last small fix.** Twice in one night a small change broke something else, and only
   repeating all exercises showed it.
 - **Random use finds other mistakes than planned use.** Press and drag anywhere, with a fixed random seed.

@@ -99,8 +99,12 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `describe.js` | Turns a shape into triangles, and says what each face and edge is |
 | `modelWorker.js`, `modelLink.js` | Run the modeler in the background |
 | `tools.js`, `toolPanel.js` | What each tool asks for, and how that is shown |
+| `bar.js`, `viewCube.js` | The row of buttons under the picture; the cube that shows how you look |
+| `holesTool.js`, `alike.js`, `align.js` | Holes for screws in one go; edges that are alike; catching where parts line up |
+| `goals.js`, `riders.js`, `electronics.js` | What a tap means when you put a part somewhere; what comes along; free places for the electronics |
 | `modelScene.js`, `handles.js`, `sketchPad.js` | The 3D view, the arrows and drawing |
 | `storage.js` | Keeps your model on this device |
+| `../../tests/ease.test.js` | Whole jobs: holes, putting parts together, a small car |
 | `../../tests/sizes.test.js` | Checks that a typed size comes out exactly |
 | `../../tests/model.test.js` | Checks every tool against volumes worked out by hand |
 
@@ -112,6 +116,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 |---|---|
 | `src/library/motors.js`, `boards.js`, `mechanics.js` | One card per part: size, holes, weight, what it can do. Start here to add one |
 | `src/library/catalogue.js` | Finds a part; the list of sources and licences |
+| `src/library/fits.js` | What goes on the shaft of a motor (“What fits”) |
 | `src/library/solids.js`, `fitShape.js` | The simple exact shape of a part, and making room for it |
 | `src/library/place.js`, `gears.js`, `look.js` | Placing parts; tooth shapes; loading the makers' 3D pictures |
 | `public/library/`, `tools/library/` | The light 3D files, and the scripts that made them |

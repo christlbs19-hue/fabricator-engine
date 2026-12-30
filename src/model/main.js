@@ -5,7 +5,7 @@
 
 import '../style.css';
 import { MATERIALS } from '../parts/materials.js';
-import { partOf, SIZED_CHOICES, sizedKind } from '../library/catalogue.js';
+import { partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
 import { weightOf } from '../library/facts.js';
 import { fitsOn } from '../library/fits.js';
 import { ModelScene } from './modelScene.js';
@@ -164,6 +164,7 @@ function changeTool(values, key) {
   Object.assign(tool.values, values);
   if (tool.catches && !handles.dragging) tool.line = null; // typed, so no longer lined up
   tool.changed?.(key);
+  if (key) panel.refresh(tool, key); // one number can change another
   // Some choices change which numbers belong to the tool.
   if (tool.choices?.some((c) => c.key === key)) {
     panel.show(tool);
@@ -395,8 +396,8 @@ function sideTap(hit) {
   startAgainst(hit.part, picture(hit.part).faces.find((f) => f.id === hit.face));
 }
 
-function startAgainst(part, face) {
-  const next = againstTool(part, scene.parts.get(part).name, face, picture(part));
+function startAgainst(part, face, point = null) {
+  const next = againstTool(part, scene.parts.get(part).name, face, picture(part), ridersOf(scene.parts, [part]), point);
   if (!next) return flash('Use a flat side, a round hole or a post.');
   openTool(next);
   flash('Now tap where it goes.', true);
@@ -404,6 +405,7 @@ function startAgainst(part, face) {
 
 /** Putting a real part on something: the tap says where. */
 function placeTap(spot) {
+  if (tool.along?.includes(spot?.part)) return flash('That sits on the part you are moving. Tap something else, or move the other part instead.');
   if (!spot || !tool.useSpot(spot, snap)) return;
   flash(null);
   scene.showTouched(null);
@@ -624,7 +626,7 @@ function flash(message, stay = false) {
   clearTimeout(flashing);
   el('flash').textContent = message ?? '';
   el('flash').hidden = !message;
-  if (message && !stay) flashing = setTimeout(() => { el('flash').hidden = true; }, 2600);
+  if (message && !stay) flashing = setTimeout(() => { el('flash').hidden = true; }, Math.max(2600, 60 * message.length)); // long ones need time to read
 }
 
 const mm = (v) => String(Math.round(v * 100) / 100);
@@ -724,7 +726,9 @@ const realPanel = new RealPanel({
     const spot = goesTo;
     realPanel.show(false);
     choose(null);
-    const next = placeTool({ id, free: { point: [place(30) + 15, 0, 0], normal: [0, 0, 1] } });
+    const card = partOf(id); // null for a kind that comes in sizes
+    const free = { point: [place(card ? Math.max(...sizeOf(card)) : 60), 0, 0], normal: [0, 0, 1] };
+    const next = placeTool({ id, free });
     const there = spot && next.useSpot(spot, snap);
     openTool(next);
     // On a shaft there is only one place, so there is nothing to ask. It can still be changed.
@@ -826,14 +830,13 @@ function setupButtons() {
   });
   button('add-electronics', async () => {
     const needed = electronicsFor(realIds());
-    if (!needed) return fail(realIds().some((id) => partOf(id).motor) ? 'Nothing is missing.' : 'First add a motor or a servo.');
+    if (!needed) return flash(realIds().some((id) => partOf(id).motor) ? 'Nothing is missing.' : 'First add a motor or a servo.');
     const { list, left } = placeElectronics(scene.parts, needed);
     const names = [...new Set(left.map((id) => partOf(id).name))].join(', ');
-    if (!list.length) return fail(`No free flat place for: ${names}. Make a plate bigger, or add them with “Real part”.`);
+    const tight = () => { flash(`No free flat place for: ${names}. Make a plate bigger, or add them with “Real part”.`); };
+    if (!list.length) return tight();
     const room = { space: 0.2, screws: 'through', wires: true };
-    if (await change('commit', { step: { type: 'electronics', list, room } }, fail) && left.length) {
-      fail(`No free flat place left for: ${names}. Make a plate bigger, or add them with “Real part”.`);
-    }
+    if (await change('commit', { step: { type: 'electronics', list, room } }, fail) && left.length) tight();
   });
   button('real-here', () => {
     const face = chosenFace();
@@ -851,11 +854,14 @@ function setupButtons() {
   });
   button('against', () => {
     const face = chosenFace();
-    if (face) return startAgainst(choice.part, face);
+    if (face) return startAgainst(choice.part, face, touched);
     openTool({ title: 'Put against', note: 'Tap the side, hole or post of this part that should touch.', part: choice.parts[0], wantsSide: true, values: {}, fields: [], step: () => null });
     flash(tool.note, true);
   });
-  button('put-on', () => openTool(placeTool({ id: picture(choice.parts[0]).real, part: choice.parts[0] })));
+  button('put-on', () => {
+    const [part] = choice.parts;
+    openTool(placeTool({ id: picture(part).real, part, along: ridersOf(scene.parts, [part]) }));
+  });
   button('real-size', () => {
     const [part] = choice.parts;
     openTool(sizeTool(part, picture(part).real, picture(part).place));

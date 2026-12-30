@@ -3,7 +3,7 @@
 
 import { partOf, SIZED_CHOICES, sizedKind } from '../library/catalogue.js';
 import { goalFrame, putOn } from '../library/place.js';
-import { add, dot, length, sub } from './vec.js';
+import { add, dot, flatFrame, fromFrame, length, sub, toFrame } from './vec.js';
 import { wantsRoom } from '../library/fits.js';
 import { goalFor, otherSide } from './goals.js';
 
@@ -14,15 +14,17 @@ const choicesOf = (id) => SIZED_CHOICES[sizedKind(id)?.kind ?? id];
  * Add a real part, or put one that is there somewhere else.
  * id: in the library, or the kind of a sized part ("screw"). part: which one to put, or null for a new one.
  * free: { point, normal }: where a new one lies as long as nothing was tapped.
+ * along: parts that sit on it and come along, see riders.js.
  * own: { name, puts } if it is one of your own parts, see againstTool.
  */
-export function placeTool({ id, part = null, free, own }) {
+export function placeTool({ id, part = null, free, own, along = [] }) {
   const sized = own ? undefined : choicesOf(id);
   const start = (own ? null : sizedKind(id))?.values ?? sized?.fields.map((f) => f.value);
-  const values = { put: 0, across: 0, up: 0, turn: 0, distance: 0, room: false, joined: false, side: 'this' };
+  const values = { put: 0, across: 0, up: 0, turn: 0, distance: 0, room: false, joined: false, side: 'this', along: true };
   start?.forEach((v, i) => { values[`size${i}`] = v; });
   const tool = {
     part,
+    along,
     hidesChoice: true,
     fit: true,
     goal: null, // where it was put with a tap
@@ -44,6 +46,7 @@ export function placeTool({ id, part = null, free, own }) {
         ...(this.spots?.other ? [{ key: 'side', label: 'Which side', options: [['this', 'On this side'], ['other', 'On the other side']] }] : []),
         ...(this.onto === null ? [] : own ? [{ key: 'joined', label: 'One part or two', options: [[false, 'Stays two parts'], [true, 'Join as one']] }]
           : [{ key: 'room', label: 'Room in the part below', options: [[true, 'Cut room for it'], [false, 'Leave as it is']] }]),
+        ...(along.length ? [{ key: 'along', label: 'What sits on it', options: [[true, along.length > 1 ? `${along.length} parts on it too` : 'The part on it too'], [false, 'Only this']] }] : []),
       ];
     },
     get fields() {
@@ -98,7 +101,7 @@ export function placeTool({ id, part = null, free, own }) {
     },
     step() {
       const { card, place, room, host } = this;
-      const on = this.goal && host !== null && host !== part ? { on: host } : {};
+      const on = { ...(this.goal && host !== null && host !== part && { on: host }), ...(along.length && this.values.along && { along }) };
       if (own) return this.goal && { type: 'against', part, place, joined: this.values.joined ? this.onto : null, ...on };
       if (part === null) return card && { type: 'real', real: card.id, place, ...(room && { room }), ...on };
       return this.goal && place && { type: 'place', part, place, ...(sized && { real: card.id }), ...(room && { room }), ...on };
@@ -107,14 +110,22 @@ export function placeTool({ id, part = null, free, own }) {
   return tool;
 }
 
+/** The point of a flat face that a finger means: on a middle line if that is near, else on whole mm. */
+function meant(face, touched) {
+  const frame = flatFrame(face.centre, face.normal);
+  const spot = toFrame(frame, touched).slice(0, 2).map((v, i) => (Math.abs(v) < 0.15 * face.size[i] ? 0 : Math.round(v)));
+  return fromFrame(frame, spot);
+}
+
 /**
  * Put an own part against something else: this side of it, or its hole or post, goes to where you
- * tap. face: which side, see describe.js. Returns a tool, or null if this side can't be used.
+ * tap. face: which side, see describe.js. touched: the point of it that was tapped, or null: of a flat
+ * side, that point lands on the place. Close to a middle line it means that line. Returns a tool, or null if this side can't be used.
  */
-export function againstTool(part, name, face, picture) {
+export function againstTool(part, name, face, picture, along = [], touched = null) {
   const back = (v) => v.map((x) => -x);
   let puts;
-  if (face.kind === 'flat') puts = [{ name: 'This side', at: face.centre, dir: face.normal }];
+  if (face.kind === 'flat') puts = [{ name: 'This side', at: touched ? meant(face, touched) : face.centre, dir: face.normal }];
   else if (face.kind === 'round') {
     const ends = [{ at: face.base, dir: back(face.axis) }, { at: add(face.base, face.axis, face.height), dir: face.axis }];
     if (face.hole) puts = ends.map((e, i) => ({ ...e, kind: 'axis', name: i ? 'Other way round' : 'This way round' }));
@@ -127,7 +138,7 @@ export function againstTool(part, name, face, picture) {
       });
     }
   } else return null;
-  return placeTool({ part, own: { name, puts, holes: [] } });
+  return placeTool({ part, along, own: { name, puts, holes: [] } });
 }
 
 /** Another size for a screw, gear or shaft that is there already. It stays where it is. */

@@ -5,6 +5,7 @@
 import { partOf, sizeOf } from '../library/catalogue.js';
 import { limitsOfAll } from '../library/solids.js';
 import { goalFrame, putOn, spotOf } from '../library/place.js';
+import { ridersOf } from './riders.js';
 import { add, toFrame } from './vec.js';
 
 const STEP = 2; // mm: how finely we look for a free spot
@@ -79,7 +80,9 @@ const meet = (a, b) => [0, 1, 2].every((i) => a.min[i] < b.max[i] + AIR && b.min
 
 /** All flat, level places on own parts, the largest first; tops before undersides. */
 function shelvesOf(parts) {
-  return [...parts].filter(([, p]) => !p.picture.real).flatMap(([id, { picture }]) => picture.faces
+  // An arm on a servo moves: the electronics belong on what carries the servo.
+  const moves = new Set(ridersOf(parts, [...parts].filter(([, { picture: { real } }]) => real && partOf(real).moves).map(([id]) => id)));
+  return [...parts].filter(([id, p]) => !p.picture.real && !moves.has(id)).flatMap(([id, { picture }]) => picture.faces
     .filter((f) => f.kind === 'flat' && Math.abs(f.normal[2]) > 0.99 && Math.min(...f.size) >= 10)
     .map((face) => ({ id, face, picture })))
     .sort((a, b) => Number(a.face.normal[2] < 0) - Number(b.face.normal[2] < 0) || b.face.size[0] * b.face.size[1] - a.face.size[0] * a.face.size[1]);

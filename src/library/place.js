@@ -29,6 +29,14 @@ export const spun = (place, axis, angle, centre) => ({
   x: turned(place.x, axis, angle), y: turned(place.y, axis, angle), z: turned(place.z, axis, angle),
 });
 
+/** The movement that brings a part from one place to another, as the new place of the room's own middle. */
+export function movement(from, to) {
+  const way = (v) => wayOf(to, wayIn(from, v));
+  return { at: spotOf(to, spotIn(from, [0, 0, 0])), x: way([1, 0, 0]), y: way([0, 1, 0]), z: way([0, 0, 1]) };
+}
+/** A place after such a movement. */
+export const carried = (place, by) => ({ at: spotOf(by, place.at), x: wayOf(by, place.x), y: wayOf(by, place.y), z: wayOf(by, place.z) });
+
 /**
  * The place on the other side of a mirror. WHY own: a mirrored servo can't be bought. But
  * nearly all parts have two equal sides themselves, so there is a way to turn a normal one

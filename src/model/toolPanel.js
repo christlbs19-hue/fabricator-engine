@@ -48,9 +48,9 @@ export class ToolPanel {
     el('tool-inputs').replaceChildren(...inputs);
   }
 
-  /** After an arrow moved: new numbers, without building everything again. */
-  refresh(tool) {
-    for (const [key, field] of this.fields) field.set(tool.values[key]);
+  /** After an arrow moved: new numbers, without building everything again. but: the field someone is typing in. */
+  refresh(tool, but = null) {
+    for (const [key, field] of this.fields) if (key !== but) field.set(tool.values[key]);
   }
 
   /** What a tool found out, for tools that only look. */
