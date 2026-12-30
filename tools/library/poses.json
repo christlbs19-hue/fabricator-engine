@@ -1,0 +1,213 @@
+{
+ "servo-sg90": {
+  "turn": [
+   0,
+   0,
+   -90
+  ],
+  "moving": {
+   "box": [
+    [
+     2.7,
+     -2.4,
+     26.7
+    ],
+    [
+     7.5,
+     2.4,
+     30
+    ]
+   ]
+  }
+ },
+ "servo-metal": {
+  "turn": [
+   0,
+   0,
+   -90
+  ],
+  "moving": {
+   "box": [
+    [
+     -7.7,
+     -2.6,
+     27.1
+    ],
+    [
+     -2.6,
+     2.6,
+     31
+    ]
+   ]
+  }
+ },
+ "motor-tt": {
+  "turn": [
+   0,
+   90,
+   0
+  ],
+  "moving": {
+   "solids": [
+    1
+   ]
+  }
+ },
+ "stepper-17": {
+  "turn": [
+   90,
+   0,
+   0
+  ],
+  "moving": {
+   "solids": [
+    4
+   ]
+  }
+ },
+ "pico": {
+  "turn": [
+   90,
+   0,
+   90
+  ]
+ },
+ "rail-mgn12": {
+  "turn": [
+   90,
+   0,
+   90
+  ]
+ },
+ "slide-mgn12": {
+  "turn": [
+   90,
+   0,
+   90
+  ]
+ },
+ "wheel-65": {
+  "turn": [
+   90,
+   0,
+   0
+  ]
+ },
+ "battery-18650": {
+  "turn": [
+   0,
+   90,
+   0
+  ]
+ },
+ "battery-aa": {
+  "turn": [
+   0,
+   90,
+   0
+  ]
+ },
+ "battery-9v": {
+  "turn": [
+   0,
+   0,
+   90
+  ]
+ },
+ "knob-digital": {
+  "turn": [
+   180,
+   0,
+   0
+  ]
+ },
+ "screen-oled": {
+  "turn": [
+   180,
+   0,
+   0
+  ]
+ },
+ "battery-lipo-2000": {
+  "turn": [
+   0,
+   0,
+   90
+  ]
+ },
+ "pi-4": {
+  "turn": [
+   90,
+   0,
+   0
+  ],
+  "fine": 0.4
+ },
+ "servo-standard": {
+  "moving": {
+   "box": [
+    [
+     5.2,
+     -3.1,
+     37.4
+    ],
+    [
+     11.4,
+     3.1,
+     42
+    ]
+   ]
+  }
+ },
+ "servo-round": {
+  "moving": {
+   "solids": [
+    0
+   ]
+  }
+ },
+ "motor-micro": {
+  "moving": {
+   "box": [
+    [
+     -1.6,
+     -1.6,
+     24.69
+    ],
+    [
+     1.6,
+     1.6,
+     34
+    ]
+   ]
+  }
+ },
+ "motor-37": {
+  "moving": {
+   "solids": [
+    3
+   ]
+  }
+ },
+ "stepper-23": {
+  "moving": {
+   "solids": [
+    3
+   ]
+  }
+ },
+ "stepper-28": {
+  "moving": {
+   "solids": [
+    0
+   ]
+  }
+ },
+ "solenoid": {
+  "moving": {
+   "solids": [
+    3
+   ]
+  }
+ }
+}

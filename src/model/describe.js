@@ -1,7 +1,9 @@
 // describe.js — everything the screen needs to know about one part: triangles, edges,
 // and what each face and edge is, so a tap can say "a hole of 8 mm".
 
-import { add, dot, flatFrame, fromFrame, length, sub, toFrame, unit } from './vec.js';
+import { colorAt } from '../library/fitShape.js';
+import { spotIn } from '../library/place.js';
+import { add, cross, dot, flatFrame, fromFrame, length, sub, toFrame, unit } from './vec.js';
 
 const FINENESS = { tolerance: 0.05, angularTolerance: 0.2 }; // mm, radians
 const tidy = (v) => Math.round(v * 1e4) / 1e4; // hides rounding dust
@@ -98,4 +100,18 @@ function describeRound(face) {
     diameter: tidy(length(sub(a, b))),
     hole: dot(normal, sub(centre, base)) < 0, // its surface looks inward
   };
+}
+
+/** A real part without a maker's picture is drawn with its fit shape: the colour of each face. */
+export function faceColors(card, { vertices, triangles, faces }, place) {
+  return faces.map(({ start, count }) => {
+    // The middle of the largest triangle lies on the face, and not at a border.
+    let best = { area: -1 };
+    for (let t = start; t < start + count; t += 3) {
+      const [a, b, c] = [0, 1, 2].map((k) => vertices.slice(3 * triangles[t + k], 3 * triangles[t + k] + 3));
+      const area = length(cross(sub(b, a), sub(c, a)));
+      if (area > best.area) best = { area, middle: [0, 1, 2].map((i) => (a[i] + b[i] + c[i]) / 3) };
+    }
+    return colorAt(card, spotIn(place, best.middle));
+  });
 }

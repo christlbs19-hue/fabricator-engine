@@ -15,7 +15,7 @@
         <div id="sizes"></div>
         <dl class="hud" id="numbers">
           <div><dt id="chosen-name">Model</dt><dd id="chosen-size">–</dd></div>
-          <div><dt>In PLA</dt><dd id="mass">–</dd></div>
+          <div><dt id="mass-name">In PLA</dt><dd id="mass">–</dd></div>
         </dl>
         <dl class="hud" id="strength-numbers" hidden>
           <div><dt>Stress</dt><dd id="strength-stress">–</dd></div>
@@ -73,6 +73,15 @@
             <button id="draw-undo">Remove last</button>
             <button id="draw-cancel">Cancel</button>
           </div>
+        </section>
+
+        <section id="library" hidden>
+          <div class="beside"><h2>Real parts</h2><button id="library-close">Close</button></div>
+          <input id="library-text" type="search" placeholder="servo, wheel, distance…" autocomplete="off" aria-label="Search real parts" />
+          <div id="library-groups" role="group" aria-label="Groups"></div>
+          <div id="library-list"></div>
+          <p class="note" id="library-none" hidden>Nothing found. Try a simpler word, or “All”.</p>
+          <p class="note">90 parts that you can buy, plus screws, gears, bearings and shafts in many sizes. <a href="./parts.html">Who made the 3D models?</a></p>
         </section>
 
         <section id="strength" hidden>
@@ -148,6 +157,18 @@
             <p class="note" id="cut-note">Cut keeps the part you tapped first and removes the shape of the others from it. Overlap keeps only what they share.</p>
           </section>
 
+          <section id="real-info" hidden>
+            <h2 id="real-name"></h2>
+            <div class="toolbar">
+              <button id="put-on" data-icon="puton">Put on something</button>
+              <button id="make-room" data-icon="room">Make room for it</button>
+              <button id="real-size" data-icon="ruler">Other size</button>
+            </div>
+            <p id="real-about"></p>
+            <dl id="real-facts" class="facts"></dl>
+            <p class="note" id="real-unsure"></p>
+          </section>
+
           <section>
             <p class="hint" id="hint" role="status"></p>
             <div id="pick" class="choice" role="radiogroup" aria-label="What a tap chooses"></div>
@@ -180,6 +201,7 @@
               <button id="add-spin" data-icon="spin">Wheel</button>
               <button id="add-path" data-icon="path">Pipe</button>
               <button id="add-blend" data-icon="blend">Blend</button>
+              <button id="add-real" data-icon="servo">Real part</button>
             </div>
           </section>
 
@@ -188,13 +210,20 @@
             <div id="snap" class="choice" role="radiogroup" aria-label="Snap to steps of"></div></div>
           </section>
 
+          <section id="shopping" hidden>
+            <h2>Parts to buy</h2>
+            <dl id="shopping-list" class="facts"></dl>
+            <p class="note" id="shopping-total"></p>
+            <div class="toolbar"><button id="shopping-save" data-icon="save">Save the list</button></div>
+          </section>
+
           <section>
             <h2>Files</h2>
             <div class="toolbar">
               <button id="stl" data-icon="save">Save STL</button>
               <button id="step" data-icon="save">Save STEP</button>
             </div>
-            <p class="note">STL is for 3D printing: choose mm if your app asks. STEP is for other CAD programs, and a good backup. With whole parts chosen, only those are saved.</p>
+            <p class="note">STL is for 3D printing: choose mm if your app asks. STEP is for other CAD programs, and a good backup. With whole parts chosen, only those are saved. Real parts go into the STEP file, not into the STL.</p>
             <div class="toolbar">
               <label class="file" data-icon="open">Open STEP<input id="open" type="file" accept=".step,.stp" /></label>
               <button id="clear" data-icon="bin">Clear all</button>

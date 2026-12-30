@@ -22,6 +22,8 @@ const GOALS = [
   { title: 'Pipe, handle or hook', words: 'pipe tube handle hook cable wire guide rail sweep path bend frame', button: 'add-path' },
   { title: 'Blend one shape into another', words: 'blend loft adapter funnel transition square to round', button: 'add-blend' },
   { title: 'Draw a new part', words: 'draw sketch new part plate outline shape extrude flat', button: 'add-drawing' },
+  { title: 'Add a real part: servo, motor, screw…', words: 'real part library servo motor wheel screw bolt nut bearing gear sensor battery pico arduino board electronics component buy shaft spring switch camera', button: 'add-real' },
+  { title: 'Pocket for a servo or board', words: 'pocket room fit servo motor board mount screw holes clearance make space', button: 'make-room', needs: 'real', then: 'It cuts what is in the way, with the screw holes.' },
   { title: 'New box', words: 'box cube block new start plate', button: 'add-box' },
   { title: 'New cylinder', words: 'cylinder rod disc round new post', button: 'add-cylinder' },
   { title: 'Same on both sides', words: 'mirror symmetry symmetric both sides live reflect', show: 'live-mirror', then: 'Choose the direction of the live mirror.' },
@@ -46,6 +48,7 @@ const NEEDS = {
   edge: 'Now tap an edge.',
   hole: 'Now tap the wall or rim of the hole.',
   part: 'Now tap a part.',
+  real: 'Now tap a real part, for example a servo.',
   parts: 'Now tap two parts.',
 };
 

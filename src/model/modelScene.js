@@ -7,6 +7,8 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { Floor, aimSun, lightStudio } from '../render/studio.js';
+import { hasPicture, partOf } from '../library/catalogue.js';
+import { loadLook, lookGroup, lookNow } from '../library/look.js';
 import { flatFrame } from './vec.js';
 
 const ACCENT = 0xf0913a;
@@ -20,6 +22,16 @@ const around = (boxes) => ({
   min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))),
   max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]))),
 });
+
+/** The colour of each face, for each corner of its triangles. */
+function colorsOf({ vertices, triangles, faces, colors }) {
+  const all = new Float32Array(vertices.length);
+  faces.forEach(({ start, count }, i) => {
+    const color = new THREE.Color(colors[i]).toArray();
+    for (let k = start; k < start + count; k++) all.set(color, 3 * triangles[k]);
+  });
+  return all;
+}
 
 export class ModelScene {
   constructor(canvas) {
@@ -44,6 +56,9 @@ export class ModelScene {
     });
     this.chosenMaterial = this.material.clone();
     this.chosenMaterial.color.set(ACCENT);
+    this.realMaterial = this.material.clone();
+    this.realMaterial.color.set(0xffffff);
+    this.realMaterial.vertexColors = true;
     this.edgeMaterial = new THREE.LineBasicMaterial({ color: 0x20262e });
     this.faceMaterial = new THREE.MeshStandardMaterial({
       color: ACCENT, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
@@ -57,6 +72,7 @@ export class ModelScene {
     this.touchLine = new LineMaterial({ color: 0xffffff, linewidth: 7, depthTest: false, transparent: true });
     this.touched = new THREE.Group();
     this.focus = null; // the only part to show, or null for all
+    this.ignored = null; // a part that a tap goes through, because it is being put somewhere
 
     this.parts = new Map(); // id → { name, picture, group }
     this.highlight = new THREE.Group();
@@ -116,10 +132,38 @@ export class ModelScene {
     lines.setAttribute('position', new THREE.BufferAttribute(picture.lines, 3));
     const group = new THREE.Group();
     group.box = picture;
-    const solid = new THREE.Mesh(shape, this.material);
+    if (picture.colors) shape.setAttribute('color', new THREE.BufferAttribute(colorsOf(picture), 3));
+    const solid = new THREE.Mesh(shape, picture.colors ? this.realMaterial : this.material);
     solid.castShadow = solid.receiveShadow = true;
     group.add(solid, new THREE.LineSegments(lines, this.edgeMaterial));
+    if (picture.real && hasPicture(partOf(picture.real))) this.addLook(group, picture);
     return group;
+  }
+
+  /** A real part looks like the maker's file. The simple shape stays below it, for the finger. */
+  addLook(group, { real, place }) {
+    const show = (files) => {
+      const look = lookGroup(files);
+      look.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...['x', 'y', 'z'].map((a) => new THREE.Vector3(...place[a]))));
+      look.position.set(...place.at);
+      group.add(look);
+      group.look = look;
+      for (const child of group.children.slice(0, 2)) child.visible = false;
+      if (group.chosen) this.tint(group, true);
+      this.redraw();
+    };
+    if (lookNow(real)) show(lookNow(real));
+    else loadLook(real).then(show).catch(() => {}); // then you see the simple shape, that works too
+  }
+
+  /** Real parts keep a bit of their colours when chosen. */
+  tint(group, chosen) {
+    group.chosen = chosen;
+    group.look?.traverse((o) => {
+      if (!o.material) return;
+      o.userData.color ??= o.material.color.clone();
+      o.material.color.copy(o.userData.color).lerp(new THREE.Color(ACCENT), chosen ? 0.85 : 0);
+    });
   }
 
   /** The list from the worker. picture: null means "the same as before". */
@@ -144,7 +188,7 @@ export class ModelScene {
 
   remove(group) {
     group.removeFromParent();
-    group.traverse((o) => o.geometry?.dispose());
+    group.traverse((o) => { if (!o.geometry?.userData.kept) o.geometry?.dispose(); });
   }
 
   /** Show the result of a step that isn't done yet. */
@@ -192,7 +236,9 @@ export class ModelScene {
     for (const child of [...this.highlight.children]) this.remove(child);
     this.highlight.position.set(0, 0, 0);
     for (const [id, { group }] of this.parts) {
-      group.children[0].material = choices.some((c) => c.parts?.includes(id)) ? this.chosenMaterial : this.material;
+      const chosen = choices.some((c) => c.parts?.includes(id));
+      group.children[0].material = chosen ? this.chosenMaterial : this.parts.get(id).picture.colors ? this.realMaterial : this.material;
+      this.tint(group, chosen);
     }
     for (const choice of choices) this.markChoice(choice, this.highlight, this.faceMaterial, this.lineMaterial);
     this.redraw();
@@ -278,7 +324,7 @@ export class ModelScene {
 
   /** The best guess of what is meant, and other: what else it could be, or null. */
   hits(spot, pointerType, facesOnly = false) {
-    const meshes = [...this.parts].filter(([id]) => this.shows(id)).map(([id, { group }]) => Object.assign(group.children[0], { partId: id }));
+    const meshes = [...this.parts].filter(([id]) => this.shows(id) && id !== this.ignored).map(([id, { group }]) => Object.assign(group.children[0], { partId: id }));
     const [first] = this.rayAt(spot).intersectObjects(meshes);
     let face = null;
     if (first) {
@@ -286,7 +332,7 @@ export class ModelScene {
       const corner = 3 * first.faceIndex;
       face = { part, face: this.parts.get(part).picture.faces.find((f) => corner >= f.start && corner < f.start + f.count).id };
     }
-    if (facesOnly) return { best: face, other: null };
+    if (facesOnly || this.isReal(face?.part)) return { best: face, other: null };
     const reach = EDGE_REACH[pointerType] ?? EDGE_REACH.touch;
     const near = this.nearestEdge(spot, reach, first?.distance ?? Infinity);
     if (!near) return { best: face, other: null };
@@ -298,11 +344,38 @@ export class ModelScene {
     return { best: between ? face : edge, other };
   }
 
+  isReal(id) {
+    return Boolean(this.parts.get(id)?.picture.real);
+  }
+
+  /**
+   * Everything about the spot under a finger, for putting something there: { hit: { point, normal },
+   * face, picture, eye }. Next to all parts it is a spot on the ground. Or null.
+   */
+  spotAt(spot, pointerType) {
+    const ray = this.rayAt(spot);
+    const eye = this.camera.position.toArray();
+    const meshes = [...this.parts].filter(([id]) => this.shows(id) && id !== this.ignored).map(([, { group }]) => group.children[0]);
+    const [first] = ray.intersectObjects(meshes);
+    const hit = this.hit(spot, pointerType);
+    if (!hit) {
+      const point = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
+      return point && point.length() < 2000 ? { hit: { point: point.toArray(), normal: [0, 0, 1] }, face: { kind: 'flat', centre: [0, 0, 0], normal: [0, 0, 1] }, picture: null, eye } : null;
+    }
+    const { picture } = this.parts.get(hit.part);
+    // Small holes are easier to hit at their rim.
+    const face = picture.faces.find((f) => (hit.edge === undefined ? f.id === hit.face : f.rims?.includes(hit.edge)))
+      ?? (first && picture.faces.find((f) => 3 * first.faceIndex >= f.start && 3 * first.faceIndex < f.start + f.count));
+    if (!face) return null;
+    const point = first?.point.toArray() ?? face.centre ?? null;
+    return point && { hit: { point, normal: first ? first.face.normal.toArray() : face.normal }, face, picture, eye };
+  }
+
   nearestEdge(spot, reach, surface) {
     let best = null;
     const inReach = new Set();
     for (const [part, { picture }] of this.parts) {
-      if (!this.shows(part)) continue;
+      if (!this.shows(part) || part === this.ignored) continue;
       for (const { id, start, count } of picture.edges) {
         for (let n = start; n < start + count; n += 2) {
           const [a, b] = [n, n + 1].map((k) => this.toScreen(picture.lines.subarray(3 * k, 3 * k + 3)));

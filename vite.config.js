@@ -11,6 +11,7 @@ const ENGINES = {
   'electronics.html': ['mujoco'],
   'bracket.html': ['replicad_single'],
   'circuit.html': [],
+  'parts.html': [],
   'model.html': [], // its engine runs in a worker, which can't use an early download
 };
 const loadEnginesEarly = {

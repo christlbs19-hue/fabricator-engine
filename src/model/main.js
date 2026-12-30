@@ -5,6 +5,8 @@
 
 import '../style.css';
 import { MATERIALS } from '../parts/materials.js';
+import { partOf } from '../library/catalogue.js';
+import { weightOf } from '../library/facts.js';
 import { ModelScene } from './modelScene.js';
 import { ModelLink } from './modelLink.js';
 import { Handles } from './handles.js';
@@ -19,6 +21,8 @@ import { SizeLabels } from './sizeLabels.js';
 import { ToolFinder } from './toolFinder.js';
 import { StrengthTest } from './strengthTest.js';
 import { inWords, measureTool } from './measureTool.js';
+import { RealPanel } from './realPanel.js';
+import { placeTool, roomTool, sizeTool } from './realTools.js';
 import * as tools from './tools.js';
 import { setupChoice } from '../ui/choice.js';
 import { saveFile } from '../ui/saveFile.js';
@@ -65,6 +69,8 @@ const chosenFace = () => picture(choice?.part)?.faces.find((f) => f.id === choic
 const roundAtRim = () => (choice?.edges?.length === 1
   ? picture(choice.part).faces.find((f) => f.rims?.includes(choice.edges[0])) : undefined);
 const allParts = () => [...scene.parts.keys()];
+/** The chosen parts, if all of them are real ones from the library. Else null. */
+const realOnes = () => (choice?.parts?.every((id) => scene.isReal(id)) ? choice.parts : null);
 /** The live mirror. A step that is changed keeps the mirror it was made with. */
 const mirrorNow = () => (changing ? changing.mirror : live.plane);
 const round = (mm) => Math.round(Math.round(mm / snap) * snap * 1000) / 1000;
@@ -88,6 +94,7 @@ function showSizes() {
   const one = choice?.parts?.length === 1 && !tool ? choice.parts[0] : null;
   if (strength.active) labels.show([]);
   else if (drawingOn) labels.show(pad.newest ? drawingSizes(drawingOn.frame, () => pad.newest ?? { kind: 'outline', points: [[0, 0]] }) : []);
+  else if (one !== null && scene.isReal(one)) labels.show([]); // you can't change its size
   else if (one !== null) {
     labels.show(tools.partSizes(one, picture(one), mirrorNow, (next) => {
       if (next) openTool(next);
@@ -104,6 +111,7 @@ function fail(message, fits) {
 function openTool(next) {
   if (next !== changing?.tool) changing = null;
   tool = next;
+  scene.ignored = tool?.useSpot ? tool.part : null;
   panel.show(tool);
   fail(null);
   scene.highlight.visible = !tool?.hidesChoice;
@@ -257,7 +265,9 @@ function receive({ parts, select, undo, redo }) {
     el(id).setAttribute('aria-label', el(id).title);
   }
   const wholeParts = select?.parts !== undefined;
-  choose(select && (wholeParts ? pick === 'parts' : true) ? select : null);
+  // Of a real part nothing else can be chosen than the whole.
+  const whole = wholeParts && (pick === 'parts' || select.parts.every((id) => scene.isReal(id)));
+  choose(select && (!wholeParts || whole) ? select : null);
 }
 
 async function save() {
@@ -322,8 +332,19 @@ async function measureTap(hit) {
   showGuides();
 }
 
+/** Putting a real part on something: the tap says where. */
+function placeTap(spot) {
+  if (!spot || !tool.useSpot(spot, snap)) return;
+  scene.showTouched(null);
+  panel.show(tool);
+  showArrows();
+  tool.fit = true;
+  tryTool();
+}
+
 async function tap(spot, pointerType) {
   if (strength.active) return strength.tap(spot, pointerType);
+  if (tool?.useSpot) return placeTap(scene.spotAt(spot, pointerType));
   if (tool?.picks) return measureTap(scene.hit(spot, pointerType, pick === 'parts'));
   // While placing a mirror, a tap on a flat face puts the mirror there.
   if (tool?.useFace) {
@@ -357,7 +378,7 @@ async function tap(spot, pointerType) {
     if (!await finishTool()) return;
     ({ best: hit, other } = scene.hits(spot, pointerType, pick === 'parts')); // the shape has changed
   }
-  if (pick === 'parts') {
+  if (pick === 'parts' || scene.isReal(hit?.part)) {
     const parts = choice?.parts ?? [];
     if (!hit) choose(null);
     else if (parts.includes(hit.part)) choose(parts.length > 1 ? { parts: parts.filter((p) => p !== hit.part) } : null);
@@ -365,7 +386,7 @@ async function tap(spot, pointerType) {
   } else if (!hit) choose(null);
   else if (hit.edge !== undefined) choose({ part: hit.part, edges: [hit.edge] });
   else choose(hit.part === choice?.part && hit.face === choice?.face ? null : hit);
-  if (pick === 'faces') offerOther(other, hit);
+  if (pick === 'faces' && !scene.isReal(hit?.part)) offerOther(other, hit);
 }
 
 function listenForTaps() {
@@ -381,7 +402,7 @@ function listenForTaps() {
   const showTouched = (spot, pointerType) => {
     const facesOnly = pick === 'parts' || Boolean(tool?.useFace);
     const hit = spot && !working && !drawingOn ? scene.hit(spot, pointerType, facesOnly) : null;
-    scene.showTouched(hit, pick === 'parts' && !strength.active);
+    scene.showTouched(hit, (pick === 'parts' || scene.isReal(hit?.part)) && !strength.active && !tool?.useSpot);
   };
   let hover = null;
   view.addEventListener('pointermove', (e) => {
@@ -526,8 +547,9 @@ function showPanel() {
   el('chosen-name').textContent = name;
   el('chosen-size').textContent = size;
   const ids = choice?.parts ?? (choice ? [choice.part] : allParts());
-  const grams = ids.reduce((sum, id) => sum + (picture(id)?.volume ?? 0), 0) * 1e-9 * MATERIALS.pla.density * 1000;
-  el('mass').textContent = `${grams.toFixed(1)} g`;
+  const grams = (id) => (scene.isReal(id) ? weightOf(partOf(picture(id).real)) : (picture(id)?.volume ?? 0) * 1e-6 * MATERIALS.pla.density);
+  el('mass').textContent = `${ids.reduce((sum, id) => sum + grams(id), 0).toFixed(1)} g`;
+  el('mass-name').textContent = ids.some((id) => scene.isReal(id)) ? 'Weight' : 'In PLA';
 
   document.body.classList.toggle('tooling', Boolean(tool) && !tool.passive);
   el('hint').hidden = Boolean(tool);
@@ -535,10 +557,15 @@ function showPanel() {
   const several = (choice?.parts?.length ?? 0) > 1;
   el('drawing').hidden = !drawing;
   const testing = strength.active;
-  firstSteps.hide(drawing || testing);
+  firstSteps.hide(drawing || testing || realPanel.open || Boolean(tool?.useSpot));
   el('views').hidden = drawing;
   el('history').hidden = drawing || testing;
-  el('usual').hidden = drawing || testing;
+  el('usual').hidden = drawing || testing || realPanel.open;
+  const real = tool ? null : realOnes();
+  realPanel.showInfo(real?.length === 1 ? picture(real[0]).real : null);
+  el('put-on').hidden = real?.length !== 1;
+  realPanel.showShopping(allParts().map(picture));
+  el('shopping').hidden ||= Boolean(tool);
   el('strength').hidden = el('strength-numbers').hidden = !testing;
   el('numbers').hidden = testing;
   el('part-actions').hidden = !choice?.parts || Boolean(tool);
@@ -561,6 +588,15 @@ function showPanel() {
   if (!el('hint').dataset.state) say(null);
 }
 
+const realPanel = new RealPanel({
+  onPick(id) {
+    realPanel.show(false);
+    choose(null);
+    openTool(placeTool({ id, free: { point: [place(30) + 15, 0, 0], normal: [0, 0, 1] } }));
+  },
+  onClose: showPanel,
+});
+
 /** Room for a new part next to what is there. */
 const place = (size) => (scene.parts.size ? Math.ceil(scene.bounds().max[0]) + 10 + size / 2 : 0);
 
@@ -579,6 +615,7 @@ const finder = new ToolFinder({
     if (need === 'wall') return face?.kind === 'flat' && Math.abs(face.normal[2]) <= 0.99;
     if (need === 'hole') return Boolean(roundAtRim() ?? (face?.kind === 'round'));
     if (need === 'edge') return Boolean(choice?.edges);
+    if (need === 'real') return Boolean(realOnes());
     return (choice?.parts?.length ?? 0) >= (need === 'parts' ? 2 : 1);
   },
   async prepare(need) {
@@ -632,12 +669,26 @@ function setupButtons() {
     choose(null);
     startDrawing(flatFrame([...middle, 0], [0, -1, 0]), null, 90, 'path');
   });
+  button('add-real', () => {
+    choose(null);
+    realPanel.show(true);
+    showPanel();
+    document.querySelector('.panel').scrollTop = 0;
+  });
+  button('put-on', () => openTool(placeTool({ id: picture(choice.parts[0]).real, part: choice.parts[0] })));
+  button('real-size', () => {
+    const [part] = choice.parts;
+    openTool(sizeTool(part, picture(part).real, picture(part).place));
+  });
+  button('make-room', () => openTool(roomTool([...choice.parts], choice.parts.map((id) => picture(id).real))));
   button('add-blend', () => { choose(null); startDrawing(GROUND, null, 60, 'blend'); });
   button('slope', () => { if (chosenFace()) openTool(tools.slopeTool(choice.part, choice.face)); });
   button('measure', () => { choose(null); openTool(measureTool()); });
   button('test-strength', () => {
     if (!scene.parts.size) return say('Add a part first.');
-    const parts = choice?.parts ?? (choice ? [choice.part] : allParts());
+    const own = (ids) => ids.filter((id) => !scene.isReal(id));
+    if (!own(allParts()).length) return say('The strength test is for your own parts, not for real ones.');
+    const parts = own(choice?.parts ?? (choice ? [choice.part] : allParts()));
     choose(null);
     strength.open(parts.length === 1 ? parts[0] : null);
     showPanel();

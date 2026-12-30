@@ -1,0 +1,109 @@
+// realTools.js — the tools for real parts: add one, put it on something, make room for it.
+// Same form as the tools in tools.js.
+
+import { partOf, SIZED_CHOICES, sizedKind } from '../library/catalogue.js';
+import { goalFrame, putOn } from '../library/place.js';
+import { add } from './vec.js';
+import { goalFor } from './goals.js';
+
+/** id: "screw" or "screw-m3x10". What can be chosen about its size, or undefined. */
+const choicesOf = (id) => SIZED_CHOICES[sizedKind(id)?.kind ?? id];
+
+/**
+ * Add a real part, or put one that is there somewhere else.
+ * id: in the library, or the kind of a sized part ("screw"). part: which one to put, or null for a new one.
+ * free: { point, normal }: where a new one lies as long as nothing was tapped.
+ */
+export function placeTool({ id, part = null, free }) {
+  const sized = choicesOf(id);
+  const start = sizedKind(id)?.values ?? sized?.fields.map((f) => f.value);
+  const values = { put: 0, across: 0, up: 0, turn: 0, distance: 0 };
+  start?.forEach((v, i) => { values[`size${i}`] = v; });
+  const tool = {
+    part,
+    hidesChoice: true,
+    fit: true,
+    goal: null, // where it was put with a tap
+    values,
+    get card() { return partOf(sized ? sized.write(...start.map((_, i) => this.values[`size${i}`])) : id); },
+    get title() { return part === null ? this.card?.name ?? sized.name : `Put on: ${partOf(id).name}`; },
+    get note() {
+      if (this.goal) return 'Drag the arrows, or tap another place.';
+      return part === null ? 'Tap where it goes: a face, a hole or a shaft. Or press Done and put it somewhere later.' : 'Tap where it goes: a face, a hole or a shaft.';
+    },
+    get choices() {
+      const { puts } = this.card ?? { puts: [] };
+      return [
+        ...(sized?.fields ?? []).flatMap((f, i) => (f.options ? [{ key: `size${i}`, label: f.label, options: f.options }] : [])),
+        ...(this.goal && puts.length > 1 ? [{ key: 'put', label: 'How', options: puts.map((p, i) => [i, p.name]) }] : []),
+      ];
+    },
+    get fields() {
+      const sizes = (sized?.fields ?? []).flatMap((f, i) => (f.options ? [] : [{ key: `size${i}`, label: f.label, unit: f.unit ?? 'mm', min: f.min, step: f.step }]));
+      if (!this.goal) return sizes;
+      return [...sizes, { key: 'across', label: 'Sideways' }, { key: 'up', label: Math.abs(this.goal.normal[2]) > 0.9 ? 'Back' : 'Up' },
+        { key: 'distance', label: 'Away from it' }, { key: 'turn', label: 'Turn', unit: 'degrees', step: 15 }];
+    },
+    get place() {
+      const goal = this.goal ?? free;
+      if (!this.card || !goal) return null;
+      const { puts } = this.card;
+      // On the ground: the way in which it stands by itself, else its underside.
+      const put = this.goal ? puts[this.values.put] : puts.find((p) => p.dir[2] < -0.9 && !p.into) ?? { at: [0, 0, 0], dir: [0, 0, -1] };
+      return putOn({ ...put, gap: this.goal ? put.gap : 0 }, goal, this.values);
+    },
+    arrows() {
+      if (!this.goal) return [];
+      const frame = goalFrame(this.goal);
+      const at = () => add(add(add(frame.origin, frame.x, this.values.across), frame.y, this.values.up), frame.normal, this.values.distance);
+      return [['across', frame.x, 'x'], ['up', frame.y, 'y'], ['distance', frame.normal, 'main']].map(([key, direction, color]) => ({
+        at, direction, color, value: () => this.values[key], onDrag: (mm) => ({ [key]: mm }),
+      }));
+    },
+    /** A tap on the model or on the ground. Returns false if that is no place for it. */
+    useSpot(spot, snap) {
+      const found = this.card && goalFor(this.card, { ...spot, snap });
+      if (!found) return false;
+      this.goal = found.goal;
+      Object.assign(this.values, { put: found.put, across: found.across, up: found.up, turn: 0, distance: 0 });
+      return true;
+    },
+    step() {
+      const { card, place } = this;
+      if (part === null) return card && { type: 'real', real: card.id, place };
+      return this.goal && place && { type: 'place', part, place, ...(sized && { real: card.id }) };
+    },
+  };
+  return tool;
+}
+
+/** Another size for a screw, gear or shaft that is there already. It stays where it is. */
+export function sizeTool(part, id, place) {
+  const tool = placeTool({ id, part });
+  Object.defineProperties(tool, {
+    title: { value: choicesOf(id).name }, note: { value: 'Its place stays the same.' }, useSpot: { value: undefined }, hidesChoice: { value: false },
+  });
+  tool.step = () => (tool.card && tool.card.id !== id ? { type: 'place', part, place, real: tool.card.id } : null);
+  return tool;
+}
+
+/** Cut the room for real parts out of the own parts around them. */
+export function roomTool(parts, ids) {
+  const cards = ids.map(partOf);
+  const screws = cards.some((c) => c.screw || c.holes.length);
+  return {
+    title: 'Make room for it',
+    get note() {
+      const what = 'Cuts exactly what is in the way out of your own parts. ';
+      if (!screws || this.values.screws === 'none') return `${what}Printed parts need about 0.2 mm of air.`;
+      return what + (this.values.screws === 'bite' ? 'The screw cuts its own thread into the plastic: 2.5 mm for an M3 screw.' : 'The screws slide through, for example 3.4 mm for M3. Then they need a nut or a thread behind.');
+    },
+    values: { space: cards.some((c) => c.bearing) ? 0.1 : 0.2, screws: 'through', wires: true },
+    choices: [
+      ...(screws ? [{ key: 'screws', label: 'Screw holes', options: [['through', 'Slide through'], ['bite', 'Screws bite'], ['none', 'No holes']] }] : []),
+      ...(cards.some((c) => c.passage) ? [{ key: 'wires', label: 'Wires', options: [[true, 'Room for wires'], [false, 'No']] }] : []),
+    ],
+    fields: [{ key: 'space', label: 'Air around it', min: 0, step: 0.05 }],
+    step() { return { type: 'room', parts, ...this.values }; },
+  };
+}

@@ -106,7 +106,7 @@ export class StrengthTest {
       return;
     }
     const hit = this.faceAt(spot, pointerType);
-    if (!hit) return;
+    if (!hit || this.scene.isReal(hit.part)) return;
     if (this.part !== hit.part) {
       this.forget();
       this.choosePart(hit.part);

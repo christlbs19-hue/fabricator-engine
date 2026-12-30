@@ -17,7 +17,8 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.includes('/assets/')) event.respondWith(savedFirst(request));
+  if (url.pathname.includes('/library/')) event.respondWith(savedThenFresh(event));
+  else if (url.pathname.includes('/assets/')) event.respondWith(savedFirst(request));
   else if (request.mode === 'navigate') event.respondWith(internetFirst(request));
 });
 
@@ -28,6 +29,20 @@ async function savedFirst(request) {
   const fresh = await fetch(request);
   if (fresh.ok) await store.put(request.url, fresh.clone());
   return fresh;
+}
+
+/** Pictures of parts: the saved copy at once, and a newer one for next time. */
+async function savedThenFresh(event) {
+  const store = await caches.open(STORE);
+  const { request } = event;
+  const saved = await store.match(request.url);
+  const fresh = fetch(request).then(async (answer) => {
+    if (answer.ok) await store.put(request.url, answer.clone());
+    return answer;
+  });
+  if (!saved) return fresh;
+  event.waitUntil(fresh.catch(() => {}));
+  return saved;
 }
 
 async function internetFirst(request) {

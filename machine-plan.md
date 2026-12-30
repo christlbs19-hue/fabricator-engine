@@ -10,20 +10,20 @@ where you see how hard every part has to work, also the motors, servos, bearings
 exercises in tablet and phone size → look at screenshots → fix → publish → check the live site.
 
 ## Section 1: the library, first group (★ in `parts-library-plan.md`)
-1. - [ ] Script that prepares parts: read the maker's 3D file with its colours, make it light, find sizes and screw holes
-2. - [ ] A card for each part: facts from datasheets, maker, licence, source
-3. - [ ] Real parts in the modeller: they move, turn and copy as a whole, and can't be changed by accident
-4. - [ ] “Real parts” on the Model page: groups, pictures, search
-5. - [ ] “Put on”: a part clicks onto a face or a hole
-6. - [ ] “Make room”: the right pocket and screw holes in your own part, with space for printing
-7. - [ ] Not in the STL; shopping list with weights; credits page
-8. - [ ] Sizes of every part compared with its datasheet
+1. - [x] Script that prepares parts: read the maker's 3D file with its colours, make it light, find sizes and screw holes
+2. - [x] A card for each part: facts from datasheets, maker, licence, source
+3. - [x] Real parts in the modeller: they move, turn and copy as a whole, and can't be changed by accident
+4. - [x] “Real parts” on the Model page: groups, pictures, search
+5. - [x] “Put on”: a part clicks onto a face or a hole
+6. - [x] “Make room”: the right pocket and screw holes in your own part, with space for printing
+7. - [x] Not in the STL; shopping list with weights; credits page
+8. - [x] Sizes of every part compared with its datasheet
 
 ## Section 2: all other parts
-1. - [ ] The rest of the list from the free libraries
-2. - [ ] Own simple models for what I found nowhere: strong servo, brushless motor, gripper, load cell, lidar …
-3. - [ ] Gear tool: number of teeth and size, with the right tooth shape
-4. - [ ] Pulleys, shafts, springs, ball caster
+1. - [x] The rest of the list from the free libraries
+2. - [x] Own simple models for what I found nowhere: strong servo, brushless motor, gripper, load cell, lidar …
+3. - [x] Gear tool: number of teeth and size, with the right tooth shape
+4. - [x] Pulleys, shafts, springs, ball caster
 
 ## Section 3: what holds what
 1. - [ ] Find out by itself which parts touch, and where

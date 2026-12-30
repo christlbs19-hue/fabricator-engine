@@ -1,0 +1,294 @@
+{
+  "servo-sg90": [
+    "freecad",
+    "Electrical Parts/Servos/SG-90/Servo-sg90.step"
+  ],
+  "servo-metal": [
+    "adafruit",
+    "1143 Micro Servo - High Torque Metal Gear/1143 Micro Servo High Torque Metal Gear.step"
+  ],
+  "servo-standard": [
+    "freecad",
+    "Electrical Parts/Servos/Futaba3003/Futaba3003.stp"
+  ],
+  "servo-round": [
+    "freecad",
+    "Electrical Parts/Servos/SpringRC-SM-S4303R/SM-S4303R.step"
+  ],
+  "motor-tt": [
+    "adafruit",
+    "3777 TT Motor/3777 TT Motor.step"
+  ],
+  "motor-micro": [
+    "freecad",
+    "Electrical Parts/Motors/DC motor/Pololu-Micro/Pololu-298_1-6V.step"
+  ],
+  "motor-37": [
+    "freecad",
+    "Electrical Parts/Motors/cqrobot_37d/CQRobot_37D_90to1_64CPR.step"
+  ],
+  "stepper-17": [
+    "adafruit",
+    "324 NEMA-17 Stepper Motor/324 NEMA-17 Stepper Motor.step"
+  ],
+  "stepper-23": [
+    "freecad",
+    "Electrical Parts/Motors/Stepper/NEMA/NEMA_23_with_connector.step"
+  ],
+  "stepper-28": [
+    "freecad",
+    "Electrical Parts/Motors/Stepper/28BYJ-48/28BYJ-48_Stepper_Motor.step"
+  ],
+  "solenoid": [
+    "adafruit",
+    "413 Large Solenoid/413 Large Solenoid.step"
+  ],
+  "pump": [
+    "freecad",
+    "Electrical Parts/Motors/Vacuum Pump/Mini vacuum pump.step"
+  ],
+  "fan-40": [
+    "freecad",
+    "Electrical Parts/fans/fan-40x40mm.step"
+  ],
+  "fan-50": [
+    "freecad",
+    "Electrical Parts/fans/fan-50x50mm.step"
+  ],
+  "pico": [
+    "freecad",
+    "Computing/SingleBoardComputers/Raspberry/Raspberry Pi Pico/Pico-R3.step"
+  ],
+  "arduino-nano": [
+    "freecad",
+    "Computing/SingleBoardComputers/Arduino/Arduino Nano Rev3/Nano-Rev3_0.step"
+  ],
+  "arduino-mega": [
+    "freecad",
+    "Computing/SingleBoardComputers/Arduino/Arduino Mega/arduino-mega.step"
+  ],
+  "esp32": [
+    "freecad",
+    "Computing/SingleBoardComputers/ESP32/ESP32_DOIT_DevKit_v1/ESP32_DOIT_DevKit_V1.step"
+  ],
+  "feather": [
+    "adafruit",
+    "4884 Feather RP2040/4884 Feather RP2040.step"
+  ],
+  "pi-4": [
+    "freecad",
+    "Computing/SingleBoardComputers/Raspberry/Raspberry Pi 4B/Raspberry Pi 4B.step"
+  ],
+  "pi-camera": [
+    "freecad",
+    "Sensors/Cameras/Wide-170-Angle-Raspi-Camera.step"
+  ],
+  "breadboard": [
+    "adafruit",
+    "64 Halfsize Breadboard/64 Halfsize Breadboard.step"
+  ],
+  "servo-board": [
+    "adafruit",
+    "815 Servo Driver 16 Channel/815 Servo Driver 16 Channel.step"
+  ],
+  "driver-l298n": [
+    "freecad",
+    "Electrical Parts/Motor Drivers/L298N/L298N.step"
+  ],
+  "driver-drv8871": [
+    "adafruit",
+    "3190 DRV8871 Breakout/3190 DRV8871 Breakout.step"
+  ],
+  "driver-a4988": [
+    "adafruit",
+    "6109 A4988 Driver/6109 A4988 Driver.step"
+  ],
+  "distance-sound": [
+    "freecad",
+    "Sensors/Ultrasonic Sensors/HC-SR04.step"
+  ],
+  "distance-light": [
+    "adafruit",
+    "5396 VL53L4CD Sensor/5396 Adafruit VL53L4CD.step"
+  ],
+  "balance-bno085": [
+    "adafruit",
+    "4754 BNO085 STEMMA QT/4754 BNO085 STEMMA QT.step"
+  ],
+  "balance-bno055": [
+    "adafruit",
+    "4646 BNO055 Stemma/4646 BNO055 Stemma.step"
+  ],
+  "balance-6dof": [
+    "adafruit",
+    "4502 6DoF IMU/4502 6DoF IMU.step"
+  ],
+  "compass": [
+    "adafruit",
+    "5579 MMC5603 Magnetometer/5579 MMC5603 Magnetometer.step"
+  ],
+  "angle-as5600": [
+    "adafruit",
+    "6357 AS5600 Magnetic Sensor/6357 AS5600 Magnetic Sensor.step"
+  ],
+  "knob-digital": [
+    "adafruit",
+    "5880 Rotary Encoder I2C STEMMA QT/5880 Rotary Encoder I2C STEMMA QT.step"
+  ],
+  "potentiometer": [
+    "adafruit",
+    "562 10K Potentiometer/562 10K Potentiometer.step"
+  ],
+  "current-ina219": [
+    "adafruit",
+    "904 INA219 Stemma/904 INA219 Stemma.step"
+  ],
+  "line-tcrt": [
+    "adafruit",
+    "5913 TCRT1000 Sensor/5913 TCRT1000 Sensor.step"
+  ],
+  "color-apds": [
+    "adafruit",
+    "3595 APDS9960 Sensor/3595 APDS9960 Sensor.step"
+  ],
+  "air-bme280": [
+    "adafruit",
+    "2652 Adafruit BME280/Adafruit BME280.step"
+  ],
+  "thermal-camera": [
+    "adafruit",
+    "3538 AMG8833 IR Thermal Camera/3538 AMG8833 IR Thermal Camera.step"
+  ],
+  "gps": [
+    "adafruit",
+    "4415 Mini GPS PA1010D/4415 Mini GPS PA1010D.step"
+  ],
+  "microphone": [
+    "adafruit",
+    "6049 I2S MEMS Microphone/6049 I2S MEMS Microphone.step"
+  ],
+  "limit-switch": [
+    "adafruit",
+    "817 Zippy Micro Switch/817 micro switch ZIPPY.step"
+  ],
+  "battery-18650": [
+    "adafruit",
+    "1781 2200mAh Battery/1781 2200mAh Battery.step"
+  ],
+  "holder-18650": [
+    "kicad",
+    "Battery.3dshapes/BatteryHolder_Keystone_1042_1x18650.step"
+  ],
+  "battery-lipo-500": [
+    "adafruit",
+    "1578 500mAh battery/1578 500mAh battery.step"
+  ],
+  "battery-lipo-2000": [
+    "adafruit",
+    "2011 2000mAh Battery/2000mAh Battery.step"
+  ],
+  "battery-9v": [
+    "adafruit",
+    "1321 Battery 9V/1321 Battery 9V.step"
+  ],
+  "battery-aa": [
+    "freecad",
+    "Electrical Parts/Batteries/battery-AA.step"
+  ],
+  "converter-lm2596": [
+    "freecad",
+    "Electrical Parts/DCDC/LM2596S_Buck_Module_43x21/LM2596S_Buck_Module_43x21.step"
+  ],
+  "converter-5v": [
+    "adafruit",
+    "4739 MPM3610 5V Buck/4739 MPM3610 5V Buck.step"
+  ],
+  "charger-lipo": [
+    "adafruit",
+    "1904 MicroUSB Lipo Charger/1904 MicroUSB Lipo Charger.step"
+  ],
+  "switch-rocker": [
+    "freecad",
+    "Electronics Parts/Switch/Box/RoundRockerSwitch2Pins.step"
+  ],
+  "emergency-stop": [
+    "freecad",
+    "Electrical Parts/Electrical Switches/EmergencyButton-Disk_LAY37.step"
+  ],
+  "plug-xt60": [
+    "kicad",
+    "Connector_AMASS.3dshapes/AMASS_XT60-M_1x02_P7.2mm_Vertical.step"
+  ],
+  "terminal-2": [
+    "freecad",
+    "Electronics Parts/Connectors/power-connectors/pcb-terminal-block-female-1x2.step"
+  ],
+  "screen-oled": [
+    "adafruit",
+    "938 Mono 128x64 OLED Stemma/938 Mono 128x64 OLED Stemma.step"
+  ],
+  "screen-lcd": [
+    "freecad",
+    "Electronics Parts/Displays/LCD/lcd-4x20-backlight.step"
+  ],
+  "light-ring": [
+    "adafruit",
+    "1463 16x NeoPixel Ring/1463 16x NeoPixel Ring.step"
+  ],
+  "light-stick": [
+    "adafruit",
+    "1426 8x NeoPixel Stick/1426 8x NeoPixel Stick.step"
+  ],
+  "speaker": [
+    "adafruit",
+    "3968 Speaker 40mm/3968 Speaker 40mm.step"
+  ],
+  "buzzer": [
+    "freecad",
+    "Electronics Parts/Buzzers/Buzzer.step"
+  ],
+  "joystick": [
+    "adafruit",
+    "512 Analog 2-axis Joystick/512 Analog 2-axis Joystick.step"
+  ],
+  "button-panel": [
+    "adafruit",
+    "1145 16mm button/1445 16mm button.step"
+  ],
+  "wheel-65": [
+    "freecad",
+    "Electrical Parts/Motors/DC motor/Yellow_wheel_65mm/Yellow_wheel_65mm.step"
+  ],
+  "pulley-gt2-20": [
+    "freecad",
+    "Mechanical Parts/Pulleys/GT2_20T_Smooth_5mm_Bore.step"
+  ],
+  "pulley-gt2-16": [
+    "freecad",
+    "Mechanical Parts/Pulleys/GT2_16T.step"
+  ],
+  "coupling-5-8": [
+    "freecad",
+    "Mechanical Parts/Fasteners/Shaft Couplers & Dowel Pins/Zaxis_coupling_5x8mm.step"
+  ],
+  "bearing-lm8uu": [
+    "freecad",
+    "Mechanical Parts/Bearings/linear_bearings/LM8uu.stp"
+  ],
+  "rail-mgn12": [
+    "freecad",
+    "Mechanical Parts/Bearings/linear_bearings/LinearSlide-MGN12-Rail.step"
+  ],
+  "slide-mgn12": [
+    "freecad",
+    "Mechanical Parts/Bearings/linear_bearings/LinearSlide-MGN12H.step"
+  ],
+  "relay": [
+    "kicad",
+    "Relay_THT.3dshapes/Relay_SPDT_SANYOU_SRD_Series_Form_C.step"
+  ],
+  "piezo": [
+    "adafruit",
+    "1739 Pizero Large/1739 Pizero Large.step"
+  ]
+}

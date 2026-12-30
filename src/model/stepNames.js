@@ -1,5 +1,7 @@
 // stepNames.js — what a step is called: "Undo: Round 5 mm". Steps are described in modeler.js.
 
+import { partOf } from '../library/catalogue.js';
+
 const mm = (v) => `${Math.round(Math.abs(v) * 100) / 100} mm`;
 const degrees = (v) => `${Math.round(Math.abs(v) * 10) / 10}°`;
 const several = (list, one) => (list?.length > 1 ? `${list.length} ${one}s` : one);
@@ -29,6 +31,9 @@ const NAMES = {
   join: () => 'Join',
   cut: () => 'Cut',
   overlap: () => 'Overlap',
+  real: ({ real }) => `Add ${partOf(real)?.name ?? 'part'}`,
+  place: () => 'Put on',
+  room: () => 'Make room',
   delete: ({ parts }) => `Delete ${several(parts, 'part')}`,
   open: () => 'Open file',
 };

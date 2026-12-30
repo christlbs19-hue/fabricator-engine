@@ -23,6 +23,11 @@ export const ICONS = {
   diameter: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
   fill: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
 
+  servo: '<path d="M4 9h13v11H4zM2 12h2M17 12h2M7 9V6.5h6V9M10 6.5V3.5M6 3.5h8"/>',
+  puton: '<path d="M3 20h18M7 14h10v6H7zM12 3v8M9 8.5l3 3 3-3"/>',
+  room: '<path d="M3 8h4v9h10V8h4v13H3zM10 3h4v10h-4z"/>',
+  machine: '<circle cx="8" cy="15" r="5"/><circle cx="8" cy="15" r="1.4"/><path d="M8 10l8-6 4 4-7 7M18 3.5l2.5 2.5"/>',
+
   move: '<path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
   copy: '<path d="M9 9h11v11H9zM6 15H4V4h11v2"/>',
   turn: '<path d="M20 11a8 8 0 10-2 6M20 4.5V11h-6.5"/>',
