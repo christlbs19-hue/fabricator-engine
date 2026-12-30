@@ -23,12 +23,20 @@ async function drive(id, seconds, each = () => {}) {
   const sim = new MachineSim(mj, unpackRecord(project.record), settings);
   assert.deepEqual(sim.built.notes, [], 'the page has nothing to complain about');
   assert.ok(sim.assembled.contacts.every((c) => !c.deep), 'no parts inside each other');
+  assert.equal(sim.assembled.tree.filter((t) => !t.parent).length, 1, 'one connected whole: nothing lies on it loose');
   const machine = new MachineCircuit(readCircuit(project.circuit), sim, settings.links);
   const at = (b) => [...sim.data.xipos.subarray(3 * b, 3 * b + 3)].map((v) => v * 1000);
   const bodyOf = (name) => sim.bodies.get(sim.assembled.pieces.find((p) => p.part.name === name));
   const tilt = (b) => (Math.acos(Math.min(1, sim.data.xmat[9 * b + 8])) * 180) / Math.PI;
   const now = { sim, thing: (n) => at(sim.things.get(n)), body: (name) => at(bodyOf(name)), tilt: (name) => tilt(bodyOf(name)), thingTilt: (n) => tilt(sim.things.get(n)), id: bodyOf };
-  const run = await runMachine(machine, seconds, (t) => each(t, now));
+  const jams = new Map();
+  let looks = 0;
+  const run = await runMachine(machine, seconds, (t) => {
+    each(t, now);
+    if (looks++ % 5) return;
+    for (const { a, b, force } of sim.bumps()) if (force > 0.5) { const k = `${a.part.name} × ${b.part.name}`; jams.set(k, Math.max(force, jams.get(k) ?? 0)); }
+  });
+  assert.deepEqual([...jams], [], 'no part of the machine jams another');
   assert.equal(run.error ?? null, null, run.error?.text);
   assert.equal(run.state, 'running', 'the program still runs');
   assert.ok(!sim.lost);
@@ -99,7 +107,17 @@ test('car that follows a line: goes round once without losing it', async () => {
 
 test('walker: walks forward on four legs and doesn’t fall', async () => {
   let worst = 0;
-  const { body } = await drive('walker', 8, (t, { tilt }) => { worst = Math.max(worst, tilt('Body')); });
+  const feet = ['Front left', 'Back left', 'Back right', 'Front right'].map((name) => ({ name: `${name} leg`, up: false, steps: 0 }));
+  const { body } = await drive('walker', 8, (t, { tilt, sim, id }) => {
+    worst = Math.max(worst, tilt('Body'));
+    for (const foot of feet) {
+      // It is up when nothing presses on it for a moment
+      const up = sim.pressOn(id(foot.name)) < 0.01;
+      if (up && !foot.up) foot.steps += 1;
+      foot.up = up;
+    }
+  });
+  for (const { name, steps } of feet) assert.ok(steps >= 8, `${name} went up ${steps} times`);
   const [x, y] = body('Body');
   assert.ok(x > 350, `${x.toFixed(0)} mm forward`);
   assert.ok(Math.abs(y) < 0.25 * x, `${y.toFixed(0)} mm to the side`);

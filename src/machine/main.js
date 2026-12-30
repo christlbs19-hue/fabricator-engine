@@ -73,6 +73,7 @@ function build(record) {
   sim?.delete();
   sim = new MachineSim(mujoco, record, settings);
   names = namesOf(record);
+  bumped.clear();
   sim.setSlope(settings.slope);
   sim.setGrip(settings.grip);
   scene.setMachine(sim);
@@ -91,25 +92,52 @@ function build(record) {
   scene.dirty = true;
 }
 
+/** What nothing connects with the largest part of the machine, not even a joint: lists of part ids. */
+function looseGroups() {
+  const { tree } = sim.assembled;
+  const above = new Map(tree.map((t) => [t.piece, t.parent]));
+  const root = (piece) => { let p = piece; while (above.get(p)) p = above.get(p); return p; };
+  const sets = [...Map.groupBy(tree, (t) => root(t.piece)).values()].map((list) => [...new Set(list.map((t) => t.piece.part.id))]);
+  return sets.sort((a, b) => b.length - a.length).slice(1);
+}
+
 /** The line on top of the panel, and what you should know about this machine. */
 function tell() {
-  const { joints: moving, groups, stand, stuck } = sim.assembled;
+  const { joints: moving, stand, stuck } = sim.assembled;
   const state = el('state');
   const count = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   const stands = { free: 'It stands free.', table: 'It is screwed to the table.' }[stand];
   state.textContent = moving.length ? `${count(moving.length, 'joint', 'joints')}, ${count(sim.drives.length, 'motor', 'motors')}. ${stands}` : `Nothing in it can move. ${stands}`;
   state.dataset.state = stuck.length ? 'careful' : moving.length ? 'good' : '';
-  const loose = groups.length - 1 - moving.length + sim.assembled.loops.length;
+  const loose = looseGroups();
   const deep = sim.assembled.contacts.filter((c) => c.deep);
   const said = [
     ...stuck.map((j) => (j.own ? `${names.get(j.a.part.id)} can’t move: both its halves are fixed to the same parts.` : `${names.get(j.a.part.id)} can’t move against ${names.get(j.b.part.id)}: something else holds both.`)),
     ...sim.drives.filter((d) => ![...sim.assembled.contacts].some((c) => c.kind === 'fixed' && (c.a === d.joint.b || c.b === d.joint.b)) && !d.motor.linear && d.kind !== 'solenoid').map((d) => `Nothing is on the shaft of ${motors.nameOf(d)}.`),
-    ...(loose > 0 && groups.length > 1 ? [`${count(loose, 'part or group is', 'parts or groups are')} not joined to the rest.`] : []),
+    ...loose.slice(0, 4).map((parts) => `${parts.slice(0, 3).map((p) => names.get(p)).join(', ')}${parts.length > 3 ? ' and more' : ''} ${parts.length > 1 ? 'are' : 'is'} not joined to the rest.`),
+    ...(loose.length > 4 ? [`${loose.length - 4} more are not joined either.`] : []),
     ...deep.slice(0, 3).map((c) => `${names.get(c.a.part.id)} and ${names.get(c.b.part.id)} are ${c.deep.toFixed(1)} mm inside each other.`),
+    ...[...bumped].filter(([, times]) => times >= JAMS).map(([text]) => `${text}. If you didn’t want that, make room there on the Model page.`),
     ...sim.built.notes,
   ];
   el('notes').hidden = !said.length;
   el('notes').replaceChildren(...said.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+}
+
+// Parts that jam each other: { names: how many times in a row }. WHY say it: a motor that is blocked
+// looks like one that is too weak, or like a mistake in the program.
+const bumped = new Map();
+const JAMS = 3; // looks in a row, each NUMBERS_EVERY
+function lookForBumps() {
+  const now = new Set();
+  for (const { a, b, force } of sim.bumps()) {
+    if (force < Math.max(1, 0.05 * sim.weight)) continue;
+    const text = `${names.get(a.part.id)} bumps into ${names.get(b.part.id)}`;
+    now.add(text);
+    bumped.set(text, (bumped.get(text) ?? 0) + 1);
+    if (bumped.get(text) === JAMS) { flash(`${text}.`); tell(); }
+  }
+  for (const [text, times] of bumped) if (times < JAMS && !now.has(text)) bumped.delete(text);
 }
 
 /** Who drives now: the circuit, or you with the sliders. */
@@ -125,6 +153,8 @@ function mode(driven) {
 /** Back to the start: the machine, and the program with it. */
 function reset() {
   sim.reset();
+  bumped.clear();
+  tell();
   load.again();
   program.restart();
   motors.follow();
@@ -242,6 +272,7 @@ function numbers(passed) {
   writeSteady('pace', pace * 100, 0, '%');
   motors.live();
   program.live();
+  if (passed > 0) lookForBumps();
 }
 
 let pace = 1; // how fast time goes in the machine: 1 is real time

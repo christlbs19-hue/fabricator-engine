@@ -10,6 +10,8 @@ const FLAT = [{ name: 'Flat', note: 'Give it a few millimetres of air if there a
 
 /** Screw holes at all corners (±x, ±y) of a board, or at the places in a list. */
 const at = (places, z, d, screw, length = 1.6) => places.map(([x, y]) => ({ at: [x, y, z], dir: UP, d, length, screw }));
+/** Rows of solder points under a board, as flat blocks: it stands on them, not on its green plate. */
+const solder = (high, ...rows) => rows.map(([x0, y0, x1, y1]) => box([x0, y0, 0], [x1, y1, high]));
 const corners = (x, y) => [[-x, -y], [x, -y], [-x, y], [x, y]];
 
 /** Adafruit's small sensor boards are all alike: board, two plugs at the ends, a chip. */
@@ -53,7 +55,7 @@ export const BOARDS = [
   },
   {
     id: 'pi-4', group: 'boards', name: 'Raspberry Pi 4', words: 'raspberry pi 4 computer linux camera vision brain', ...free('integrated-circuit'), about: 'A complete small computer. For cameras and heavy thinking.', mass: 46,
-    solid: [box([-41.9, -26.8, 1.9], [43.1, 29.2, 3.7]), box([24.7, 10.9, 3.7], [46.3, 27.1, 17.2]), box([28.6, -25.4, 3.7], [46.4, -10.1, 19.2]), box([28.6, -7.5, 3.7], [46.4, 7.8, 19.2]), box([-20.2, -1.6, 3.7], [-5.2, 13.4, 6]), box([-34, 22, 3.7], [17, 27, 12])],
+    solid: [box([-41.9, -26.8, 1.9], [43.1, 29.2, 3.7]), box([24.7, 10.9, 3.7], [46.3, 27.1, 17.2]), box([28.6, -25.4, 3.7], [46.4, -10.1, 19.2]), box([28.6, -7.5, 3.7], [46.4, 7.8, 19.2]), box([-20.2, -1.6, 3.7], [-5.2, 13.4, 6]), box([-34, 22, 3.7], [17, 27, 12]), ...solder(1.9, [-34, 22, 17, 27], [28, -25, 40, 26])],
     holes: at([[19.6, -23.2], [-38.4, -23.2], [19.6, 25.8], [-38.4, 25.8]], 3.7, 2.7, 2.5, 1.8), puts: FLAT, passage: [box([43, -27, 1], [70, 28, 20])],
   },
   {
@@ -73,7 +75,7 @@ export const BOARDS = [
   },
   {
     id: 'driver-l298n', group: 'drivers', name: 'Motor driver L298N', words: 'l298n motor driver h-bridge two motors', ...free('Charles Fox'), about: 'Drives two motors both ways. Old and warm: it keeps about 2 V for itself.', mass: 27,
-    solid: [box([-21.5, -21.5, 1.4], [21.5, 21.5, 3]), box([-11.5, 1.5, 3], [11.5, 17.5, 28]), box([-10, -3.5, 3], [10, 1.5, 18.7]), box([-18, -21, 3], [-2.8, -13.4, 13]), box([-21, -8.5, 3], [-13.4, 1.7, 13]), box([13.4, -8.5, 3], [21, 1.7, 13])],
+    solid: [box([-21.5, -21.5, 1.4], [21.5, 21.5, 3]), box([-11.5, 1.5, 3], [11.5, 17.5, 28]), box([-10, -3.5, 3], [10, 1.5, 18.7]), box([-18, -21, 3], [-2.8, -13.4, 13]), box([-21, -8.5, 3], [-13.4, 1.7, 13]), box([13.4, -8.5, 3], [21, 1.7, 13]), ...solder(1.4, [-10, -3, 10, 1], [-18, -21, -3, -14], [-21, -8, -14, 1], [14, -8, 21, 1])],
     holes: at(corners(18.5, 18.5), 3, 3.2, 3), puts: FLAT, circuit: 'motorDriver',
   },
   {

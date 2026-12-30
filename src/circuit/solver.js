@@ -26,11 +26,15 @@ export class Memory {
   set(value) { this.now = this.one = this.two = this.three = value; }
 }
 
+/** A device with its connections, or everything that it consists of. */
+const singles = (device, nodes) => (device.members ? device.members(nodes).flatMap((m) => singles(m.device, m.nodes)) : [{ device, nodes }]);
+
 /**
  * A device describes one part:
  *   nodes       which connection each of its pins is on (-1 is 0 V); the solver fills it in
  *   inside      how many extra connections it needs inside itself (they come after its pins)
  *   curved      its line depends on the voltage, so several guesses are needed
+ *   members(nodes)  [{ device, nodes }] if it consists of several (see "together" in models.js)
  *   memories    [Memory]
  *   stamp(s)    says what it does, with s.g, s.i and s.gm
  *   after(s)    a step is final: update states. Returns true if something jumped.
@@ -47,9 +51,12 @@ export class Solver {
       for (let i = 0; i < (d.inside ?? 0); i++) d.nodes.push(n++);
     }
     this.n = n;
-    this.bent = devices.filter((d) => d.curved);
-    this.straight = devices.filter((d) => !d.curved);
-    this.equations = new Equations(n);
+    const all = devices.flatMap((d) => singles(d, d.nodes));
+    this.bent = all.filter((d) => d.device.curved);
+    this.straight = all.filter((d) => !d.device.curved);
+    const late = new Uint8Array(n);
+    for (const { nodes } of this.bent) for (const node of nodes) if (node >= 0) late[node] = 1;
+    this.equations = new Equations(n, late);
     this.volts = new Float64Array(n);
     this.guess = new Float64Array(n);
     this.time = 0;
@@ -69,11 +76,11 @@ export class Solver {
 
   /**
    * How long may the first step after a jump be? For it we can't measure a mistake, but for the next
-   * one we can. So we learn it from jump to jump: carefully longer, at once shorter.
+   * one we can. So we learn it from jump to jump: carefully longer, much quicker shorter.
    * WHY: a motor driver jumps 2000 times per second, and each time costs many tiny steps.
    */
   learn(bend) {
-    if (bend > 1) this.start = TINY;
+    if (bend > 1) this.start = Math.max(TINY, (0.3 * this.start) / Math.sqrt(bend));
     else if (bend < 0.3) this.start = Math.min(300 * TINY, this.start * 1.3);
     this.second = false;
   }
@@ -145,24 +152,27 @@ export class Solver {
 
   // ---- Solving -------------------------------------------------------------------------------
 
-  /**
-   * Write down what every device does. From the second guess on only the curved ones have changed,
-   * so the others are kept.
-   */
-  stampAll(round) {
-    if (round === 0) {
-      this.equations.clear(LEAK);
-      this.stampThese(this.straight);
-      this.equations.keep();
-    } else this.equations.back();
-    this.stampThese(this.bent);
+  /** Write down what these devices do. */
+  stamp(devices) {
+    for (const { device, nodes } of devices) {
+      this.at = nodes;
+      device.stamp(this);
+    }
   }
 
-  stampThese(devices) {
-    for (const d of devices) {
-      this.at = d.nodes;
-      d.stamp(this);
+  /** All voltages for the present guess. quick: the straight parts are settled. */
+  answer(quick) {
+    const { equations } = this;
+    if (quick) {
+      equations.again();
+      this.stamp(this.bent);
+      const found = equations.finish();
+      if (found) return found;
     }
+    equations.clear(LEAK);
+    this.stamp(this.straight);
+    this.stamp(this.bent);
+    return equations.solve();
   }
 
   /** Find the voltages after one step of h seconds. Returns false if no answer was found. */
@@ -178,11 +188,13 @@ export class Solver {
     this.next = this.time + h;
     this.guess.set(this.volts);
     for (const d of this.devices) d.begin?.(this);
+    this.equations.clear(LEAK);
+    this.stamp(this.straight);
+    const quick = this.equations.settle();
     for (let round = 0; round < ROUNDS; round++) {
       this.round = round;
       this.limited = false; // a device sets this when it doesn't trust the guess yet
-      this.stampAll(round);
-      const answer = this.equations.solve();
+      const answer = this.answer(quick);
       if (!answer) return false;
       const most = this.difference(answer);
       for (let i = 0; i < this.n; i++) {

@@ -42,7 +42,8 @@ function leg(b, name, sx, sy) {
 
   // The hip: a small floor under the arm, and a wall that holds the second servo
   const knee = low - 3 - 8;
-  const floor = b.pull([box(44, 26, KNEE - SHAFT - 2, -6)], 3, { at: at(0, 0, low - 3), frame: flat });
+  // Cut out where the leg is, or it would bump into it when it goes up
+  const floor = b.pull([lines([-9, -19], [43, -19], [43, -2], [13, -2], [13, 7], [-9, 7])], 3, { at: at(0, 0, low - 3), frame: flat });
   const wall = b.pull([box(40, 19, KNEE - SHAFT, -9.5)], 3, { at: at(0, -15, low - 3), frame: upright });
   const hipPart = b.name(b.join([floor, wall]), `${name} hip`);
   const lifts = b.put('servo-sg90', at(KNEE - SHAFT, -15 - EARS, knee), out, side);

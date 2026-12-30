@@ -255,11 +255,17 @@ export function together(pins, list) {
     for (let i = 0; i < (device.inside ?? 0); i++) places.push(extra++);
     return { device, places };
   });
-  // Each member sees only its own pins, numbered from 0.
+  // Each member sees only its own pins, numbered from 0. Remembered, because this is asked all the time.
+  let housing = null;
+  let inHere = null;
+  const nodesIn = (nodes) => {
+    if (nodes !== housing) { housing = nodes; inHere = members.map(({ device, places }) => ({ device, places, nodes: places.map((p) => nodes[p]) })); }
+    return inHere;
+  };
   const each = (s, action) => {
     const { at, meter } = s;
-    for (const { device, places } of members) {
-      s.at = places.map((p) => at[p]);
+    for (const { device, places, nodes } of nodesIn(at)) {
+      s.at = nodes;
       if (meter) s.meter = new Float64Array(places.length);
       action(device);
       if (meter) places.forEach((p, i) => { meter[p] += s.meter[i]; });
@@ -268,7 +274,7 @@ export function together(pins, list) {
     s.meter = meter;
   };
   return {
-    pins, inside: extra - pins, members: members.map((m) => m.device),
+    pins, inside: extra - pins, members: nodesIn,
     curved: members.some((m) => m.device.curved),
     memories: members.flatMap((m) => m.device.memories ?? []),
     begin: (s) => members.forEach((m) => m.device.begin?.(s)),

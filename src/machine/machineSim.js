@@ -192,6 +192,25 @@ export class MachineSim {
     return sum;
   }
 
+  /** Parts of the machine that push against each other, though nothing joins them: [{ a, b, force (N) }]. */
+  bumps() {
+    const { data, model, mj } = this;
+    const pieces = new Map([...this.bodies].map(([piece, body]) => [body, piece]));
+    const found = new Map();
+    for (let i = 0; i < data.ncon; i++) {
+      const c = data.contact.get(i);
+      const [a, b] = [c.geom1, c.geom2].map((g) => pieces.get(model.geom_bodyid[g]));
+      c.delete?.();
+      if (!a || !b) continue; // the floor, or a thing in the room
+      this.force ??= new mj.DoubleBuffer(6);
+      mj.mj_contactForce(model, data, i, this.force);
+      const key = [a, b].map((p) => `${p.part.id} ${p.half}`).sort().join();
+      if (!found.has(key)) found.set(key, { a, b, force: 0 });
+      found.get(key).force += Math.abs(this.force.GetView()[0]);
+    }
+    return [...found.values()];
+  }
+
   /** Something went wrong in the sums: much too fast, or not a number. */
   get lost() {
     const { qvel } = this.data;

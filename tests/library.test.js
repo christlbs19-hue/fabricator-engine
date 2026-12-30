@@ -10,6 +10,8 @@ import { gearDistance, gearOutline } from '../src/library/gears.js';
 import { BEARINGS, SCREWS } from '../src/library/mechanics.js';
 import { HERE, axisAngle, putOn, spotIn, spotOf, spun, turned, wayOf } from '../src/library/place.js';
 import { distanceTo, limitsOfAll } from '../src/library/solids.js';
+import { assemble } from '../src/machine/assemble.js';
+import { recordOf } from '../src/machine/record.js';
 import { goalFor } from '../src/model/goals.js';
 import { Modeler } from '../src/model/modeler.js';
 import { placeTool, roomTool, sizeTool } from '../src/model/realTools.js';
@@ -324,4 +326,17 @@ test('put on: the tool gives the steps the modeller understands', () => {
   assert.equal(m.part(id).real, 'gear-30x1x6x5');
   const room = roomTool([id], ['servo-sg90']);
   assert.deepEqual(room.step(), { type: 'room', parts: [id], space: 0.2, screws: 'through', wires: true });
+});
+
+test('real parts: put on a plate, each of them really touches it', () => {
+  // WHY: a board that floats a millimetre above its own solder points isn't joined to anything on the Machine page
+  for (const part of PARTS) {
+    for (const put of part.puts.filter((p) => !/shaft|rod|servo|side/i.test(p.name))) {
+      const m = new Modeler(cad);
+      const { parts: [plate] } = m.commit({ type: 'box', width: 200, depth: 200, height: 6 });
+      m.commit({ type: 'real', real: part.id, place: putOn(put, { point: [0, 0, 6], normal: [0, 0, 1] }) });
+      const { contacts } = assemble(recordOf(m.parts.map((p) => ({ id: p.id, name: p.name, ...m.describe(p) }))));
+      assert.ok(contacts.some((c) => (c.a.part.id === plate) !== (c.b.part.id === plate)), `${part.id}: ${put.name}`);
+    }
+  }
 });
