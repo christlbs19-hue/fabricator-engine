@@ -50,7 +50,8 @@ export function fitShape(cad, part, place) {
   return atPlace(kept.get(part.id).clone(), place);
 }
 
-function atPlace(shape, place) {
+/** A shape that was made anywhere, moved as a whole to its place. Uses the shape up. */
+export function atPlace(shape, place) {
   const { axis, angle } = axisAngle(place);
   return (angle ? shape.rotate(angle, [0, 0, 0], axis) : shape).translate(...place.at);
 }

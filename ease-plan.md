@@ -37,10 +37,11 @@ Why it takes so long:
 4. - [x] Give a part a name, because the Machine page talks about your parts by name
 5. - [x] A shorter panel: the buttons moved out of it
 
-## Section 3: Parts that find each other
-1. - [ ] “Put against”: tap a face or hole of your own part, tap where it goes. It turns and moves by itself
-2. - [ ] A real part goes straight to where you tapped, and cuts its own pocket and screw holes
-3. - [ ] “Fits on it”: choose a motor or servo, and the wheels, horns and gears for its shaft are offered
+## Section 3: Parts that find each other (built)
+1. - [x] “Put against”: tap a face, hole or post of your own part, tap where it goes. It turns and moves by itself, and can become one part right away
+2. - [x] “Part here”: a real part goes straight to where you tapped, and cuts its own pocket and screw holes
+3. - [x] “What fits”: choose a motor or servo, and the wheels, arms and gears for its shaft are offered. One tap puts it on
+4. - [x] Repaired: edges behind a thin plate could be tapped through it. New servos started sunk into the floor. Part numbers jumped
 
 ## Section 4: From model to moving machine
 1. - [ ] From the Model page straight to moving, with one button

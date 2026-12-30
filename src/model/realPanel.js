@@ -20,6 +20,7 @@ export class RealPanel {
   constructor({ onPick, onClose }) {
     this.open = false;
     this.group = null;
+    this.only = null; // ids of the only parts to show, or null for all
     this.onPick = onPick;
     el('library-close').addEventListener('click', () => { this.show(false); onClose(); });
     el('library-text').addEventListener('input', () => this.list());
@@ -35,8 +36,12 @@ export class RealPanel {
     el('shopping-save').addEventListener('click', () => saveFile(new Blob([this.csv], { type: 'text/csv' }), 'parts-to-buy.csv'));
   }
 
-  show(open) {
+  /** only: { title, ids } to offer just these. */
+  show(open, only = null) {
     this.open = open;
+    this.only = only;
+    el('library-title').textContent = only?.title ?? 'Real parts';
+    el('library-text').hidden = el('library-groups').hidden = Boolean(only);
     el('library').hidden = !open;
     if (!open) return;
     el('library-text').value = '';
@@ -51,7 +56,7 @@ export class RealPanel {
         make('img', { src: pictureOf(id), alt: '', loading: 'lazy', width: 64, height: 64 }), make('span', { textContent: name }));
       return button;
     };
-    const found = [
+    const found = this.only ? this.only.ids.map((id) => item(id, partOf(id).name)) : [
       ...findSized(text, this.group).map((kind) => item(kind, SIZED_CHOICES[kind].name)),
       ...findParts(text, this.group).map((p) => item(p.id, p.name)),
     ];

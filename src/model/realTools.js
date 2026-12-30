@@ -3,7 +3,8 @@
 
 import { partOf, SIZED_CHOICES, sizedKind } from '../library/catalogue.js';
 import { goalFrame, putOn } from '../library/place.js';
-import { add } from './vec.js';
+import { add, dot, length, sub } from './vec.js';
+import { wantsRoom } from '../library/fits.js';
 import { goalFor } from './goals.js';
 
 /** id: "screw" or "screw-m3x10". What can be chosen about its size, or undefined. */
@@ -13,11 +14,12 @@ const choicesOf = (id) => SIZED_CHOICES[sizedKind(id)?.kind ?? id];
  * Add a real part, or put one that is there somewhere else.
  * id: in the library, or the kind of a sized part ("screw"). part: which one to put, or null for a new one.
  * free: { point, normal }: where a new one lies as long as nothing was tapped.
+ * own: { name, puts } if it is one of your own parts, see againstTool.
  */
-export function placeTool({ id, part = null, free }) {
-  const sized = choicesOf(id);
-  const start = sizedKind(id)?.values ?? sized?.fields.map((f) => f.value);
-  const values = { put: 0, across: 0, up: 0, turn: 0, distance: 0 };
+export function placeTool({ id, part = null, free, own }) {
+  const sized = own ? undefined : choicesOf(id);
+  const start = (own ? null : sizedKind(id))?.values ?? sized?.fields.map((f) => f.value);
+  const values = { put: 0, across: 0, up: 0, turn: 0, distance: 0, room: false, joined: false };
   start?.forEach((v, i) => { values[`size${i}`] = v; });
   const tool = {
     part,
@@ -25,8 +27,9 @@ export function placeTool({ id, part = null, free }) {
     fit: true,
     goal: null, // where it was put with a tap
     values,
-    get card() { return partOf(sized ? sized.write(...start.map((_, i) => this.values[`size${i}`])) : id); },
-    get title() { return part === null ? this.card?.name ?? sized.name : `Put on: ${partOf(id).name}`; },
+    onto: null, // the own part it was put on, or null
+    get card() { return own ?? partOf(sized ? sized.write(...start.map((_, i) => this.values[`size${i}`])) : id); },
+    get title() { return own ? 'Put against' : part === null ? this.card?.name ?? sized.name : `Put on: ${partOf(id).name}`; },
     get note() {
       if (this.goal) return 'Drag the arrows, or tap another place.';
       return part === null ? 'Tap where it goes: a face, a hole or a shaft. Or press Done and put it somewhere later.' : 'Tap where it goes: a face, a hole or a shaft.';
@@ -36,6 +39,8 @@ export function placeTool({ id, part = null, free }) {
       return [
         ...(sized?.fields ?? []).flatMap((f, i) => (f.options ? [{ key: `size${i}`, label: f.label, options: f.options }] : [])),
         ...(this.goal && puts.length > 1 ? [{ key: 'put', label: 'How', options: puts.map((p, i) => [i, p.name]) }] : []),
+        ...(this.onto === null ? [] : own ? [{ key: 'joined', label: 'One part or two', options: [[false, 'Stays two parts'], [true, 'Join as one']] }]
+          : [{ key: 'room', label: 'Room in the part below', options: [[true, 'Cut room for it'], [false, 'Leave as it is']] }]),
       ];
     },
     get fields() {
@@ -48,8 +53,8 @@ export function placeTool({ id, part = null, free }) {
       const goal = this.goal ?? free;
       if (!this.card || !goal) return null;
       const { puts } = this.card;
-      // On the ground: the way in which it stands by itself, else its underside.
-      const put = this.goal ? puts[this.values.put] : puts.find((p) => p.dir[2] < -0.9 && !p.into) ?? { at: [0, 0, 0], dir: [0, 0, -1] };
+      // On the ground: the way in which it stands by itself (not sunk in), else its underside.
+      const put = this.goal ? puts[this.values.put] : puts.filter((p) => p.dir[2] < -0.9 && !p.into).sort((a, b) => a.at[2] - b.at[2])[0] ?? { at: [0, 0, 0], dir: [0, 0, -1] };
       return putOn({ ...put, gap: this.goal ? put.gap : 0 }, goal, this.values);
     },
     arrows() {
@@ -60,21 +65,54 @@ export function placeTool({ id, part = null, free }) {
         at, direction, color, value: () => this.values[key], onDrag: (mm) => ({ [key]: mm }),
       }));
     },
+    changed(key) { if (key === 'put' && this.onto !== null && !own) this.values.room = wantsRoom(this.card, this.card.puts[this.values.put]); },
+    /** What it takes to make room, see do_room, or null. */
+    get room() {
+      if (!this.values.room || this.onto === null) return null;
+      return { space: this.card.bearing ? 0.1 : 0.2, screws: 'through', wires: true };
+    },
     /** A tap on the model or on the ground. Returns false if that is no place for it. */
     useSpot(spot, snap) {
       const found = this.card && goalFor(this.card, { ...spot, snap });
       if (!found) return false;
       this.goal = found.goal;
+      this.onto = spot.picture && !spot.picture.real ? spot.part : null;
       Object.assign(this.values, { put: found.put, across: found.across, up: found.up, turn: 0, distance: 0 });
+      this.values.room = !own && this.onto !== null && (wantsRoom(this.card, this.card.puts[found.put]) || Boolean(this.card.screw && spot.face?.kind === 'flat'));
+      if (this.onto === null) this.values.joined = false;
       return true;
     },
     step() {
-      const { card, place } = this;
-      if (part === null) return card && { type: 'real', real: card.id, place };
-      return this.goal && place && { type: 'place', part, place, ...(sized && { real: card.id }) };
+      const { card, place, room } = this;
+      if (own) return this.goal && { type: 'against', part, place, joined: this.values.joined ? this.onto : null };
+      if (part === null) return card && { type: 'real', real: card.id, place, ...(room && { room }) };
+      return this.goal && place && { type: 'place', part, place, ...(sized && { real: card.id }), ...(room && { room }) };
     },
   };
   return tool;
+}
+
+/**
+ * Put an own part against something else: this side of it, or its hole or post, goes to where you
+ * tap. face: which side, see describe.js. Returns a tool, or null if this side can't be used.
+ */
+export function againstTool(part, name, face, picture) {
+  const back = (v) => v.map((x) => -x);
+  let puts;
+  if (face.kind === 'flat') puts = [{ name: 'This side', at: face.centre, dir: face.normal }];
+  else if (face.kind === 'round') {
+    const ends = [{ at: face.base, dir: back(face.axis) }, { at: add(face.base, face.axis, face.height), dir: face.axis }];
+    if (face.hole) puts = ends.map((e, i) => ({ ...e, kind: 'axis', name: i ? 'Other way round' : 'This way round' }));
+    else {
+      // A post that grows out of the part has only one free end.
+      const free = ends.filter(({ at, dir }) => picture.faces.some((f) => f.kind === 'flat' && length(sub(f.centre, at)) < 0.05 && dot(f.normal, dir) > 0.999));
+      puts = (free.length ? free : ends).flatMap((tip) => {
+        const root = ends.find((e) => e.dir !== tip.dir);
+        return [{ ...tip, name: 'On its end' }, { at: root.at, dir: tip.dir, kind: 'axis', into: true, name: 'Pushed in' }];
+      });
+    }
+  } else return null;
+  return placeTool({ part, own: { name, puts, holes: [] } });
 }
 
 /** Another size for a screw, gear or shaft that is there already. It stays where it is. */

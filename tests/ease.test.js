@@ -6,6 +6,9 @@ import { Modeler } from '../src/model/modeler.js';
 import { align } from '../src/model/align.js';
 import { alikeEdges } from '../src/model/alike.js';
 import { holesTool } from '../src/model/holesTool.js';
+import { againstTool, placeTool } from '../src/model/realTools.js';
+import { PARTS, partOf } from '../src/library/catalogue.js';
+import { fitsOn } from '../src/library/fits.js';
 
 const cad = await loadCad();
 const near = (a, b, what = 'value', by = 1e-3) => assert.ok(Math.abs(a - b) < by * Math.max(1, Math.abs(b)), `${what}: ${a} instead of ${b}`);
@@ -132,4 +135,107 @@ test('cut can keep the other part, and a part can get a name', () => {
   assert.deepEqual(m.commit({ type: 'rename', part: 1, name: '  Arm ' }), { parts: [1] });
   assert.equal(m.part(1).name, 'Arm');
   assert.throws(() => m.preview({ type: 'rename', part: 1, name: ' ' }), /needs a name/);
+});
+
+/** What the page gives useSpot() after a tap: on a face of a part, seen from above. */
+const spotOn = (m, id, face, point) => {
+  const picture = m.describe(m.part(id));
+  return { hit: { point, normal: face.normal ?? [0, 0, 1] }, face, picture, part: id, eye: [0, -200, 300] };
+};
+
+test('put against: a side of one part goes flat on another one, and they can become one', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 60, depth: 40, height: 10 });
+  m.commit({ type: 'box', width: 10, depth: 20, height: 30, x: 80 });
+  const arm = m.describe(m.part(2));
+  const left = arm.faces.find((f) => f.normal[0] < -0.99); // 20 × 30 mm
+  const plateTop = top(m.describe(m.part(1)));
+  const tool = againstTool(2, 'Arm', left, arm);
+  assert.equal(tool.step(), null, 'nothing to do before the tap');
+  assert.ok(tool.useSpot(spotOn(m, 1, plateTop, [12.2, 0.4, 10]), 1));
+  m.commit(tool.step());
+  const { min, max } = m.describe(m.part(2));
+  near(min[2], 10, 'it lies on the plate');
+  near(max[2], 20);
+  near((min[0] + max[0]) / 2, 12);
+  near(volume(m), 24000);
+  m.undo();
+  tool.values.joined = true;
+  m.commit(tool.step());
+  assert.equal(m.parts.length, 1);
+  near(volume(m), 24000 + 6000, 'joined');
+});
+
+test('put against: the hole of an arm goes over a post, and on the shaft of a servo', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 60, depth: 40, height: 10 });
+  const plateTop = top(m.describe(m.part(1)));
+  m.commit({ type: 'extrude', part: 1, frame: { origin: plateTop.centre, x: [1, 0, 0], y: [0, 1, 0], normal: [0, 0, 1] }, shapes: [{ kind: 'circle', x: 10, y: 5, diameter: 6 }], distance: 12 });
+  m.commit({ type: 'box', width: 50, depth: 12, height: 4, x: 90 });
+  const face = top(m.describe(m.part(2)));
+  m.commit({ type: 'holes', part: 2, face: face.id, spots: [[-19, 0]], diameter: 6.4, depth: null, head: null });
+  const arm = m.describe(m.part(2));
+  const hole = arm.faces.find((f) => f.hole);
+  const post = m.describe(m.part(1)).faces.find((f) => f.kind === 'round' && !f.hole);
+  const tool = againstTool(2, 'Arm', hole, arm);
+  assert.ok(tool.useSpot(spotOn(m, 1, post, [13, 5, 15]), 1));
+  m.commit(tool.step());
+  const moved = m.describe(m.part(2));
+  near(moved.min[2], 10, 'down on the plate');
+  const at = moved.faces.find((f) => f.hole);
+  near(at.base[0], 10);
+  near(at.base[1], 5);
+
+  m.commit({ type: 'real', real: 'servo-standard' });
+  const servo = m.describe(m.parts.at(-1));
+  const again = againstTool(2, 'Arm', at, moved);
+  assert.ok(again.useSpot({ hit: { point: [0, 0, 80], normal: [0, 0, 1] }, face: null, picture: servo, part: 3, eye: [0, -200, 300] }, 1));
+  m.commit(again.step());
+  const onServo = m.describe(m.part(2)).faces.find((f) => f.hole);
+  const { at: shaft } = partOf('servo-standard').moves;
+  near(onServo.base[0], shaft[0]);
+  near(onServo.base[1], shaft[1]);
+  near(Math.min(onServo.base[2], onServo.base[2] + 4 * onServo.axis[2]), shaft[2], 'at the foot of the shaft');
+});
+
+test('a servo that is put on a plate cuts its own pocket and screw holes', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 90, depth: 60, height: 8 });
+  const before = volume(m);
+  const tool = placeTool({ id: 'servo-standard', free: { point: [0, 0, 0], normal: [0, 0, 1] } });
+  assert.ok(tool.useSpot(spotOn(m, 1, top(m.describe(m.part(1))), [0, 0, 8]), 1));
+  assert.equal(tool.values.room, true);
+  m.commit(tool.step());
+  assert.equal(m.parts.length, 2);
+  assert.ok(before - volume(m) > 40 * 20 * 8, 'the body goes through');
+  assert.equal(m.describe(m.part(1)).faces.filter((f) => f.hole).length, 4, 'four screw holes');
+  m.undo();
+  assert.equal(m.parts.length, 1, 'one undo takes back both');
+  near(volume(m), before);
+  // Standing on its wheels: nothing to cut.
+  const wheel = placeTool({ id: 'wheel-65', free: { point: [0, 0, 0], normal: [0, 0, 1] } });
+  assert.equal(wheel.step().room, undefined);
+});
+
+test('trying things out uses up no numbers, and a new servo stands on the floor', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 20, depth: 20, height: 10 });
+  for (let width = 5; width < 10; width++) m.preview({ type: 'box', width, depth: 20, height: 10, x: 50 });
+  m.preview({ type: 'cylinder', diameter: 5, height: 5, x: 50 });
+  m.commit({ type: 'cylinder', diameter: 6, height: 5, x: 50 });
+  assert.deepEqual(m.parts.map((p) => p.name), ['Box 1', 'Cylinder 2']);
+  m.undo();
+  m.commit({ type: 'box', width: 20, depth: 20, height: 10, x: 50 });
+  assert.equal(m.parts[1].id, 3, 'an id is never used twice');
+  const { place } = placeTool({ id: 'servo-sg90', free: { point: [0, 0, 0], normal: [0, 0, 1] } });
+  assert.equal(place.at[2], 0);
+});
+
+test('what fits: every offer really goes on the shaft or into the holes', () => {
+  assert.deepEqual(fitsOn(partOf('motor-tt')).slice(0, 1), ['wheel-65']);
+  assert.ok(fitsOn(partOf('servo-sg90')).includes('horn-micro'));
+  assert.ok(!fitsOn(partOf('motor-37')).some((id) => id.startsWith('horn')), 'the arms of servos have teeth');
+  for (const card of PARTS) {
+    for (const id of fitsOn(card)) assert.ok(partOf(id), `${card.id}: ${id}`);
+  }
 });

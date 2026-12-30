@@ -204,7 +204,6 @@ button.primary svg { color: inherit; stroke-width: 2.4; }
 .work { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
 .work .stage { flex: 1; }
 #bar { flex: none; display: flex; gap: 6px; padding: 8px; overflow-x: auto; scrollbar-width: none; background: var(--surface); border-top: 1px solid var(--line); }
-#bar[hidden] { display: none; }
 #bar button { flex: 1 0 auto; flex-direction: column; gap: 4px; min-width: 66px; max-width: 200px; min-height: 60px; padding: 6px 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
 #bar svg { width: 23px; height: 23px; }
 #bar.more-right { mask-image: linear-gradient(to left, transparent, #000 44px); }
@@ -214,7 +213,6 @@ button.primary svg { color: inherit; stroke-width: 2.4; }
 /* The small cube that shows how you look, see viewCube.js */
 #cube { position: absolute; top: 78px; right: 26px; width: 50px; height: 50px; perspective: none; }
 #cube button { position: absolute; inset: 0; width: 50px; height: 50px; min-height: 0; padding: 0; border: 1px solid #5b7bab; border-radius: 4px; background: #38424f; font-size: 13px; font-weight: 600; backface-visibility: hidden; }
-#cube button[hidden] { display: none; }
 #view-corner { top: 154px; right: 12px; width: 50px; padding: 0; background: rgb(38 44 53 / 88%); border-color: var(--line); }
 
 .name { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }

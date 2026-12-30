@@ -17,6 +17,7 @@ const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
 const PART = 0xa9b3c1;
 const PART_BEHIND = 0x4d5663; // while you draw on it, so that the drawing stands out
 const VIEWS = { corner: [0.75, -1.2, 0.85], top: [0, -0.001, 1], bottom: [0, -0.001, -1], front: [0, -1, 0], back: [0, 1, 0], right: [1, 0, 0], left: [-1, 0, 0] };
+const FILLED = 0.66; // how much of the picture "See everything" fills: sizes and arrows need room too
 const GLIDE = 260; // ms from one view to the next, so that you keep your bearings
 
 const around = (boxes) => ({
@@ -341,7 +342,7 @@ export class ModelScene {
     }
     if (facesOnly || this.isReal(face?.part)) return { best: face, other: null };
     const reach = EDGE_REACH[pointerType] ?? EDGE_REACH.touch;
-    const near = this.nearestEdge(spot, reach, first?.distance ?? Infinity);
+    const near = this.nearestEdge(spot, reach, meshes);
     if (!near) return { best: face, other: null };
     const edge = { part: near.part, edge: near.edge };
     if (!face) return { best: edge, other: null };
@@ -367,7 +368,7 @@ export class ModelScene {
     const hit = this.hit(spot, pointerType);
     if (!hit) {
       const point = ray.ray.intersectPlane(new THREE.Plane(new THREE.Vector3(0, 0, 1), 0), new THREE.Vector3());
-      return point && point.length() < 2000 ? { hit: { point: point.toArray(), normal: [0, 0, 1] }, face: { kind: 'flat', centre: [0, 0, 0], normal: [0, 0, 1] }, picture: null, eye } : null;
+      return point && point.length() < 2000 ? { hit: { point: point.toArray(), normal: [0, 0, 1] }, face: { kind: 'flat', centre: [0, 0, 0], normal: [0, 0, 1] }, picture: null, part: null, eye } : null;
     }
     const { picture } = this.parts.get(hit.part);
     // Small holes are easier to hit at their rim.
@@ -375,31 +376,40 @@ export class ModelScene {
       ?? (first && picture.faces.find((f) => 3 * first.faceIndex >= f.start && 3 * first.faceIndex < f.start + f.count));
     if (!face) return null;
     const point = first?.point.toArray() ?? face.centre ?? null;
-    return point && { hit: { point, normal: first ? first.face.normal.toArray() : face.normal }, face, picture, eye };
+    return point && { hit: { point, normal: first ? first.face.normal.toArray() : face.normal }, face, picture, part: hit.part, eye };
   }
 
-  nearestEdge(spot, reach, surface) {
-    let best = null;
-    const inReach = new Set();
+  /** Can you see this point, or does a part stand in front of it? */
+  sees(point, meshes) {
+    const eye = this.camera.position;
+    const way = new THREE.Vector3(...point).sub(eye);
+    const far = way.length();
+    const [first] = new THREE.Raycaster(eye, way.normalize(), 0, far).intersectObjects(meshes);
+    return !first || first.distance > far * 0.998 - 0.1; // the edge lies on the surface itself
+  }
+
+  nearestEdge(spot, reach, meshes) {
+    const found = [];
     for (const [part, { picture }] of this.parts) {
       if (!this.shows(part) || part === this.ignored) continue;
       for (const { id, start, count } of picture.edges) {
+        let nearest = null; // the closest point of this edge
         for (let n = start; n < start + count; n += 2) {
           const [a, b] = [n, n + 1].map((k) => this.toScreen(picture.lines.subarray(3 * k, 3 * k + 3)));
           if (a.behind || b.behind) continue;
           const [dx, dy] = [b.x - a.x, b.y - a.y];
           const t = Math.min(1, Math.max(0, ((spot.x - a.x) * dx + (spot.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
           const far = Math.hypot(a.x + t * dx - spot.x, a.y + t * dy - spot.y);
-          if (far > reach) continue;
-          // Hidden behind the surface under the finger? Then you can't mean this one.
-          const depth = a.distance + t * (b.distance - a.distance);
-          if (depth > surface * 1.03 + 0.5) continue;
-          inReach.add(`${part} ${id}`);
-          if (!best || far < best.far) best = { far, part, edge: id };
+          if (far > reach || far >= nearest?.far) continue;
+          const [p, q] = [n, n + 1].map((k) => picture.lines.subarray(3 * k, 3 * k + 3));
+          nearest = { far, part, edge: id, at: [0, 1, 2].map((i) => p[i] + t * (q[i] - p[i])) };
         }
+        if (nearest) found.push(nearest);
       }
     }
-    return best && { ...best, several: inReach.size > 1 };
+    // WHY look at the ones in front only: through a thin plate the edges of its back are just as close.
+    const [best, second] = found.sort((a, b) => a.far - b.far).slice(0, 12).filter(({ at }) => this.sees(at, meshes));
+    return best ? { ...best, several: Boolean(second) } : null;
   }
 
   // ---- Looking around ----------------------------------------------------------------
@@ -413,7 +423,7 @@ export class ModelScene {
   look(view, box = this.bounds()) {
     const [min, max] = [new THREE.Vector3(...box.min), new THREE.Vector3(...box.max)];
     const middle = min.clone().add(max).multiplyScalar(0.5);
-    this.lookAlong(new THREE.Vector3(...VIEWS[view]).normalize(), middle, max.distanceTo(min) / 2);
+    this.lookAlong(new THREE.Vector3(...VIEWS[view]).normalize(), middle, max.clone().sub(min).multiplyScalar(0.5));
   }
 
   /** The same, but gliding there. A finger on the picture ends it. */
@@ -452,14 +462,25 @@ export class ModelScene {
     if (!outside) return;
     const [min, max] = [new THREE.Vector3(...box.min), new THREE.Vector3(...box.max)];
     const from = this.camera.position.clone().sub(this.controls.target).normalize();
-    this.lookAlong(from, min.clone().add(max).multiplyScalar(0.5), max.distanceTo(min) / 2);
+    this.lookAlong(from, min.clone().add(max).multiplyScalar(0.5), max.clone().sub(min).multiplyScalar(0.5));
   }
 
-  lookAlong(from, middle, radius) {
-    const half = THREE.MathUtils.degToRad(this.camera.fov / 2);
-    const narrow = Math.atan(Math.tan(half) * Math.min(1, this.camera.aspect));
+  /** half: half the size of the box that must be seen around the middle, or a number for a ball. */
+  lookAlong(from, middle, half) {
+    const up = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * FILLED;
+    const right = up * this.camera.aspect;
+    const x = new THREE.Vector3(0, 0, 1).cross(from);
+    if (x.length() < 1e-6) x.set(1, 0, 0); // straight from above
+    x.normalize();
+    const y = from.clone().cross(x);
+    // As close as possible, so that every corner of the box is still inside.
+    let far = Math.max(this.controls.minDistance, half.isVector3 ? 0 : half / Math.min(up, right));
+    for (let n = 0; n < 8 && half.isVector3; n++) {
+      const corner = new THREE.Vector3(n & 1 ? half.x : -half.x, n & 2 ? half.y : -half.y, n & 4 ? half.z : -half.z);
+      far = Math.max(far, corner.dot(from) + Math.max(Math.abs(corner.dot(x)) / right, Math.abs(corner.dot(y)) / up));
+    }
     this.controls.target.copy(middle);
-    this.camera.position.copy(middle).addScaledVector(from, (1.35 * radius) / Math.sin(narrow));
+    this.camera.position.copy(middle).addScaledVector(from, far);
     this.controls.update();
     this.redraw();
   }

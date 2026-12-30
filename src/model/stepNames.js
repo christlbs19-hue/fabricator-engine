@@ -35,6 +35,7 @@ const NAMES = {
   overlap: () => 'Overlap',
   real: ({ real }) => `Add ${partOf(real)?.name ?? 'part'}`,
   place: () => 'Put on',
+  against: ({ joined = null }) => (joined === null ? 'Put against' : 'Put against and join'),
   room: () => 'Make room',
   delete: ({ parts }) => `Delete ${several(parts, 'part')}`,
   open: () => 'Open file',

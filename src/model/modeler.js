@@ -19,7 +19,7 @@ import { PathError, roundedPath } from './path.js';
 import { roundAgain, squareOff, tilt } from './unround.js';
 import { isRoundWall, outerWalls, tiltRoundWall } from './walls.js';
 import { partPlaces, PatternError } from './pattern.js';
-import { fitShape, placedSolid, roomFor } from '../library/fitShape.js';
+import { atPlace, fitShape, placedSolid, roomFor } from '../library/fitShape.js';
 import { hasPicture, partOf, solidsOf } from '../library/catalogue.js';
 import { limitsOf } from '../library/solids.js';
 import { HERE, mirrored, shifted, spun } from '../library/place.js';
@@ -77,6 +77,7 @@ export class Modeler {
     this.past = []; // { parts, what }: how it was before each step, and which step that was
     this.future = [];
     this.nextId = 1;
+    this.freeId = 1; // the first id no kept step has used. What was only tried gives its ids back
     this.tried = null;
     this.lastLimit = null; // see withLimit()
     this.shapes = new Set();
@@ -89,6 +90,7 @@ export class Modeler {
     const key = JSON.stringify(step);
     if (this.tried?.key !== key) {
       this.tried = null;
+      this.nextId = this.freeId;
       this.tried = { key, ...this.run(step) };
       this.cleanUp();
     }
@@ -106,6 +108,7 @@ export class Modeler {
     if (this.past.length > MOST_UNDO) this.past.shift();
     this.future = [];
     this.parts = parts;
+    this.freeId = this.nextId;
     this.tried = null;
     this.cleanUp();
   }
@@ -767,31 +770,59 @@ export class Modeler {
 
   // ---- Real parts from the library --------------------------------------------------
 
-  /** Add one. real: its id in the library. */
-  do_real({ real, place = HERE, mirror }) {
+  /** The same step, and right after it room for these parts, if they stand in the way of your own. */
+  withRoomToo({ parts, select }, room) {
+    if (!room) return { parts, select };
+    try {
+      return this.makeRoom(parts, select.parts, room);
+    } catch (error) {
+      if (error instanceof ModelError) return { parts, select }; // it touches nothing: fine
+      throw error;
+    }
+  }
+
+  /** Add one. real: its id in the library. room: see do_room, or nothing. */
+  do_real({ real, place = HERE, room, mirror }) {
     const places = [place];
     const other = mirror && mirrored(place, mirror, sameSides(partOf(real)));
     if (other && length(sub(other.at, place.at)) > SMALLEST) places.push(other); // else it stands in the middle
     const made = places.map((p) => this.realPart(real, p));
-    return { parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } };
+    return this.withRoomToo({ parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } }, room);
   }
 
   /** Put a real part somewhere else. real: only if its size changes too. */
-  do_place({ part: id, place, real }) {
+  do_place({ part: id, place, real, room }) {
     const part = this.part(id);
     if (!part.real) throw new ModelError('Only real parts can be put on something.');
     const next = { ...this.realPart(real ?? part.real, place), id };
-    return { parts: this.parts.map((p) => (p === part ? next : p)), select: { parts: [id] } };
+    return this.withRoomToo({ parts: this.parts.map((p) => (p === part ? next : p)), select: { parts: [id] } }, room);
+  }
+
+  /**
+   * Put an own part against something. place: where its own middle and directions go, if they are
+   * those of the room now (see library/place.js). joined: the part it becomes one with, or null.
+   */
+  do_against({ part: id, place, joined = null }) {
+    const part = this.own(id);
+    const moved = { ...part, shape: atPlace(part.shape.clone(), place) };
+    if (joined === null) return { parts: this.parts.map((p) => (p === part ? moved : p)), select: { parts: [id] } };
+    const other = this.own(joined);
+    const result = join(this.cad, other.shape, moved.shape);
+    if (this.solidsOf(result).length > 1) throw new ModelError('These parts don’t touch each other here.');
+    return { parts: this.swap(other, result, this.parts.filter((p) => p !== part)), select: { parts: [joined] } };
   }
 
   /** Cut the space that real parts need out of the own parts around them. */
-  do_room({ parts: ids, space, screws, wires }) {
+  do_room({ parts: ids, ...room }) {
+    return this.makeRoom(this.parts, ids, room);
+  }
+
+  makeRoom(parts, ids, { space, screws, wires }) {
     if (!(space >= 0 && space <= 5)) throw new ModelError('The space around it must be between 0 and 5 mm.');
-    let { parts } = this;
     const changed = new Set();
     for (const id of ids) {
-      const part = this.part(id);
-      if (!part.real) continue;
+      const part = parts.find((p) => p.id === id);
+      if (!part?.real) continue;
       const rooms = roomFor(partOf(part.real), { space, screws, wires });
       for (const own of parts.filter((p) => !p.real)) {
         const left = this.withRoom(own.shape, rooms, part.place);

@@ -5,8 +5,9 @@
 
 import '../style.css';
 import { MATERIALS } from '../parts/materials.js';
-import { partOf, sizedKind } from '../library/catalogue.js';
+import { partOf, SIZED_CHOICES, sizedKind } from '../library/catalogue.js';
 import { weightOf } from '../library/facts.js';
+import { fitsOn } from '../library/fits.js';
 import { ModelScene } from './modelScene.js';
 import { ModelLink } from './modelLink.js';
 import { Handles } from './handles.js';
@@ -27,7 +28,7 @@ import { ToolFinder } from './toolFinder.js';
 import { StrengthTest } from './strengthTest.js';
 import { inWords, measureTool } from './measureTool.js';
 import { RealPanel } from './realPanel.js';
-import { placeTool, roomTool, sizeTool } from './realTools.js';
+import { againstTool, placeTool, roomTool, sizeTool } from './realTools.js';
 import { holesTool } from './holesTool.js';
 import { alikeEdges } from './alike.js';
 import * as tools from './tools.js';
@@ -384,9 +385,24 @@ async function measureTap(hit) {
   showGuides();
 }
 
+/** "Put against": first the side of the part that should touch. */
+function sideTap(hit) {
+  if (!hit) return;
+  if (hit.part !== tool.part) return fail('Tap the part that you want to move.');
+  startAgainst(hit.part, picture(hit.part).faces.find((f) => f.id === hit.face));
+}
+
+function startAgainst(part, face) {
+  const next = againstTool(part, scene.parts.get(part).name, face, picture(part));
+  if (!next) return flash('Use a flat side, a round hole or a post.');
+  openTool(next);
+  flash('Now tap where it goes.', true);
+}
+
 /** Putting a real part on something: the tap says where. */
 function placeTap(spot) {
   if (!spot || !tool.useSpot(spot, snap)) return;
+  flash(null);
   scene.showTouched(null);
   panel.show(tool);
   showArrows();
@@ -417,6 +433,7 @@ function holeTap(spot, pointerType) {
 async function tap(spot, pointerType, more = false) {
   if (strength.active) return strength.tap(spot, pointerType);
   if (tool?.useSpot) return placeTap(scene.spotAt(spot, pointerType));
+  if (tool?.wantsSide) return sideTap(scene.hit(spot, pointerType, true));
   if (tool?.useTap && holeTap(spot, pointerType)) return;
   if (tool?.picks) return measureTap(scene.hit(spot, pointerType, tool.values.what === 'parts'));
   if (tool?.withPart) return partTap(scene.hit(spot, pointerType, true));
@@ -486,7 +503,7 @@ function listenForTaps() {
   // Show what a tap would choose, already while the finger is down or the mouse is over it.
   const showTouched = (spot, pointerType) => {
     const parts = pick === 'parts' || Boolean(tool?.withPart) || tool?.values.what === 'parts';
-    const hit = spot && !working && !drawingOn ? scene.hit(spot, pointerType, parts || Boolean(tool?.useFace)) : null;
+    const hit = spot && !working && !drawingOn ? scene.hit(spot, pointerType, parts || Boolean(tool?.useFace || tool?.wantsSide)) : null;
     scene.showTouched(hit, (parts || scene.isReal(hit?.part)) && !strength.active && !tool?.useSpot);
   };
   let hover = null;
@@ -643,7 +660,7 @@ function showPanel() {
   const drawing = drawingOn !== null;
   el('drawing').hidden = !drawing;
   const testing = strength.active;
-  firstSteps.hide(drawing || testing || realPanel.open || Boolean(tool?.useSpot || tool?.useTap || tool?.withPart));
+  firstSteps.hide(drawing || testing || realPanel.open || Boolean(tool?.useSpot || tool?.useTap || tool?.withPart || tool?.wantsSide));
   el('history').hidden = drawing || testing;
   el('usual').hidden = drawing || testing || realPanel.open;
   const real = busy() ? null : realOnes();
@@ -663,30 +680,46 @@ function showPanel() {
   if (!el('hint').dataset.state) say(null);
 }
 
+/** spot: where the part goes that is picked. only: see RealPanel. */
+function openLibrary(spot, only) {
+  goesTo = spot;
+  realPanel.show(true, only);
+  showPanel();
+  document.querySelector('.panel').scrollTop = 0;
+}
+
 /** Which buttons fit what is chosen, see bar.js. */
 function showBar() {
   if (strength.active || realPanel.open) return bar.show(null);
   if (drawingOn) return bar.show('draw', notWhileDrawing);
-  if (busy()) return bar.show(tool.passive ? 'look' : tool.withPart ? 'tap' : 'tool');
+  if (busy()) return bar.show(tool.passive ? 'look' : tool.withPart || tool.wantsSide ? 'tap' : 'tool');
   const face = chosenFace();
   const round = roundAtRim() ?? (face?.kind === 'round' ? face : null);
   el('fill').querySelector('span').textContent = round?.hole ? 'Remove hole' : 'Remove post';
-  if (face) return bar.show({ flat: 'flat', round: 'round' }[face.kind] ?? 'curved', face.kind === 'flat' && Math.abs(face.normal[2]) > 0.99 ? ['slope'] : []);
+  const alone = scene.parts.size < 2;
+  if (face) return bar.show({ flat: 'flat', round: 'round' }[face.kind] ?? 'curved', [...(face.kind === 'flat' && Math.abs(face.normal[2]) > 0.99 ? ['slope'] : []), ...(alone ? ['against'] : [])]);
   if (choice?.edges) return bar.show('edge', round ? [] : ['resize', 'fill']);
   if (!choice) return bar.show('none', scene.parts.size ? [] : ['measure', 'test-strength']);
   const { parts } = choice;
-  const alone = scene.parts.size < 2;
   if (parts.length > 1) return bar.show('parts', realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']);
-  const without = alone ? ['cut', 'join', 'overlap', 'several', 'focus', 'make-room'] : scene.focus === null ? [] : ['focus'];
-  if (realOnes()) return bar.show('real', picture(parts[0]).real && sizedKind(picture(parts[0]).real) ? without : [...without, 'real-size']);
+  const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on'] : scene.focus === null ? [] : ['focus'];
+  const { real } = picture(parts[0]);
+  if (real) return bar.show('real', [...without, ...(sizedKind(real) ? [] : ['real-size']), ...(fitsOn(partOf(real)).length ? [] : ['fits'])]);
   return bar.show('part', without);
 }
 
+let goesTo = null; // where the next real part goes: a spot like that of scene.spotAt(), or null
+
 const realPanel = new RealPanel({
   onPick(id) {
+    const spot = goesTo;
     realPanel.show(false);
     choose(null);
-    openTool(placeTool({ id, free: { point: [place(30) + 15, 0, 0], normal: [0, 0, 1] } }));
+    const next = placeTool({ id, free: { point: [place(30) + 15, 0, 0], normal: [0, 0, 1] } });
+    const there = spot && next.useSpot(spot, snap);
+    openTool(next);
+    // On a shaft there is only one place, so there is nothing to ask. It can still be changed.
+    if (there && !spot.face && !sizedKind(id) && !SIZED_CHOICES[id]) finishTool();
   },
   onClose: showPanel,
 });
@@ -775,9 +808,27 @@ function setupButtons() {
   });
   button('add-real', () => {
     choose(null);
-    realPanel.show(true);
-    showPanel();
-    document.querySelector('.panel').scrollTop = 0;
+    openLibrary(null);
+  });
+  button('real-here', () => {
+    const face = chosenFace();
+    if (!face) return;
+    const point = touched ?? face.centre;
+    openLibrary({ hit: { point, normal: face.normal }, face, picture: picture(choice.part), part: choice.part, eye: scene.camera.position.toArray() });
+  });
+  // The part that is picked goes on the shaft, on the end that you look at.
+  button('fits', () => {
+    const [part] = choice.parts;
+    const { real, place: at } = picture(part);
+    const card = partOf(real);
+    const eye = scene.camera.position.toArray();
+    openLibrary({ hit: { point: eye, normal: [0, 0, 1] }, face: null, picture: picture(part), part, eye }, { title: `Fits on: ${card.name}`, ids: fitsOn(card) });
+  });
+  button('against', () => {
+    const face = chosenFace();
+    if (face) return startAgainst(choice.part, face);
+    openTool({ title: 'Put against', note: 'Tap the side, hole or post of this part that should touch.', part: choice.parts[0], wantsSide: true, values: {}, fields: [], step: () => null });
+    flash(tool.note, true);
   });
   button('put-on', () => openTool(placeTool({ id: picture(choice.parts[0]).real, part: choice.parts[0] })));
   button('real-size', () => {
@@ -947,3 +998,6 @@ start().then(keepOffline).catch((error) => {
   console.error(error);
   el('loading').textContent = `Could not start: ${error.message ?? error}`;
 });
+
+// Only for trying things out from outside, with model.html?test
+if (location.search === '?test') window.model = { scene, get choice() { return choice; }, get tool() { return tool; } };

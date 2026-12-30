@@ -9,12 +9,12 @@ const el = (id) => document.getElementById(id);
 /** What is chosen → the ids of the buttons. */
 const SHOWN = {
   none: ['add-box', 'add-cylinder', 'add-drawing', 'add-real', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'],
-  flat: ['hole', 'draw-here', 'round-edges', 'hollow', 'inset', 'slope', 'whole-part'],
-  round: ['fill', 'whole-part'],
+  flat: ['hole', 'real-here', 'draw-here', 'round-edges', 'against', 'hollow', 'inset', 'slope', 'whole-part'],
+  round: ['real-here', 'against', 'fill', 'whole-part'],
   curved: ['whole-part'],
   edge: ['resize', 'fill', 'alike', 'every-edge', 'whole-part'],
-  part: ['rotate', 'copy', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength'],
-  real: ['put-on', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus'],
+  part: ['rotate', 'copy', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength'],
+  real: ['fits', 'put-on', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus'],
   parts: ['join', 'cut', 'overlap', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room'],
   tool: ['done', 'cancel'],
   tap: ['cancel'], // it only waits for a tap
