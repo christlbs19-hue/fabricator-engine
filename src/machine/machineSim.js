@@ -11,6 +11,7 @@ const RPM = (2 * Math.PI) / 60;
 const DEEP = -1e-4;       // m: pieces that start further inside each other than this never bump
 const FINGER = 7;         // how fast the thing follows your finger, 1/s … squared it is the spring
 const STRONGEST = 4;      // your finger pulls with at most this many times the weight of the machine
+const REACH = 0.06;       // m: a finger that was set to 20 N pulls with 20 N this far away
 
 export class MachineSim {
   /** settings: joins, stand, materials, things (see assemble.js and machineModel.js). */
@@ -23,6 +24,8 @@ export class MachineSim {
     this.covers = new Map(own.length ? this.coversOf(own) : []);
     this.slope = 0;
     this.grip = 1;
+    this.after = null; // called after every step: for measuring loads
+    this.fingerForce = settings.finger || null; // N, or null: gentle, it fits the weight of the machine
     this.build();
   }
 
@@ -132,6 +135,7 @@ export class MachineSim {
       mj.mj_step(model, data);
       this.time += dt;
       each?.(dt);
+      this.after?.(dt);
     }
   }
 
@@ -140,9 +144,15 @@ export class MachineSim {
     const p = this.pointOf(body, point);
     const { speed } = this.motionOf(body, p);
     const mass = this.weight / 9.81;
-    let f = p.map((x, i) => mass * (FINGER ** 2 * 4 * (goal[i] - x) - 4 * FINGER * speed[i]));
+    const most = this.fingerForce ?? STRONGEST * this.weight;
+    let [spring, brake] = [mass * FINGER ** 2 * 4, mass * 4 * FINGER];
+    if (this.fingerForce) {
+      spring = most / REACH;
+      // More than this and a light part would shake: the brake acts one step too late
+      brake = Math.min(2 * Math.sqrt(spring * mass), (0.2 * this.model.body_subtreemass[body]) / this.model.opt.timestep);
+    }
+    let f = p.map((x, i) => spring * (goal[i] - x) - brake * speed[i]);
     const size = Math.hypot(...f);
-    const most = STRONGEST * this.weight;
     if (size > most) f = f.map((x) => (x * most) / size);
     const centre = data.xipos.subarray(3 * body, 3 * body + 3);
     const arm = p.map((x, i) => x - centre[i]);

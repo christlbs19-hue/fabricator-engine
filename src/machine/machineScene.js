@@ -9,10 +9,12 @@ import { loadLook, lookGroup } from '../library/look.js';
 import { beltPath } from './belts.js';
 import { linePoints } from './line.js';
 import { solidGeometry } from '../library/solidMesh.js';
+import { colorStrip, RAMP_PART, stressMaterial } from '../stress/colors.js';
 
 const ACCENT = 0xf0913a;
 const SECOND = 0x5aa2ff;
 const PART = 0xa9b3c1;
+const REST = 0x4a525d; // parts whose load isn't known, while the others show theirs
 const SQUARE = 10; // mm
 const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
 const TAP = 8;     // px: moved less than this, it was a tap
@@ -46,6 +48,9 @@ export class MachineScene {
     this.items = [];
     this.things = [];
     this.belts = [];
+    this.strip = colorStrip(); // share of the limit → colour, for all stress maps
+    this.strip.repeat.x = RAMP_PART;
+    this.loads = null;         // while the load is shown: share → colour
     this.seen = new THREE.Vector3();
     new ResizeObserver(() => this.fit()).observe(canvas);
     this.fit();
@@ -65,6 +70,7 @@ export class MachineScene {
   /** Show this machine. Call again after the simulation was built anew. */
   setMachine(sim) {
     this.clear(this.items);
+    this.frame = null;
     this.marked = null;
     this.marks.clear();
     this.sim = sim;
@@ -79,7 +85,7 @@ export class MachineScene {
       inside.add(shape);
       holder.add(inside);
       this.world.add(holder);
-      const item = { piece, holder, shape, body: sim.bodies.get(piece) };
+      const item = { share: null, piece, holder, shape, body: sim.bodies.get(piece) };
       if (piece.mesh) this.addOwn(shape, piece.part);
       else {
         shape.applyMatrix4(matrixOf(piece.place));
@@ -146,7 +152,7 @@ export class MachineScene {
         if (!half.children.length) continue;
         item.shape.clear();
         item.shape.add(half);
-        if (item.color !== undefined) this.paint(item, item.color);
+        if (item.color !== undefined) this.paint(item, item.color, item.much);
       }
       this.dirty = true;
     }).catch(() => {}); // then you see the simple shape, that works too
@@ -199,13 +205,14 @@ export class MachineScene {
 
   // ---- Colours and marks ----------------------------------------------------------------------
 
-  paint(item, color) {
-    item.color = color;
+  /** much: how much of the new colour. A load has to look like its legend, so then it is all of it. */
+  paint(item, color, much = 0.8) {
+    Object.assign(item, { color, much });
     item.shape.traverse((o) => {
       if (!o.isMesh) return;
       o.userData.color ??= o.material.color.clone();
       o.material.color.copy(o.userData.color);
-      if (color !== null) o.material.color.lerp(new THREE.Color(color), 0.8);
+      if (color !== null) o.material.color.lerp(new THREE.Color(color), much);
     });
   }
 
@@ -222,6 +229,82 @@ export class MachineScene {
       const line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([axis.clone().multiplyScalar(-long), axis.clone().multiplyScalar(long)]), look);
       line.renderOrder = 9;
       this.marks.add(line);
+    }
+    this.dirty = true;
+  }
+
+  // ---- How hard everything works ------------------------------------------------------------------
+
+  /** colorAt(share of the limit): shows the load on every part. Off: the parts look normal again. */
+  showLoad(on, colorAt) {
+    this.loads = on ? colorAt : null;
+    for (const item of this.items) {
+      item.share = null;
+      this.showStress(item);
+      if (!item.stress) this.paint(item, on ? REST : null, 1);
+    }
+    this.dirty = true;
+  }
+
+  /** The finer triangles of an own part, that get the colours. */
+  addStress(piece, { vertices, triangles }) {
+    const item = this.items.find((i) => i.piece === piece);
+    if (!item || item.stress) return;
+    const shape = new THREE.BufferGeometry();
+    shape.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(vertices), 3));
+    shape.setAttribute('uv', new THREE.BufferAttribute(new Float32Array((vertices.length / 3) * 2).fill(0), 2));
+    shape.setIndex(new THREE.BufferAttribute(Uint32Array.from(triangles), 1));
+    item.stress = new THREE.Mesh(shape, stressMaterial(this.strip, { flatShading: true, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    item.stress.castShadow = true;
+    item.shape.add(item.stress);
+    this.paint(item, null);
+    this.showStress(item);
+  }
+
+  showStress({ stress, shape }) {
+    if (!stress) return;
+    stress.visible = Boolean(this.loads);
+    shape.children[0].visible = !stress.visible;
+  }
+
+  /** values: for every point the share of the limit. times: makes the colours stronger, to find weak spots. */
+  colorStress(piece, values, times = 1) {
+    const item = this.items.find((i) => i.piece === piece);
+    if (!item?.stress) return;
+    const { uv } = item.stress.geometry.attributes;
+    for (let n = 0; n < values.length; n++) uv.array[2 * n] = values[n] * times;
+    uv.needsUpdate = true;
+    item.values = values;
+    this.dirty = true;
+  }
+
+  /** A real part gets one colour, for the hardest thing it has to do now. */
+  tint(id, share) {
+    if (!this.loads) return;
+    for (const item of this.items) {
+      if (item.piece.part.id !== id || (item.share !== null && Math.abs(item.share - share) < 0.015)) continue;
+      item.share = share;
+      this.paint(item, this.loads(share), 1);
+      this.dirty = true;
+    }
+  }
+
+  /** The share of the limit where a finger touched an own part, or null. */
+  shareAt({ item, face }) { return this.loads && item?.values && face ? Math.max(...[face.a, face.b, face.c].map((n) => item.values[n])) : null; }
+
+  /** A frame around one part, so that you find it. id: null for none. */
+  pointAt(id) {
+    this.frame?.removeFromParent();
+    this.frame?.geometry.dispose();
+    this.frame = null;
+    const mine = this.items.filter((i) => i.piece.part.id === id);
+    if (mine.length) {
+      const [min, max] = [Math.min, Math.max].map((pick) => [0, 1, 2].map((i) => pick(...mine.map(({ piece }) => piece.box[pick === Math.min ? 'min' : 'max'][i]))));
+      const size = max.map((v, i) => v - min[i] + 3);
+      this.frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...size)), this.frameLook ??= new THREE.LineBasicMaterial({ color: ACCENT, depthTest: false }));
+      this.frame.position.set(...max.map((v, i) => (v + min[i]) / 2));
+      this.frame.renderOrder = 8;
+      mine[0].holder.children[0].add(this.frame);
     }
     this.dirty = true;
   }
@@ -317,11 +400,11 @@ export class MachineScene {
   /** What is under the finger: { item, point (mm, on the screen) } or null. */
   hit(event) {
     const all = [...this.items, ...this.things.filter((t) => !t.thing.still)];
-    const [found] = this.rayAt(event).intersectObjects(all.map((i) => i.holder)).filter((h) => h.object.isMesh);
+    const [found] = this.rayAt(event).intersectObjects(all.map((i) => i.holder)).filter((h) => h.object.isMesh && h.object.visible);
     if (!found) return null;
     let o = found.object;
     while (o && !all.some((i) => i.holder === o)) o = o.parent;
-    return { item: all.find((i) => i.holder === o), point: found.point };
+    return { item: all.find((i) => i.holder === o), point: found.point, face: found.face };
   }
 
   /**
@@ -360,7 +443,7 @@ export class MachineScene {
       const { hit } = down;
       down = null;
       this.dirty = true;
-      if (tapped) onTap(hit?.item.piece ?? null, hit?.item.thing ?? null);
+      if (tapped) onTap(hit?.item.piece ?? null, hit?.item.thing ?? null, hit);
     };
     this.canvas.addEventListener('pointerup', up);
     this.canvas.addEventListener('pointercancel', up);

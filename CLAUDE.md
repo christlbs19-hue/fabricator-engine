@@ -33,7 +33,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Library of 90 real parts, plus parts in sizes (**built, waiting for my tablet check**). Plan: `parts-library-plan.md`
    - Then: own parts on the robot. Plan: `own-parts-plan.md` (waiting for approval)
    - Later: curved surfaces
-6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step
+6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
+   Live load on every part, own or bought (**built, waiting for my tablet check**)
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
 Build one milestone at a time. Show a short plan and wait for approval first.
@@ -170,6 +171,13 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   each motor its current and gets its speed back. So a stuck motor draws more, and the battery sags.
   Programs get news from their sensors every 5 ms. The page waits for the program, so a slow device shows
   slow motion (and says so), never wrong motion.
+- **Load on every part** (tab “Load”): `forces.js` reads what goes through every joint and contact, about 250 times per
+  second. `strength.js` compares it with book formulas (shaft = beam, tooth = Lewis) and datasheets. A limit that no
+  datasheet gives is called “about”. Nothing breaks in the simulation: it only tells you.
+- **Own parts in a machine float** (`loadedPart.js`): nothing is held still. For 1 N at every place where something
+  pushes, the stress is worked out once, balanced by the part's own weight and turning. Live it is only adding up.
+- **Knocks are smoothed over 0.01 s.** Parts that can't bend make a knock much harder than it really is.
+- **“Weak spots”** colours each part up to its own highest stress, so there red never appears.
 - **Which part is which** is a list of links (`settings.links`); without one, parts of the same kind pair up in order.
 - **“Make the circuit”** gives a normal circuit: it opens on the Circuit page and can become a board.
 - **A belt isn't a part.** Two toothed pulleys in one line get a belt, unless you take it off.
@@ -183,6 +191,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - Machines: parts don't bend while they move, gears and joints have no play, belts don't slip or stretch,
   gears only work if both turn on the same part. Own parts bump with a smooth cover if they are
   hollow-shaped. Motor inertia is an estimate (0.04 s to spin up). The magnets' pull of a stepper is ideal.
+- Load: a force is spread evenly over the place where two parts touch, and a screw isn't tightened. The heat of motors is an
+  estimate for still air at 20 °C. No wear, no layers that split, no hard knocks. Boards and wheels aren't judged.
 - Circuits: no heat building up over time, no resistance or noise in wires, all parts of a kind are
   equal. Chips are simple models (logic levels and output resistance). “Broken” rules are cautious typical limits.
 - Impossible wirings (48 V into a chip's output) can have no answer. The simulation then goes on with rough

@@ -139,6 +139,11 @@ Model page ──► record.js ──► assemble.js ──► machineModel.js �
 | `makeCircuit.js`, `starterProgram.js` | “Make the circuit”: wires everything to a Pico and writes the first program |
 | `circuitDrive.js`, `programPanel.js` | The Program tab |
 | `main.js`, `motorPanel.js`, `jointPanel.js`, `worldPanel.js`, `wheels.js`, `store.js` | The rest of the page |
+| `forces.js` | Reads which force goes through every joint, contact, tooth and belt |
+| `strength.js` | Compares them with what motors, bearings, shafts, gears and screws can take |
+| `ownStress.js` | Live stress in your own parts, from sums made once in the background (`src/stress/loadedPart.js`) |
+| `loadPanel.js` | The tab “Load”: the hardest working part first, and the colours |
+| `tests/forces.test.js`, `tests/ownStress.test.js` | Checks forces, strength and stress against formulas |
 | `tests/machine.test.js`, `machineHelp.js` | Checks movement against formulas and datasheets |
 | `tests/machineCircuit.test.js` | Checks machines with circuits: motor formulas, sensors, a car that follows a line |
 

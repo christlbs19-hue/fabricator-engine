@@ -17,6 +17,7 @@
           <div id="speed-box"><dt>Speed</dt><dd id="speed">–</dd></div>
           <div><dt>Current</dt><dd id="amps">–</dd></div>
           <div id="volts-box" hidden><dt>Battery</dt><dd id="volts">–</dd></div>
+          <div id="finger-box" hidden><dt>Finger</dt><dd id="finger">–</dd></div>
           <div id="pace-box" hidden><dt>Slow motion</dt><dd id="pace">–</dd></div>
         </dl>
         <div class="corner-buttons">
@@ -40,6 +41,7 @@
         <div class="tabs" role="tablist" aria-label="Parts of this page">
           <button role="tab" aria-controls="tab-move">Move</button>
           <button role="tab" aria-controls="tab-program">Program</button>
+          <button role="tab" aria-controls="tab-load">Load</button>
           <button role="tab" aria-controls="tab-joints">Joints</button>
           <button role="tab" aria-controls="tab-world">World</button>
         </div>
@@ -103,6 +105,39 @@
               <button id="other-circuit">Use another one</button>
             </div>
           </div>
+        </div>
+
+        <div id="tab-load" role="tabpanel" aria-label="Load" hidden>
+          <p class="status" id="load-state" role="status"></p>
+          <div id="load-busy" class="note" hidden><span id="load-busy-text"></span><div class="bar"><i id="load-busy-bar"></i></div></div>
+          <section>
+            <h2>Colours on the picture</h2>
+            <div id="load-colors" class="choice" role="radiogroup" aria-label="Colours on the picture"></div>
+            <div class="legend inline" id="load-legend">
+              <div class="ramp"><i id="load-ramp"></i><i id="load-over"></i></div>
+              <div class="ramp-text"><span id="load-least">rests</span><span id="load-half">half</span><span id="load-full">its limit</span></div>
+            </div>
+            <p class="note" id="load-where" hidden>Shows where each of your own parts would break first. It says nothing about how close it is to breaking.</p>
+          </section>
+          <section>
+            <h2>How hard each part works</h2>
+            <p class="note" id="load-none" hidden>There are no motors, shafts, screws or own parts here to look at.</p>
+            <div id="load-list"></div>
+            <button id="load-again" data-icon="again">Count anew</button>
+          </section>
+          <section>
+            <h2>Your finger pulls with at most</h2>
+            <div id="load-finger" class="choice" role="radiogroup" aria-label="How strong your finger is"></div>
+            <p class="note">10 N is what a full 1 litre bottle weighs. Drag a part to pull at it. If the whole machine comes along, screw it to the table on the World tab.</p>
+          </section>
+          <section id="load-holds-box" hidden>
+            <h2>What must hold together</h2>
+            <dl id="load-holds" class="facts"></dl>
+            <p class="note">There is no screw in these places yet. This is how hard the glue, or a screw, has to hold there.</p>
+          </section>
+          <p class="note">The bar is the load now, the line on it the highest so far. Tap a part to see everything about it.</p>
+          <p class="note" id="load-forgotten" hidden></p>
+          <p class="note"><b>“About”</b> means that no datasheet gives this limit, so it is a careful estimate. Not looked at: hard knocks (smoothed over 0.01 s), wear, how a print splits between its layers, and boards and wheels.</p>
         </div>
 
         <div id="tab-joints" role="tabpanel" aria-label="Joints" hidden>

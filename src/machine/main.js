@@ -10,6 +10,7 @@ import { keepOffline } from '../ui/keepOffline.js';
 import { writeSteady } from '../ui/steady.js';
 import { setupTabs } from '../ui/tabs.js';
 import { JointPanel } from './jointPanel.js';
+import { LoadPanel, share as shown } from './loadPanel.js';
 import { MachineScene } from './machineScene.js';
 import { MachineSim } from './machineSim.js';
 import { MotorPanel } from './motorPanel.js';
@@ -36,6 +37,7 @@ let motors = null;
 let joints = null;
 let world = null;
 let program = null;
+let load = null;
 let tabs = null;
 
 // ---- Loading and building -----------------------------------------------------------------
@@ -78,6 +80,7 @@ function build(record) {
   wheels = wheelsOf(sim);
   world.show(sim, names, wheels);
   program.show(sim, names, wheels);
+  load.show(sim, names);
   el('speed-box').hidden = sim.assembled.stand !== 'free';
   el('no-motors').hidden = sim.drives.length > 0;
   tell();
@@ -97,7 +100,7 @@ function tell() {
   const deep = sim.assembled.contacts.filter((c) => c.deep);
   const said = [
     ...stuck.map((j) => (j.own ? `${names.get(j.a.part.id)} can’t move: both its halves are fixed to the same parts.` : `${names.get(j.a.part.id)} can’t move against ${names.get(j.b.part.id)}: something else holds both.`)),
-    ...sim.drives.filter((d) => ![...sim.assembled.contacts].some((c) => c.kind === 'fixed' && (c.a === d.piece || c.b === d.piece)) && !d.motor.linear && d.kind !== 'solenoid').map((d) => `Nothing is on the shaft of ${motors.nameOf(d)}.`),
+    ...sim.drives.filter((d) => ![...sim.assembled.contacts].some((c) => c.kind === 'fixed' && (c.a === d.joint.b || c.b === d.joint.b)) && !d.motor.linear && d.kind !== 'solenoid').map((d) => `Nothing is on the shaft of ${motors.nameOf(d)}.`),
     ...(loose > 0 && groups.length > 1 ? [`${count(loose, 'part or group is', 'parts or groups are')} not joined to the rest.`] : []),
     ...deep.slice(0, 3).map((c) => `${names.get(c.a.part.id)} and ${names.get(c.b.part.id)} are ${c.deep.toFixed(1)} mm inside each other.`),
     ...sim.built.notes,
@@ -119,6 +122,7 @@ function mode(driven) {
 /** Back to the start: the machine, and the program with it. */
 function reset() {
   sim.reset();
+  load.again();
   program.restart();
   motors.follow();
 }
@@ -168,7 +172,11 @@ function setup() {
     sim.setGrip(settings.grip);
     scene.dirty = true;
   });
-  tabs = setupTabs(document.querySelector('.tabs'), (name) => { if (sim && name !== 'tab-joints') { joints.choose(null); joints.filter(null); } });
+  load = new LoadPanel({ scene, say: flash, settings, save: () => saveSettings(settings) });
+  tabs = setupTabs(document.querySelector('.tabs'), (name) => {
+    if (sim && name !== 'tab-joints') { joints.choose(null); joints.filter(null); }
+    load.open(name);
+  });
   el('play').addEventListener('click', () => setPlaying(!playing));
   el('reset').addEventListener('click', () => { reset(); scene.look(); setPlaying(true); });
   el('view-corner').addEventListener('click', () => scene.look());
@@ -183,8 +191,14 @@ function setup() {
   scene.listen({
     canPull: () => true,
     onPull: () => setPlaying(true),
-    onTap: (piece, thing) => {
+    onTap: (piece, thing, hit) => {
       if (thing) return;
+      if (load.colored) {
+        load.tapped(piece?.part);
+        const share = piece && scene.shareAt(hit);
+        if (piece) flash(share === null ? names.get(piece.part.id) : `${names.get(piece.part.id)}: ${shown(share)} of its limit here`);
+        return;
+      }
       joints.filter(piece);
       joints.choose(null);
       if (!piece) return;
@@ -215,6 +229,8 @@ function numbers(passed) {
   writeSteady('speed', speed.value, 2, ' m/s');
   const supply = program.drive.machine?.supply;
   writeSteady('amps', supply ? supply.amps : sim.drives.reduce((s, d) => s + Math.abs(d.amps), 0), 2, ' A');
+  el('finger-box').hidden = !sim.pull?.goal;
+  if (sim.pull?.goal) writeSteady('finger', sim.pull.force, sim.pull.force < 10 ? 1 : 0, ' N');
   if (supply) writeSteady('volts', supply.volts, 1, ' V');
   el('pace-box').hidden = pace > 0.85;
   writeSteady('pace', pace * 100, 0, '%');
@@ -241,6 +257,7 @@ function run() {
   const frame = (now) => {
     requestAnimationFrame(frame);
     if (!sim) { last = now; return; }
+    load.live(now);
     if (scene.dirty) scene.draw();
     if (busy) return; // the program still calculates
     const gone = Math.min((now - last) / 1000, MOST_BEHIND);
@@ -279,7 +296,7 @@ async function start() {
   build(record);
   run();
   el('loading').remove();
-  if (new URLSearchParams(location.search).has('test')) window.machine = { get sim() { return sim; }, get pace() { return pace; }, scene, program };
+  if (new URLSearchParams(location.search).has('test')) window.machine = { get sim() { return sim; }, get pace() { return pace; }, scene, program, load };
 }
 
 start().then(keepOffline).catch((error) => {

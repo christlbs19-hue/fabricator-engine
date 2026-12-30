@@ -287,7 +287,7 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 3px s
 .choice input:focus-visible + span { outline: 2px solid var(--accent); }
 
 .tabs { display: flex; border-bottom: 1px solid var(--line); }
-.tabs button { min-height: 44px; padding: 0 14px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-weight: 500; }
+.tabs button { min-height: 44px; flex: 1 1 auto; max-width: 110px; padding: 0 6px; border: 0; border-bottom: 2px solid transparent; border-radius: 0; background: none; color: var(--muted); font-weight: 500; }
 .tabs button[aria-selected='true'] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
 .tabs button:hover { background: none; color: var(--text); }
 

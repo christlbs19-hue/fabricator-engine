@@ -45,10 +45,10 @@ exercises in tablet and phone size → look at screenshots → fix → publish �
 4. - [x] I2C in circuits, for the servo board, balance and distance sensors, and the screen
 
 ## Section 6: how hard does each part work?
-1. - [ ] Own parts: live stress colours from the real forces, on the real shape
-2. - [ ] Motors and servos: torque, gears, shaft bending, warming up
-3. - [ ] Bearings and screws: load against what they can take
-4. - [ ] One list, worst first, with a plain sentence for each part
+1. - [x] Own parts: live stress colours from the real forces, on the real shape
+2. - [x] Motors and servos: torque, gears, shaft bending, warming up
+3. - [x] Bearings and screws: load against what they can take
+4. - [x] One list, worst first, with a plain sentence for each part
 
 ## Section 7: machines to start from
 1. - [ ] A servo arm that lifts something

@@ -94,6 +94,7 @@ export const MOTORS = [
       { name: 'Lying', at: [0, 0, 0], dir: DOWN },
     ],
     passage: [rod([19.3, -13, 11.2], [0, 1, 0], 8, 26), rod([8.05, -11, 11.2], [0, 1, 0], 4.4, 3)],
+    axle: { d: 5.4, made: 'plastic' },
     motor: { type: 'dc', volts: 6, stall: 0.8 * KG_CM, free: 200, stallAmps: 1.5, freeAmps: 0.16, gears: 'plastic' }, circuit: 'motor',
   },
   {
@@ -160,7 +161,7 @@ export const MOTORS = [
     moves: { solid: [upright(0, 9.5, 20.5, 5, 8.5)], at: [0, 9.5, 21.5], axis: UP },
     holes: [-17.5, 17.5].map((x) => ({ at: [x, 1.5, 19], dir: UP, d: 4.2, length: 0.8, screw: 4 })),
     puts: [{ name: 'Shaft through', at: [0, 1.5, 19], dir: UP }, { name: 'Standing', at: [0, 1.5, 0], dir: DOWN }],
-    motor: { type: 'stepper', volts: 5, steps: 2048, holding: 0.0343, ohms: 50, amps: 0.1, inertia: 2e-6, most: 15, gears: 'plastic' },
+    motor: { type: 'stepper', volts: 5, steps: 2048, holding: 0.0343, ohms: 50, amps: 0.1, coils: 2, inertia: 2e-6, most: 15, gears: 'plastic' },
     unsure: 'Weight and highest speed are estimates.',
     circuit: 'stepper',
   },

@@ -117,7 +117,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   }).join('');
 
   const bodies = tree.filter((t) => !t.parent).map(body).join('\n    ');
-  const { list: gears, notes } = couple(assembled, joints);
+  const { list: gears, notes, ratios } = couple(assembled, joints);
   held.push(...gears);
   const halves = pieces.flatMap((p) => pieces.filter((q) => q.part === p.part && q.half > p.half).map((q) => [names.get(p), names.get(q)]));
   const near = [...halves, ...contacts.map((c) => [names.get(c.a), names.get(c.b)])];
@@ -141,7 +141,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   <contact>${[...never.values()].map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
   <equality>${held.join('\n')}</equality>
 </mujoco>`;
-  return { xml, names, mass, joints, loops: loopNames, lift, notes };
+  return { xml, names, mass, joints, loops: loopNames, lift, notes, ratios };
 }
 
 /** What a piece bumps into things with. */
@@ -181,6 +181,7 @@ export function coversXML(parts) {
 function couple({ meshes, belts, tree }, joints) {
   const list = [];
   const notes = [];
+  const ratios = new Map(); // pair → how much b turns for one turn of a
   for (const twin of joints.filter((j) => j.joint.b.half === 'twin')) {
     const first = joints.find((j) => j.joint.b.part === twin.joint.b.part && j.joint.b.half === 'moves');
     if (first) list.push(`<joint name="twin${twin.name}" joint1="${twin.name}" joint2="${first.name}" polycoef="0 1 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
@@ -214,8 +215,9 @@ function couple({ meshes, belts, tree }, joints) {
     if (!ratio || one.info.kind !== 'turns') { notes.push(`${names}: ${fit}, but one of them can’t move the right way.`); continue; }
     list.push(`<joint name="gear${list.length}" joint1="${two.info.name}" joint2="${one.info.name}" polycoef="0 ${n(ratio)} 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
     Object.assign(pair, { works: true, base: one.base });
+    ratios.set(pair, ratio);
   }
-  return { list, notes };
+  return { list, notes, ratios };
 }
 
 // ---- Things that lie around -----------------------------------------------------------------
