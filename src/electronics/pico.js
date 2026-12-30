@@ -7,11 +7,13 @@
 // The program only moves on when advanceTo() lets the clock reach its next wake-up.
 
 import { loadMicroPython } from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
+import { awaitEverywhere } from './simplePython.js';
 import { Pca9685 } from './pca9685.js';
 import { Mpu6050 } from './mpu6050.js';
 import { LED_PIN, BATTERY_PIN, BATTERY_DIVIDER, SENSOR, SERVO_BOARDS, outputOf } from './wiring.js';
 
 const MOTORS = 18;
+const LOOP_COST = 0.02; // ms that one round of a while loop takes, about as on a real Pico
 const toHex = (bytes) => Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
 const fromHex = (hex) => (hex.match(/../g) ?? []).map((pair) => parseInt(pair, 16));
 
@@ -36,13 +38,14 @@ export class Pico {
     for (const [name, source] of Object.entries(libraries)) {
       pico.python.FS.writeFile(`/lib/${name}`, source);
     }
-    pico.python.runPython("import sys\nsys.path.append('/lib')\nimport _setup");
+    pico.python.runPython("import sys\nsys.path.append('/lib')\nimport _setup\nimport _simple as _c");
     pico.wakePython = pico.python.globals.get('_setup').wake;
     return pico;
   }
 
   constructor() {
     this.clock = 0;       // ms since the program started
+    this.limit = 1;       // ms: until here it may run now
     this.wakeAt = null;   // ms, when Python wants to run next
     this.pins = new Array(30).fill(0);
     this.battery = 0;     // V
@@ -64,6 +67,7 @@ export class Pico {
       ticks_us: () => Math.round(this.clock * 1000),
       wake_in: (ms) => { this.wakeAt = this.clock + ms; },
       skip_us: (us) => { this.clock += us / 1000; },
+      due: () => { this.clock += LOOP_COST; return this.clock >= this.limit; },
       get_pin: (n) => this.pins[n],
       set_pin: (n, value) => { this.pins[n] = value; },
       read_adc: (n) => this.readVoltage(n),
@@ -92,7 +96,8 @@ export class Pico {
     this.state = 'running';
     // On a real Pico asyncio.run() blocks until the program ends. Here it has to let
     // the page breathe, so we wait for it instead. The line numbers stay the same.
-    const source = code.replace(/^asyncio\.run\(/gm, 'await asyncio.run(');
+    // Ordinary programs with time.sleep() get their "await" from simplePython.js.
+    const source = awaitEverywhere(code.replace(/^asyncio\.run\(/gm, 'await asyncio.run('));
     const run = async () => this.python.runPythonAsync(source);
     run().then(
       () => { this.state = 'finished'; },
@@ -106,6 +111,7 @@ export class Pico {
    */
   async advanceTo(time) {
     const changes = [];
+    this.limit = time;
     await letPythonRun();
     this.collect(changes);
     while (this.state === 'running' && this.wakeAt !== null && this.wakeAt <= time) {

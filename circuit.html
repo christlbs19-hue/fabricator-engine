@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#14171c" />
     <title>Circuit · Fabricator Engine</title>
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0913a' stroke-width='2.5'><path d='M7 4l9 7-7 9'/><circle cx='7' cy='4' r='2.5'/><circle cx='16' cy='11' r='2.5'/><circle cx='9' cy='20' r='2.5'/></svg>" />
+    <!-- icon -->
   </head>
   <body>
     <!-- navigation -->
@@ -23,11 +23,11 @@
           <button id="board-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
           <button id="board-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
         </div>
-        <div class="view-buttons only-diagram"><button id="fit-sheet">Fit</button></div>
-        <div class="view-buttons only-board"><button id="fit-board">Fit</button></div>
+        <div class="view-buttons only-diagram"><button id="fit-sheet" data-icon="fit">Fit</button></div>
+        <div class="view-buttons only-board"><button id="fit-board" data-icon="fit">Fit</button></div>
         <div class="view-buttons only-build" role="group" aria-label="View">
-          <button id="fit">Fit</button>
-          <button id="tidy">Tidy up</button>
+          <button id="fit" data-icon="fit">Fit</button>
+          <button id="tidy" data-icon="tidy">Tidy up</button>
           <button id="power" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7 6.5a8 8 0 1010 0"/></svg><span>On</span></button>
         </div>
         <button id="alarm" class="on-picture" hidden></button>
@@ -41,17 +41,17 @@
           <p class="state" id="board-state" role="status"></p>
           <p class="note" id="board-size"></p>
           <div id="board-chosen" class="stack" hidden>
-            <div class="line"><b id="board-chosen-name"></b><button id="board-turn">Turn</button></div>
+            <div class="line"><b id="board-chosen-name"></b><button id="board-turn" data-icon="turn">Turn</button></div>
             <p class="note" id="board-chosen-note"></p>
           </div>
           <div id="board-look" class="choice" role="radiogroup" aria-label="Look"></div>
           <p class="note" id="copper-note" hidden><b class="copper-top">Orange</b> is the copper on top, <b class="copper-bottom">blue</b> at the bottom.</p>
           <label class="tick"><input type="checkbox" id="screws" checked />Holes for screws (M3) in the corners</label>
-          <button id="board-again">Another layout</button>
+          <button id="board-again" data-icon="again">Another layout</button>
           <h2>Files</h2>
-          <button id="save-factory" class="primary">Files for a board factory (.zip)</button>
+          <button id="save-factory" data-icon="save" class="primary">Files for a board factory (.zip)</button>
           <p class="note">Gerber and drill files: what factories like JLCPCB, PCBWay, Aisler or Eurocircuits ask for.</p>
-          <button id="save-kicad-pcb">Board for KiCad</button>
+          <button id="save-kicad-pcb" data-icon="save">Board for KiCad</button>
         </section>
 
         <section id="diagram-tools" class="stack only-diagram">
@@ -59,10 +59,10 @@
           <p class="note">Drawn from your circuit, the way professionals do: plus at the top, ground at the bottom, signals from left to right. Everything marked GND is connected, and so is everything with the same red name.</p>
           <h2>Files</h2>
           <div class="toolbar">
-            <button id="save-png" class="primary">Picture (PNG)</button>
-            <button id="save-svg">Sharp picture (SVG)</button>
-            <button id="save-kicad-sch">For KiCad</button>
-            <button id="save-spice">For SPICE</button>
+            <button id="save-png" data-icon="save" class="primary">Picture (PNG)</button>
+            <button id="save-svg" data-icon="save">Sharp picture (SVG)</button>
+            <button id="save-kicad-sch" data-icon="save">For KiCad</button>
+            <button id="save-spice" data-icon="save">For SPICE</button>
           </div>
           <p class="note">KiCad is the free program many professionals use. SPICE is the language of professional simulators.</p>
         </section>
@@ -72,7 +72,7 @@
           <ul id="tips" class="tips"></ul>
           <h2>Parts to buy</h2>
           <table class="bill"><tbody id="bill"></tbody></table>
-          <button id="save-list">Parts list for a spreadsheet</button>
+          <button id="save-list" data-icon="save">Parts list for a spreadsheet</button>
         </section>
 
         <section id="chosen" class="only-build" hidden>
@@ -84,8 +84,8 @@
           <div id="pico" class="stack" hidden>
             <label class="picker">Program <select id="pico-program"></select></label>
             <div class="toolbar three">
-              <button id="pico-run" class="primary">Run</button>
-              <button id="pico-stop">Stop</button>
+              <button id="pico-run" data-icon="play" class="primary">Run</button>
+              <button id="pico-stop" data-icon="stop">Stop</button>
               <button id="indent">Indent</button>
             </div>
             <p class="state" id="pico-state" role="status"></p>
@@ -102,9 +102,9 @@
           </div>
           <dl class="facts" id="chosen-facts"></dl>
           <div class="toolbar three" id="part-tools">
-            <button id="turn">Turn</button>
-            <button id="copy">Copy</button>
-            <button id="delete">Delete</button>
+            <button id="turn" data-icon="turn">Turn</button>
+            <button id="copy" data-icon="copy">Copy</button>
+            <button id="delete" data-icon="bin">Delete</button>
           </div>
           <div id="chosen-graph" class="stack"></div>
         </section>
@@ -121,7 +121,7 @@
           <div class="line"><h2>Graph</h2><span class="note" id="graph-speed"></span></div>
           <canvas id="graph" class="graph" aria-label="Voltages over time"></canvas>
           <div id="graph-lines" class="chips"></div>
-          <div class="toolbar"><button id="graph-pause" aria-pressed="false">Pause</button><button id="restart">Start again from zero</button></div>
+          <div class="toolbar"><button id="graph-pause" data-icon="pause" aria-pressed="false"><span>Pause</span></button><button id="restart" data-icon="again">From zero</button></div>
           <div id="speed" class="choice" role="radiogroup" aria-label="Speed of the circuit"></div>
           <p class="note" id="speed-note"></p>
         </section>
@@ -131,14 +131,14 @@
           <label class="field">Name<input id="name" type="text" maxlength="60" autocomplete="off" /></label>
           <p class="note" id="saved-note">Saved on this device by itself.</p>
           <div class="toolbar">
-            <button id="new">New</button>
-            <button id="open">Open…</button>
+            <button id="new" data-icon="plus">New</button>
+            <button id="open" data-icon="open">Open…</button>
           </div>
           <div id="open-list" class="stack" hidden></div>
           <h2>Files</h2>
           <div class="toolbar">
-            <button id="save-file">Save as file</button>
-            <label class="file">Open a file<input id="load-file" type="file" accept=".json,application/json" /></label>
+            <button id="save-file" data-icon="save">Save as file</button>
+            <label class="file" data-icon="open">Open a file<input id="load-file" type="file" accept=".json,application/json" /></label>
           </div>
           <p class="error" id="file-error" role="alert" hidden></p>
         </section>
@@ -149,6 +149,6 @@
         </details>
       </section>
     </main>
-    <script type="module" src="./src/circuit/main.js"></script>
+    <script type="module" src="/src/circuit/main.js"></script>
   </body>
 </html>

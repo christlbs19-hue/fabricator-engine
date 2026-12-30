@@ -22,6 +22,8 @@ import { inWords, measureTool } from './measureTool.js';
 import * as tools from './tools.js';
 import { setupChoice } from '../ui/choice.js';
 import { saveFile } from '../ui/saveFile.js';
+import { FirstSteps } from '../ui/firstSteps.js';
+import { putIcons } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
 
 const el = (id) => document.getElementById(id);
@@ -33,6 +35,7 @@ const HINTS = {
   empty: 'Nothing here yet. Add a box, a cylinder or a drawing.',
 };
 
+putIcons();
 const scene = new ModelScene(el('view'));
 const link = new ModelLink();
 let snap = 1;            // mm
@@ -47,6 +50,13 @@ let changing = null;     // the finished step that is open again, see changeLast
 
 /** Tools that did a step, by the id of that step: enough to open it again. */
 const finished = new Map(); // id → { tool, choice, mirror }
+const firstSteps = new FirstSteps('model', [
+  { when: 'look', text: 'Drag with one finger next to the box to look around it. Two fingers zoom and move.' },
+  { when: 'face', text: 'Tap the top of the box.' },
+  { when: 'push', text: 'Drag the arrow up, then press Done. The box grows.' },
+  { when: 'edge', text: 'Now tap an edge, drag its arrow, and press Done. It gets round.' },
+  { when: 'undo', text: 'Press the undo arrow at the top right. Nothing you do here is final.' },
+], 'That is how everything works here: tap something, then change it. “What do you want to make?” finds every tool.');
 let lastStep = null;        // { name, id } of the step that Undo would take back
 
 const picture = (id) => scene.parts.get(id)?.picture;
@@ -187,7 +197,9 @@ async function finishTool() {
   const { part, face } = tool;
   const id = ++stepId;
   finished.set(id, { tool, choice, mirror: mirrorNow() });
+  const onEdges = Boolean(choice?.edges);
   if (!await change('commit', { step, id }, fail)) return false;
+  firstSteps.did(onEdges ? 'edge' : 'push');
   if (face && pick === 'parts' && picture(part)) choose({ parts: [part] }); // on with the next size
   return true;
 }
@@ -220,6 +232,7 @@ async function change(what, extra, onError = say) {
     const undone = lastStep;
     receive(await link.ask(what, extra));
     say(null);
+    if (what === 'undo') firstSteps.did('undo');
     if (what === 'undo') flash(`Undone: ${undone?.name}`);
     else if (lastStep) flash(lastStep.name);
     save();
@@ -262,6 +275,7 @@ function choose(next) {
   choice = next;
   scene.showChoice(choice);
   const face = chosenFace();
+  if (face) firstSteps.did('face');
   if (face && face.kind !== 'other') openTool(tools.pushTool(choice.part, face, picture(choice.part), mirrorNow));
   else if (choice?.edges) openTool(tools.edgeTool(choice.part, choice.edges, picture(choice.part)));
   else openTool(null);
@@ -521,6 +535,7 @@ function showPanel() {
   const several = (choice?.parts?.length ?? 0) > 1;
   el('drawing').hidden = !drawing;
   const testing = strength.active;
+  firstSteps.hide(drawing || testing);
   el('views').hidden = drawing;
   el('history').hidden = drawing || testing;
   el('usual').hidden = drawing || testing;
@@ -536,7 +551,7 @@ function showPanel() {
   el('resize').hidden = !roundAtRim();
   const round = roundAtRim() ?? (face?.kind === 'round' ? face : null);
   el('fill').hidden = !round;
-  el('fill').textContent = round?.hole ? 'Remove this hole' : 'Remove this post';
+  el('fill').querySelector('span').textContent = round?.hole ? 'Remove this hole' : 'Remove this post';
   el('add').hidden = Boolean(tool);
   el('last-step').hidden = !lastStep || Boolean(tool?.step());
   el('last-name').textContent = lastStep?.name ?? '';
@@ -749,7 +764,9 @@ async function start() {
     }
   }
   if (!opened) receive(await link.ask('commit', { step: { type: 'box', width: 40, depth: 40, height: 20 } }));
+  if (!opened) firstSteps.begin();
   listenForTaps();
+  scene.controls.addEventListener('end', () => firstSteps.did('look'));
   scene.look('corner');
   say(null);
   el('loading').remove();

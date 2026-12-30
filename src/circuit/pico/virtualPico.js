@@ -2,7 +2,7 @@
 // connected to the simulation. The Program page has its own one, for the robot.
 
 import { loadMicroPython } from '@micropython/micropython-webassembly-pyscript/micropython.mjs';
-import { awaitEverywhere } from './simplePython.js';
+import { awaitEverywhere } from '../../electronics/simplePython.js';
 
 const PINS = 29;         // GP0 to GP28; 25 is the LED on the board
 const LOOP_COST = 0.02;  // ms that one round of a while loop takes, about as on a real Pico
@@ -23,7 +23,7 @@ export class VirtualPico {
     pico.python.registerJsModule('_board', pico.hardware());
     pico.python.FS.mkdir('/lib');
     for (const [name, source] of Object.entries(libraries)) pico.python.FS.writeFile(`/lib/${name}`, source);
-    pico.python.runPython("import sys\nsys.path.append('/lib')\nimport _setup\nimport _circuit as _c");
+    pico.python.runPython("import sys\nsys.path.append('/lib')\nimport _setup\nimport _simple as _c");
     pico.wakePython = pico.python.globals.get('_setup').wake;
     pico.pinChanged = pico.python.globals.get('_c').pin_changed;
     return pico;

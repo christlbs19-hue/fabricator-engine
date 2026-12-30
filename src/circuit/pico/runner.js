@@ -4,9 +4,9 @@
 import wasmUrl from '@micropython/micropython-webassembly-pyscript/micropython.wasm?url';
 import setup from '../../electronics/python/_setup.py?raw';
 import machine from './machine.py?raw';
-import circuit from './_circuit.py?raw';
+import simple from '../../electronics/python/_simple.py?raw';
 
-const LIBRARIES = { '_setup.py': setup, 'machine.py': machine, '_circuit.py': circuit };
+const LIBRARIES = { '_setup.py': setup, 'machine.py': machine, '_simple.py': simple };
 const AHEAD = 0.04;       // s that a program runs ahead, at real speed
 const STUCK_AFTER = 1500; // ms without an answer
 const MOST_LINES = 200;

@@ -1,6 +1,6 @@
 // simplePython.js — lets ordinary Pico programs, with "while True:" and "time.sleep()", run here.
 //
-// WHY: on a real Pico, sleep() simply stops everything. Here the circuit has to go on meanwhile,
+// WHY: on a real Pico, sleep() simply stops everything. Here the robot or circuit goes on meanwhile,
 // so the program must hand over the turn while it waits. Python has a word for that: await.
 // This file puts it in, at the right places:
 //   time.sleep(1)      → (await _c.sleep(1))

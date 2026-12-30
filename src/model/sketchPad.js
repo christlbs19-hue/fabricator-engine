@@ -2,6 +2,9 @@
 // One finger draws, two fingers move and zoom the view.
 
 import * as THREE from 'three';
+import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
+import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { bendPoint, bentPoints, outlineOf, repeated } from './shapes.js';
 import { fromFrame, toFrame } from './vec.js';
 
@@ -16,8 +19,8 @@ export class SketchPad {
     this.active = false;
     this.group = new THREE.Group();
     scene.extras.add(this.group);
-    this.material = new THREE.LineBasicMaterial({ color: 0xf0913a, depthTest: false, transparent: true /* or the grid would cover it */ });
-    this.ghostMaterial = new THREE.LineBasicMaterial({ color: 0x5aa2ff, depthTest: false, transparent: true });
+    this.material = new LineMaterial({ color: 0xf0913a, linewidth: 3, depthTest: false, transparent: true /* or the grid would cover it */ });
+    this.ghostMaterial = new LineMaterial({ color: 0x5aa2ff, linewidth: 2, depthTest: false, transparent: true });
     this.dots = new THREE.PointsMaterial({ color: 0xf0913a, size: 9, sizeAttenuation: false, depthTest: false, transparent: true });
     this.bendDot = new THREE.PointsMaterial({ color: 0x5aa2ff, size: 14, sizeAttenuation: false, depthTest: false, transparent: true });
     this.listen();
@@ -42,12 +45,8 @@ export class SketchPad {
     camera.up.copy(y);
     this.scene.lookAlong(n, new THREE.Vector3(...frame.origin), Math.max(12, size * 0.6));
     // The ground's grid moves to the place we draw on.
-    grid.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, n, y.clone().negate()));
-    grid.position.set(...frame.origin);
-    grid.material.depthTest = false;
-    grid.renderOrder = 5;
-    grid.material.transparent = true;
-    grid.material.opacity = 0.55;
+    this.scene.dim(true);
+    grid.layOn(frame.origin, new THREE.Matrix4().makeBasis(x, y, n));
     this.changed();
   }
 
@@ -62,10 +61,8 @@ export class SketchPad {
     camera.position.copy(this.before.position);
     controls.target.copy(this.before.target);
     controls.update();
-    grid.rotation.set(Math.PI / 2, 0, 0);
-    grid.position.set(0, 0, 0);
-    Object.assign(grid.material, { depthTest: true, transparent: false, opacity: 1 });
-    grid.renderOrder = -1;
+    this.scene.dim(false);
+    grid.layDown();
     this.ghosts = [];
     this.path = [];
     this.show([]);
@@ -271,12 +268,12 @@ export class SketchPad {
   show(shapes) {
     for (const child of [...this.group.children]) this.scene.remove(child);
     const line = (points, closed, material = this.material) => {
-      const shape = new THREE.BufferGeometry().setFromPoints(
-        points.map((p) => new THREE.Vector3(...fromFrame(this.frame, p))));
-      const mesh = closed ? new THREE.LineLoop(shape, material) : new THREE.Line(shape, material);
+      const at = points.map((p) => fromFrame(this.frame, p));
+      const pairs = at.slice(closed ? 0 : 1).flatMap((p, i) => [...at.at(closed ? i - 1 : i), ...p]);
+      if (!pairs.length) return; // one point is no line yet
+      const mesh = new LineSegments2(new LineSegmentsGeometry().setPositions(pairs), material);
       mesh.renderOrder = 8;
       this.group.add(mesh);
-      return shape;
     };
     for (const shape of shapes) line(outlineOf(shape), true);
     for (const shape of this.active ? this.ghosts : []) line(outlineOf(shape), true, this.ghostMaterial);

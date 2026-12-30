@@ -9,7 +9,7 @@ if (!isMainThread) {
 }
 
 const file = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
-export const LIBRARIES = { '_setup.py': file('electronics/python/_setup.py'), 'machine.py': file('circuit/pico/machine.py'), '_circuit.py': file('circuit/pico/_circuit.py') };
+export const LIBRARIES = { '_setup.py': file('electronics/python/_setup.py'), 'machine.py': file('circuit/pico/machine.py'), '_simple.py': file('electronics/python/_simple.py') };
 export const NO_INPUTS = { levels: new Array(29).fill(0), adc: {} };
 
 export class PicoThread {

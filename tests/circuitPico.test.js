@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openExample } from '../src/circuit/examples.js';
-import { awaitEverywhere } from '../src/circuit/pico/simplePython.js';
+import { awaitEverywhere } from '../src/electronics/simplePython.js';
 import { PROGRAMS } from '../src/circuit/pico/programs.js';
 import { circuit } from './circuitHelp.js';
 import { NO_INPUTS, runPico, runTogether } from './picoCircuitThread.js';

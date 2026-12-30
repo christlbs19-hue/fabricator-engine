@@ -4,62 +4,34 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#14171c" />
-    <title>Leg · Fabricator Engine</title>
-    <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0913a' stroke-width='2.5'><path d='M7 4l9 7-7 9'/><circle cx='7' cy='4' r='2.5'/><circle cx='16' cy='11' r='2.5'/><circle cx='9' cy='20' r='2.5'/></svg>" />
+    <meta name="description" content="Design parts, build circuits and program robots in your browser, and test them with real physics." />
+    <title>Fabricator Engine</title>
+    <!-- icon -->
   </head>
   <body>
     <!-- navigation -->
-    <main>
-      <div class="stage">
-        <canvas id="view" aria-label="3D view of the robot leg"></canvas>
-        <dl class="hud">
-          <div><dt>Foot</dt><dd id="foot-state">–</dd></div>
-          <div><dt>Slid in last push</dt><dd id="slip">–</dd></div>
-        </dl>
-        <p id="loading">Loading physics engine…</p>
+    <main class="start">
+      <h1>What do you want to make?</h1>
+      <p class="note">Design it, test it with real physics, then build it for real.</p>
+      <div class="doors">
+        <a class="door" href="./model.html" data-icon="model"><b>A part</b><span>Shape it with your finger, test how strong it is, print it in 3D.</span><em id="go-model" hidden></em></a>
+        <a class="door" href="./circuit.html" data-icon="circuit"><b>A circuit</b><span>Connect parts and watch the current. Get the diagram and a circuit board.</span><em id="go-circuit" hidden></em></a>
+        <a class="door" href="./electronics.html" data-icon="program"><b>A robot program</b><span>Write Python for a six-legged robot and see it run.</span></a>
+        <a class="door" href="./hexapod.html" data-icon="robot"><b>A walk with the robot</b><span>Steer it, make it heavier, and see which leg works hardest.</span></a>
       </div>
-
-      <section class="panel">
-        <div class="toolbar">
-          <button id="push" class="primary">Push step</button>
-          <button id="stand">Stand</button>
-          <button id="pause">Pause</button>
-          <button id="reset">Reset</button>
-        </div>
-
-        <section>
-          <h2>Motors</h2>
-          <div class="joint" id="hip-readout">
-            <h3>Hip</h3>
-            <p>Target <b id="hip-target">–</b></p>
-            <p>Actual <b id="hip-actual">–</b></p>
-            <p id="hip-torque">–</p>
-            <div class="bar"><i id="hip-bar"></i></div>
-          </div>
-          <div class="joint" id="knee-readout">
-            <h3>Knee</h3>
-            <p>Target <b id="knee-target">–</b></p>
-            <p>Actual <b id="knee-actual">–</b></p>
-            <p id="knee-torque">–</p>
-            <div class="bar"><i id="knee-bar"></i></div>
-          </div>
-        </section>
-
-        <section>
-          <h2>Pose</h2>
-          <label>Hip target <output id="hip-value"></output><input id="hip" type="range" /></label>
-          <label>Knee target <output id="knee-value"></output><input id="knee" type="range" /></label>
-        </section>
-
-        <section>
-          <h2>Robot and floor</h2>
-          <label>Motor torque limit <output id="torque-value"></output><input id="torque" type="range" /></label>
-          <label>Body mass <output id="mass-value"></output><input id="mass" type="range" /></label>
-          <label>Foot friction <output id="friction-value"></output><input id="friction" type="range" /></label>
-        </section>
-      </section>
+      <h2>Small experiments</h2>
+      <div class="doors small">
+        <a class="door" href="./leg.html" data-icon="leg"><b>One leg</b><span>When does its foot slip?</span></a>
+        <a class="door" href="./bracket.html" data-icon="bracket"><b>A bracket</b><span>Where does it break?</span></a>
+      </div>
+      <h2>Good to know</h2>
+      <ul class="tips">
+        <li>What you make stays on this device. Clearing the browser’s data deletes it, so save the files you want to keep.</li>
+        <li>A page you have opened once also works without internet.</li>
+        <li id="install" hidden>You can keep it like an app: <button id="install-now">Put it on the home screen</button></li>
+        <li>The numbers come from real physics, but not everything is included. Each page says what is missing.</li>
+      </ul>
     </main>
-    <script type="module" src="/src/main.js"></script>
+    <script type="module" src="/src/start/main.js"></script>
   </body>
 </html>

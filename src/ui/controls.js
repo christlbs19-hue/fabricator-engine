@@ -21,7 +21,7 @@ export function setupControls(sim, app) {
 
   const setPaused = (paused) => {
     app.paused = paused;
-    el('pause').textContent = paused ? 'Resume' : 'Pause';
+    el('pause').querySelector('span').textContent = paused ? 'Resume' : 'Pause';
   };
   el('stand').addEventListener('click', () => { sim.stand(); setPaused(false); });
   el('push').addEventListener('click', () => { sim.startPushStep(); setPaused(false); });

@@ -36,8 +36,8 @@ tablet and phone size → look at screenshots → fix → publish → check the 
 8. - [x] **Circuit board:** parts placed and connected automatically, with checks, and files a factory can use
 
 ## Section 4: from the beginning, make everything better
-1. - [ ] **Research:** why Plasticity and other good tools feel effortless; touch and beginner guidelines
-2. - [ ] **Use every page as a new user would**, and write down every problem
+1. - [x] **Research:** why Plasticity and other good tools feel effortless; touch and beginner guidelines
+2. - [x] **Use every page as a new user would**, and write down every problem
 3. - [ ] **Fix the problems**, and rework the parts of the interface that need it
 4. - [ ] **Look for bugs again**, in rounds, until a round finds nothing new
 5. - [ ] **Report:** what is new, what isn't finished, what I couldn't check without your tablet

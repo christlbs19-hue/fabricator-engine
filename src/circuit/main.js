@@ -2,6 +2,8 @@
 
 import '../style.css';
 import './circuit.css';
+import { FirstSteps } from '../ui/firstSteps.js';
+import { putIcons } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
 import { fillChoice, setupChoice } from '../ui/choice.js';
 import { saveFile } from '../ui/saveFile.js';
@@ -24,7 +26,18 @@ import { write } from './values.js';
 const el = (id) => document.getElementById(id);
 const SPEEDS = [[1, 'Real'], [0.1, '10× slower'], [0.01, '100×'], [0.001, '1000×']];
 
-let circuit = lastCircuit() ?? openExample('light');
+putIcons();
+const kept = lastCircuit();
+let circuit = kept ?? openExample('light');
+// The steps are about the LED and resistor of this first example
+const firstSteps = new FirstSteps('circuit', [
+  { when: 'led', text: 'This circuit is running: the dots are the current. Tap the red LED to see how much it gets.' },
+  { when: 'broke', text: 'Tap the resistor, press “Type”, and make it 10 Ω. Watch the LED.' },
+  { when: 'undo', text: 'Too much current: it broke. Press the undo arrow at the top right.' },
+  { when: 'diagram', text: 'Tap “Diagram” at the top: the same circuit, the way professionals draw it.' },
+  { when: 'board', text: 'And “Board”: a circuit board that a factory can make.' },
+], 'Now your own: go back to “Build”. Choose an example, or press “New” further down.');
+if (!kept) firstSteps.begin();
 let chosen = null;       // { part }, { wire } or null
 let powered = true;
 let paused = false;      // only the graph
@@ -114,6 +127,7 @@ function restore(step, word) {
   });
   circuit.wires = step.circuit.wires;
   flash(`${word}: ${step.what}`);
+  if (word === 'Undone') firstSteps.did('undo');
   refresh();
 }
 
@@ -213,6 +227,7 @@ el('view').addEventListener('pointerdown', () => { moveStart = plain(circuit); }
 const pinName = (pin) => { const [id, name] = splitPin(pin); return `${id}, pin ${name.replace('~', 'not ')}`; };
 
 function choose(what) {
+  if (what?.part?.type === 'led') firstSteps.did('led');
   chosen = what;
   edit = null;
   if (what) waiting = null;
@@ -491,6 +506,7 @@ function notePeaks() {
 }
 
 function openPage(name) {
+  firstSteps.did(name);
   page = name;
   flash('');
   document.querySelector('main').dataset.page = name;
@@ -543,7 +559,7 @@ function setupButtons() {
   click('graph-pause', () => {
     paused = !paused;
     el('graph-pause').setAttribute('aria-pressed', paused);
-    el('graph-pause').textContent = paused ? 'Go on' : 'Pause';
+    el('graph-pause').querySelector('span').textContent = paused ? 'Go on' : 'Pause';
   });
   click('restart', () => { picos.stopAll(); sim.reset(); scope.clear(); refresh(); power(true); flash('Started again: all capacitors are empty.'); });
   click('new', () => { store(); open({ name: freshName('My circuit'), parts: [], wires: [], graph: [] }, 'An empty circuit. Start with a battery.'); group = 'Power'; showParts(); });
@@ -611,7 +627,7 @@ function frame(now) {
   if (!powered || document.hidden || !seconds || page !== 'build') return;
   picos.tick(sim);
   sim.advance(seconds, { millis: 9 });
-  if (sim.brokeNow?.length) { const [part] = sim.brokeNow; view.show(circuit, sim.nets); flash(`${part.id} broke!`); choose({ part }); }
+  if (sim.brokeNow?.length) { const [part] = sim.brokeNow; view.show(circuit, sim.nets); flash(`${part.id} broke!`); firstSteps.did('broke'); choose({ part }); }
   view.animate(sim, seconds);
   scope.draw();
   if (now - calm < 160) return; // numbers that change 60 times a second can't be read

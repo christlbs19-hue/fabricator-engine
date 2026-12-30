@@ -3,6 +3,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 
+import { Floor, aimSun, lightStudio, throwShadows } from '../render/studio.js';
 import { StressView } from '../stress/stressView.js';
 
 export class BracketScene {
@@ -12,20 +13,12 @@ export class BracketScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x14171c);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 2);
-    sun.position.set(40, -60, 100);
-    this.scene.add(sun);
-
+    this.sun = lightStudio(this.scene, this.renderer);
+    aimSun(this.sun, new THREE.Vector3(20, 0, 0), new THREE.Vector3(0.35, -0.5, 1).normalize(), 90);
     // One grid square is 10 mm, so you can judge the size by eye.
-    const grid = new THREE.GridHelper(200, 20, 0x566170, 0x2e3640);
-    grid.rotation.x = Math.PI / 2; // GridHelper is made for y-up
-    grid.position.z = -0.1;        // just below the part, or the two would flicker
-    // Draw it first, and let everything cover it: a bent part dips below the grid.
-    grid.renderOrder = -1;
-    grid.material.depthWrite = false;
-    this.scene.add(grid);
+    const floor = new Floor({ square: 10, reach: 260 });
+    floor.position.z = -0.1; // just below the part, or the two would flicker
+    this.scene.add(floor);
 
     this.part = new THREE.Mesh(
       new THREE.BufferGeometry(),
@@ -37,6 +30,8 @@ export class BracketScene {
     );
     this.stress = new StressView();
     this.stress.group.visible = false;
+    throwShadows(this.part);
+    throwShadows(this.stress.group);
     this.scene.add(this.part, this.edges, this.stress.group);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 1, 2000);

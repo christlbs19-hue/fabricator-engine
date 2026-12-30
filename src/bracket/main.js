@@ -8,7 +8,10 @@ import { BracketScene } from './bracketScene.js';
 import { setupTestBench } from './testBench.js';
 import { setupSlider } from '../ui/slider.js';
 import { saveFile } from '../ui/saveFile.js';
+import { putIcons } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
+
+putIcons();
 
 const MM = 1000; // the screen shows mm, the code uses metres
 const el = (id) => document.getElementById(id);

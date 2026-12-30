@@ -1,6 +1,6 @@
 # machine.py — the pins of the virtual Pico in your circuit. The real Pico has the same module.
 import _board
-import _circuit
+import _simple
 
 _handlers = {}
 
@@ -150,18 +150,18 @@ class Timer:
     def init(self, *, mode=PERIODIC, period=-1, freq=None, callback=None):
         self.deinit()
         ms = 1000 / freq if freq else period
-        _circuit.start(self._go(self._run, mode, ms, callback))
+        _simple.start(self._go(self._run, mode, ms, callback))
 
     def deinit(self):
         self._run += 1
 
     async def _go(self, run, mode, ms, callback):
         while True:
-            await _circuit.sleep_ms(ms)
+            await _simple.sleep_ms(ms)
             if run != self._run:
                 return
             if callback:
-                await _circuit.maybe(callback(self))
+                await _simple.maybe(callback(self))
             if mode == Timer.ONE_SHOT:
                 return
 

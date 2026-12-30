@@ -136,7 +136,7 @@ export function setupBoard(page) {
     showLists(circuit);
     const empty = !list.parts.length;
     el('board-tools').classList.toggle('empty', empty);
-    if (empty) { board = null; paper.show('<p></p>', 100, 100); el('board-state').textContent = 'Nothing to put on a board yet. Add parts under “Build”.'; el('board-state').dataset.state = ''; return; }
+    if (empty) { board = null; paper.show('<p></p>', 100, 100); el('board-size').textContent = ''; el('board-state').textContent = 'Nothing to put on a board yet. Add parts under “Build”.'; el('board-state').dataset.state = ''; return; }
     const kept = circuit.board;
     if (waiting && owner === circuit) return;
     if (board && kept && kept.key === boardKey(list) && owner === circuit) { draw(); return; }

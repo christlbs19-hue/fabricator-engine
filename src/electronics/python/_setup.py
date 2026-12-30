@@ -46,16 +46,14 @@ wake = asyncio.core._run_iter
 asyncio.run = lambda program: program
 
 
-# time.sleep() stops everything, so the simulator could never catch up with the program.
-# Very short waits, which chips need while starting, are fine.
+# Sleeping in your own program is turned into real waiting, see simplePython.js. In these library
+# files, time.sleep() just moves the clock on: fine for the very short waits that chips need.
 class _Time:
     pass
 
 
 def _sleep_us(us):
-    if us > 10_000:
-        raise RuntimeError("time.sleep() doesn't work here. Use: await asyncio.sleep_ms(...)")
-    _board.skip_us(us)
+    _board.skip_us(int(us))
 
 
 _time = _Time()

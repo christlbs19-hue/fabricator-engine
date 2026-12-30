@@ -100,6 +100,12 @@ summary::before { content: '▸'; margin-right: 8px; }
 @media (max-width: 560px) {
   .on-stage { top: 8px; left: 8px; }
   .on-stage span { padding: 0 9px; }
+  main.circuit .panel > section { min-width: 0; }
   main.circuit #flash { left: 8px; right: 8px; bottom: 62px; max-width: none; width: auto; text-align: center; }
   #alarm { left: 8px; bottom: 62px; max-width: calc(100% - 16px); font-size: 14px; }
+}
+@media (max-width: 350px) {
+  .on-stage span { padding: 0 5px; font-size: 14px; }
+  .corner-buttons { gap: 3px; }
+  .corner-buttons button { width: 44px; }
 }

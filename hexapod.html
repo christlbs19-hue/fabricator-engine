@@ -4,9 +4,8 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#14171c" />
-    <title>Hexapod · Fabricator Engine</title>
-    <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0913a' stroke-width='2.5'><path d='M7 4l9 7-7 9'/><circle cx='7' cy='4' r='2.5'/><circle cx='16' cy='11' r='2.5'/><circle cx='9' cy='20' r='2.5'/></svg>" />
+    <title>Robot · Fabricator Engine</title>
+    <!-- icon -->
   </head>
   <body>
     <!-- navigation -->
@@ -31,10 +30,17 @@
 
       <section class="panel">
         <div class="toolbar two">
-          <button id="pause">Pause</button>
-          <button id="reset">Reset</button>
+          <button id="pause" data-icon="pause"><span>Pause</span></button>
+          <button id="reset" data-icon="again">Reset</button>
         </div>
         <p class="status" id="state" role="status">–</p>
+
+        <section>
+          <h2>Walking</h2>
+          <p class="note">Hold the arrows on the picture. Hold two to walk and turn. The white stripe marks the front.</p>
+          <label>Walking speed <output id="speed-value"></output><input id="speed" type="range" /></label>
+          <label>Step height <output id="stepHeight-value"></output><input id="stepHeight" type="range" /></label>
+        </section>
 
         <section>
           <h2>Leg stress</h2>
@@ -45,9 +51,8 @@
           <dl class="facts">
             <div><dt>Hardest loaded now</dt><dd id="leg-name">–</dd></div>
             <div><dt>Worst so far</dt><dd id="leg-worst">–</dd></div>
-            <div><dt>Frames per second</dt><dd id="fps">–</dd></div>
           </dl>
-          <button id="forget-worst">Start measuring again</button>
+          <button id="forget-worst" data-icon="again">Start measuring again</button>
           <div id="show" class="choice" role="radiogroup" aria-label="What to show"></div>
           <div id="colors" class="choice" role="radiogroup" aria-label="Colour scale"></div>
         </section>
@@ -58,13 +63,6 @@
           <label>Diameter <output id="diameter-value"></output><input id="diameter" type="range" /></label>
           <label>Wall thickness <output id="wall-value"></output><input id="wall" type="range" /></label>
           <p class="note"><span id="tube-info"></span> Overloaded tubes turn red but don’t snap, and the walk doesn’t show how much they bend. Joints, screws and drops are not checked.</p>
-        </section>
-
-        <section>
-          <h2>Walking</h2>
-          <p class="note">Hold the arrows on the picture. Hold two to walk and turn. The white stripe marks the front.</p>
-          <label>Walking speed <output id="speed-value"></output><input id="speed" type="range" /></label>
-          <label>Step height <output id="stepHeight-value"></output><input id="stepHeight" type="range" /></label>
         </section>
 
         <section>
@@ -88,6 +86,7 @@
           <h2>Feet, seen from above</h2>
           <!-- Front at the top. Numbers match the order of the legs in hexapod.js -->
           <div class="feet"><b id="foot-0">–</b><b id="foot-3">–</b><b id="foot-1">–</b><b id="foot-4">–</b><b id="foot-2">–</b><b id="foot-5">–</b></div>
+          <p class="note">Pictures per second: <span id="fps">–</span></p>
         </section>
       </section>
     </main>

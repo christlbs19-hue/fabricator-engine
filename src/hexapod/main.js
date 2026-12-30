@@ -11,7 +11,10 @@ import { showReadouts } from './hexapodReadouts.js';
 import { LegStress } from '../stress/legStress.js';
 import { LegStressView } from './legStressView.js';
 import { setupLegPanel } from './legPanel.js';
+import { putIcons } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
+
+putIcons();
 
 const PHYSICS_CHUNK = 0.001; // s
 const MAX_CATCH_UP = 0.05;   // s

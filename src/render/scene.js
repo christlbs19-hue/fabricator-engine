@@ -5,9 +5,12 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { Floor, aimSun, lightStudio, shadowIfFast, throwShadows } from './studio.js';
 
 const MOTOR_OK = 0x3b82f6;
 const MOTOR_AT_LIMIT = 0xef4444;
+export const GRID_SQUARE = 0.05; // m. The floor slides along in whole squares, so it looks endless
+const SUN = new THREE.Vector3(0.45, 1, 0.55).normalize();
 
 export class LegScene {
   constructor(canvas, mujoco, sim) {
@@ -20,12 +23,8 @@ export class LegScene {
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
 
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x14171c);
-    this.scene.fog = new THREE.Fog(0x14171c, 1, 4); // fade the floor into the background
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x445066, 2.2));
-    const sun = new THREE.DirectionalLight(0xffffff, 2);
-    sun.position.set(0.5, 1, 0.8);
-    this.scene.add(sun);
+    this.sun = lightStudio(this.scene, this.renderer, { up: 'y' });
+    this.keepPace = shadowIfFast(this.sun);
 
     this.camera = new THREE.PerspectiveCamera(40, 1, 0.01, 10);
     this.camera.position.set(0.22, 0.27, 0.52);
@@ -42,34 +41,16 @@ export class LegScene {
     this.world.rotation.x = -Math.PI / 2;
     this.scene.add(this.world);
 
-    this.scene.add(this.buildFloor());
+    this.floor = this.buildFloor();
+    this.scene.add(this.floor);
 
     this.geomMeshes = this.buildGeoms(mujoco);
     this.motorMeshes = this.buildMotors();
   }
 
-  /** A floor with a grid printed on it, so you can judge distance. */
+  /** One grid square is 5 cm, so you can judge distance. */
   buildFloor() {
-    const size = 10;      // m
-    const square = 0.05;  // m, one grid square is 5 cm
-    const tile = document.createElement('canvas');
-    tile.width = tile.height = 128;
-    const pen = tile.getContext('2d');
-    pen.fillStyle = '#1f242b';
-    pen.fillRect(0, 0, 128, 128);
-    pen.strokeStyle = '#454f5c';
-    pen.lineWidth = 4;
-    pen.strokeRect(0, 0, 128, 128);
-
-    const grid = new THREE.CanvasTexture(tile);
-    grid.colorSpace = THREE.SRGBColorSpace;
-    grid.wrapS = grid.wrapT = THREE.RepeatWrapping;
-    grid.repeat.set(size / square, size / square);
-    grid.anisotropy = 4; // keeps far-away lines sharp at low viewing angles
-    const floor = new THREE.Mesh(
-      new THREE.PlaneGeometry(size, size),
-      new THREE.MeshBasicMaterial({ map: grid }),
-    );
+    const floor = new Floor({ square: GRID_SQUARE, reach: 2.6, strong: 4 });
     floor.rotation.x = -Math.PI / 2; // lay it flat
     return floor;
   }
@@ -137,7 +118,15 @@ export class LegScene {
     this.followX = state.bodyX;
     this.camera.position.x += dx;
     this.controls.target.x += dx;
+    this.floor.position.x = Math.round(state.bodyX / GRID_SQUARE) * GRID_SQUARE;
+    this.show(0.3);
+  }
 
+  /** The last steps of every picture. size: about how large the robot is, in m. */
+  show(size) {
+    if (!this.shadowsSet) { throwShadows(this.world); this.shadowsSet = true; }
+    this.keepPace();
+    aimSun(this.sun, this.controls.target, SUN, size);
     this.fitToCanvas();
     this.controls.update();
     this.renderer.render(this.scene, this.camera);

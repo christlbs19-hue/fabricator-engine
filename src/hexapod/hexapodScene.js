@@ -4,13 +4,12 @@
 // 18 motors, feet that show their grip, and a camera that follows in all directions.
 
 import * as THREE from 'three';
-import { LegScene } from '../render/scene.js';
+import { GRID_SQUARE, LegScene } from '../render/scene.js';
 
 const MOTOR_OK = 0x3b82f6;
 export const MOTOR_NEUTRAL = 0x8a94a1; // next to a stress map, where blue means something
 const MOTOR_AT_LIMIT = 0xef4444;
 const FOOT_COLORS = { grip: 0x34d399, slip: 0xef4444, air: 0x64748b };
-const GRID_SQUARE = 0.05; // m, must match the floor picture in scene.js
 
 export class HexapodScene extends LegScene {
   constructor(canvas, mujoco, sim) {
@@ -21,11 +20,6 @@ export class HexapodScene extends LegScene {
     this.controls.maxDistance = 2.5;
     this.follow = new THREE.Vector3();
     this.motorOk = MOTOR_OK;
-  }
-
-  buildFloor() {
-    this.floor = super.buildFloor();
-    return this.floor;
   }
 
   buildMotors() {
@@ -80,8 +74,6 @@ export class HexapodScene extends LegScene {
     this.floor.position.x = Math.round(state.x / GRID_SQUARE) * GRID_SQUARE;
     this.floor.position.z = Math.round(-state.y / GRID_SQUARE) * GRID_SQUARE;
 
-    this.fitToCanvas();
-    this.controls.update();
-    this.renderer.render(this.scene, this.camera);
+    this.show(0.55);
   }
 }

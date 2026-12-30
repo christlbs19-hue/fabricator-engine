@@ -3,6 +3,7 @@
 import '../style.css';
 import { loadMujoco } from '../physics/loadMujoco.js';
 import { setupHoldButtons } from '../ui/holdButtons.js';
+import { putIcons } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
 import { WiredRobot } from './wiredRobot.js';
 import { ElectronicsScene } from './electronicsScene.js';
@@ -12,6 +13,8 @@ import { setupEditor } from './editor.js';
 import { setupPowerPanel } from './powerPanel.js';
 import { setupTabs } from '../ui/tabs.js';
 import { libraries, programs, loadCode, saveCode } from './programs.js';
+
+putIcons();
 
 const PHYSICS_CHUNK = 0.001; // s
 const MAX_CATCH_UP = 0.05;   // s
@@ -27,7 +30,7 @@ const STATUS = {
   finished: ['', 'Program finished. The motors keep their last position.'],
   stopped: ['', 'Stopped. The motors keep their last position.'],
   error: ['bad', 'Your program has a mistake: see Messages'],
-  stuck: ['bad', 'Stuck: a loop never waits. Press Stop, then add “await asyncio.sleep_ms(20)” inside it.'],
+  stuck: ['bad', 'Stuck: a loop never ends. Press Stop and look at your loops.'],
   restarting: ['careful', 'The Pico lost power and is restarting…'],
   noPower: ['bad', 'The Pico has no power'],
 };

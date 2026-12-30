@@ -5,8 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#14171c" />
     <title>Model · Fabricator Engine</title>
-    <!-- Inline icon, so the browser doesn't ask for a missing favicon.ico -->
-    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0913a' stroke-width='2.5'><path d='M7 4l9 7-7 9'/><circle cx='7' cy='4' r='2.5'/><circle cx='16' cy='11' r='2.5'/><circle cx='9' cy='20' r='2.5'/></svg>" />
+    <!-- icon -->
   </head>
   <body>
     <!-- navigation -->
@@ -28,7 +27,7 @@
           <button id="redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
         </div>
         <div class="view-buttons" id="views" role="group" aria-label="Look from">
-          <button id="view-corner">Fit</button>
+          <button id="view-corner" data-icon="fit">Fit</button>
           <button id="view-top">Top</button>
           <button id="view-front">Front</button>
           <button id="view-right">Right</button>
@@ -122,29 +121,29 @@
             <p><span class="note">Last step</span><br><b id="last-name"></b></p>
             <button id="change-last">Change</button>
           </section>
-          <button id="resize">Change the diameter</button>
-          <button id="fill">Remove this hole</button>
+          <button id="resize" data-icon="diameter">Change the diameter</button>
+          <button id="fill" data-icon="fill"><span>Remove this hole</span></button>
           <div class="toolbar" id="face-actions">
-            <button id="draw-here">Draw on this face</button>
-            <button id="hollow">Hollow out</button>
-            <button id="inset">Tray, step or rim</button>
-            <button id="slope">Slope walls</button>
+            <button id="draw-here" data-icon="pencil">Draw on this face</button>
+            <button id="hollow" data-icon="hollow">Hollow out</button>
+            <button id="inset" data-icon="inset">Tray, step or rim</button>
+            <button id="slope" data-icon="slope">Slope walls</button>
           </div>
 
           <section id="part-actions">
             <h2>Chosen parts</h2>
-            <div class="toolbar three">
-              <button id="move">Move</button>
-              <button id="copy">Copy</button>
-              <button id="rotate">Turn</button>
-              <button id="mirror">Mirror</button>
-              <button id="repeat">Repeat</button>
-              <button id="delete">Delete</button>
-              <button id="join">Join</button>
-              <button id="cut">Cut</button>
-              <button id="overlap">Overlap</button>
-              <button id="split">Split</button>
-              <button id="focus">Only this</button>
+            <div class="tiles">
+              <button id="move" data-icon="move">Move</button>
+              <button id="copy" data-icon="copy">Copy</button>
+              <button id="rotate" data-icon="turn">Turn</button>
+              <button id="mirror" data-icon="mirror">Mirror</button>
+              <button id="repeat" data-icon="repeat">Repeat</button>
+              <button id="delete" data-icon="bin">Delete</button>
+              <button id="join" data-icon="join">Join</button>
+              <button id="cut" data-icon="cut">Cut</button>
+              <button id="overlap" data-icon="overlap">Overlap</button>
+              <button id="split" data-icon="split">Split</button>
+              <button id="focus" data-icon="eye">Only this</button>
             </div>
             <p class="note" id="cut-note">Cut keeps the part you tapped first and removes the shape of the others from it. Overlap keeps only what they share.</p>
           </section>
@@ -153,14 +152,14 @@
             <p class="hint" id="hint" role="status"></p>
             <div id="pick" class="choice" role="radiogroup" aria-label="What a tap chooses"></div>
             <div class="toolbar">
-              <button id="measure">Measure</button>
-              <button id="test-strength">Test strength</button>
+              <button id="measure" data-icon="ruler">Measure</button>
+              <button id="test-strength" data-icon="strength">Test strength</button>
             </div>
           </section>
 
           <section id="live-mirror">
-            <h2>Live mirror</h2>
-            <div id="live" class="choice" role="radiogroup" aria-label="Live mirror direction"></div>
+            <div class="beside"><h2>Live mirror</h2>
+            <div id="live" class="choice" role="radiogroup" aria-label="Live mirror direction"></div></div>
             <div id="live-more" class="inputs" hidden>
               <p class="note">What you do on one side of the blue sheet also happens on the other side.</p>
               <div id="live-position"></div>
@@ -174,31 +173,31 @@
 
           <section id="add">
             <h2>Add</h2>
-            <div class="toolbar">
-              <button id="add-box">Box</button>
-              <button id="add-cylinder">Cylinder</button>
-              <button id="add-drawing">Drawing</button>
-              <button id="add-spin">Spin (wheel)</button>
-              <button id="add-path">Path (pipe)</button>
-              <button id="add-blend">Blend</button>
+            <div class="tiles">
+              <button id="add-box" data-icon="model">Box</button>
+              <button id="add-cylinder" data-icon="cylinder">Cylinder</button>
+              <button id="add-drawing" data-icon="pencil">Drawing</button>
+              <button id="add-spin" data-icon="spin">Wheel</button>
+              <button id="add-path" data-icon="path">Pipe</button>
+              <button id="add-blend" data-icon="blend">Blend</button>
             </div>
           </section>
 
           <section>
-            <h2>Steps of</h2>
-            <div id="snap" class="choice" role="radiogroup" aria-label="Snap to steps of"></div>
+            <div class="beside"><h2>Steps of</h2>
+            <div id="snap" class="choice" role="radiogroup" aria-label="Snap to steps of"></div></div>
           </section>
 
           <section>
             <h2>Files</h2>
             <div class="toolbar">
-              <button id="stl">Save STL</button>
-              <button id="step">Save STEP</button>
+              <button id="stl" data-icon="save">Save STL</button>
+              <button id="step" data-icon="save">Save STEP</button>
             </div>
             <p class="note">STL is for 3D printing: choose mm if your app asks. STEP is for other CAD programs, and a good backup. With whole parts chosen, only those are saved.</p>
             <div class="toolbar">
-              <label class="file">Open STEP<input id="open" type="file" accept=".step,.stp" /></label>
-              <button id="clear">Clear all</button>
+              <label class="file" data-icon="open">Open STEP<input id="open" type="file" accept=".step,.stp" /></label>
+              <button id="clear" data-icon="bin">Clear all</button>
             </div>
             <p class="note">Your model is kept on this device. Clearing the browser’s data deletes it.</p>
           </section>

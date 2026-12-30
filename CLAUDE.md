@@ -63,7 +63,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Relative paths** (`base: './'`), so the site works under any repo name.
 
 - **Replicad makes exact part shapes** in the browser. It has its own page (`bracket.html`),
-  because the CAD engine is a ~7 MB download that the leg page must not load.
+  because the CAD engine is a ~7 MB download that the other pages must not load.
 - **`src/cad/` works in mm**, because STL has no unit and printing apps assume mm. It
   converts from metres on the way in. Everything else stays SI.
 - **FreeCAD is not in the app.** It may be used separately to double-check mass and stress.
@@ -137,8 +137,16 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   equal the circuit. If not, it is drawn in another way, in the end with names instead of lines.
 - **Boards are always checked by separate code** (`check` in `board.js`), which measures every
   distance again and doesn't trust the router.
-- **Ordinary Pico programs run in circuits** (`time.sleep`, `while True:`). `simplePython.js` puts in
-  `await` where a program waits. The Program page (the robot) still asks for `asyncio`.
+- **Ordinary Pico programs work** (`time.sleep`, `while True:`). `simplePython.js` puts in
+  `await` where a program waits. The Program page (the robot) uses the same file, so there is one rule everywhere.
+- **Menu with four pages, in order of use** (Model, Circuit, Program, Robot). More names don't fit on a
+  phone. The leg and the bracket are experiments: they are on the start page.
+- **No tour, but “Try it”** (`firstSteps.js`): the first time, the page asks for one real action after
+  another. Only with a fresh example, never on top of someone's own work.
+- **Tools have a picture above the name** (`tiles`), all drawn by us in `icons.js`. The main action is
+  orange, and there is only one at a time.
+- **One light for all 3D pictures** (`studio.js`), without tone mapping: the colours of a stress map must
+  match the legend. Moving pictures drop their shadow when the device is too slow.
 - **Same circuit, same board:** the placing uses fixed “random” numbers.
 - **Files of the circuit page were tested with the real programs:** KiCad 7 reads the same
   connections from every example, its rule check finds nothing on the boards, and gerbv shows the

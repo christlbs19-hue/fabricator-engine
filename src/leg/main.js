@@ -1,13 +1,16 @@
 // main.js — starts everything and runs the loop: physics → readouts → drawing.
 
-import './style.css';
-import { LEG_ROBOT } from './parts/parts.js';
-import { loadMujoco } from './physics/loadMujoco.js';
-import { LegSim } from './physics/legSim.js';
-import { LegScene } from './render/scene.js';
-import { setupControls } from './ui/controls.js';
-import { showReadouts } from './ui/readouts.js';
-import { keepOffline } from './ui/keepOffline.js';
+import '../style.css';
+import { LEG_ROBOT } from '../parts/parts.js';
+import { loadMujoco } from '../physics/loadMujoco.js';
+import { LegSim } from '../physics/legSim.js';
+import { LegScene } from '../render/scene.js';
+import { setupControls } from '../ui/controls.js';
+import { showReadouts } from '../ui/readouts.js';
+import { putIcons } from '../ui/icons.js';
+import { keepOffline } from '../ui/keepOffline.js';
+
+putIcons();
 
 const PHYSICS_CHUNK = 0.001; // s, two MuJoCo steps of 0.5 ms
 const MAX_CATCH_UP = 0.05;   // s, see below

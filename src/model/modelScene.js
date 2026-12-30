@@ -6,11 +6,20 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { Floor, aimSun, lightStudio } from '../render/studio.js';
 import { flatFrame } from './vec.js';
 
 const ACCENT = 0xf0913a;
 const EDGE_REACH = { touch: 18, pen: 10, mouse: 8 }; // px: fingers are less exact than a mouse
+const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
+const PART = 0xa9b3c1;
+const PART_BEHIND = 0x4d5663; // while you draw on it, so that the drawing stands out
 const VIEWS = { corner: [0.75, -1.2, 0.85], top: [0, -0.001, 1], front: [0, -1, 0], right: [1, 0, 0] };
+
+const around = (boxes) => ({
+  min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))),
+  max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]))),
+});
 
 export class ModelScene {
   constructor(canvas) {
@@ -18,17 +27,8 @@ export class ModelScene {
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.scene = new THREE.Scene();
-    this.scene.background = new THREE.Color(0x14171c);
-    this.scene.add(new THREE.HemisphereLight(0xffffff, 0x3a4456, 2));
-    const sun = new THREE.DirectionalLight(0xffffff, 2);
-    sun.position.set(60, -90, 140);
-    this.scene.add(sun);
-
-    // One square is 10 mm. Drawn first and covered by everything, so it never flickers.
-    this.grid = new THREE.GridHelper(400, 40, 0x566170, 0x2a313b);
-    this.grid.rotation.x = Math.PI / 2; // GridHelper is made for y-up
-    this.grid.material.depthWrite = false;
-    this.grid.renderOrder = -1;
+    this.sun = lightStudio(this.scene, this.renderer);
+    this.grid = new Floor({ square: 10, reach: 260 }); // One square is 10 mm.
     this.scene.add(this.grid);
 
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.5, 20000);
@@ -40,7 +40,7 @@ export class ModelScene {
     new ResizeObserver(() => this.fitToCanvas()).observe(canvas);
 
     this.material = new THREE.MeshStandardMaterial({
-      color: 0xb4bdc9, roughness: 0.65, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      color: PART, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     });
     this.chosenMaterial = this.material.clone();
     this.chosenMaterial.color.set(ACCENT);
@@ -80,8 +80,20 @@ export class ModelScene {
     requestAnimationFrame(() => {
       this.waiting = false;
       for (const prepare of this.beforeDraw) prepare();
+      this.aim();
       this.renderer.render(this.scene, this.camera);
     });
+  }
+
+  /** Sun and floor go with the size of what you make. */
+  aim() {
+    const boxes = [...[...this.parts.values()].map((p) => p.picture), ...this.previews.children.map((g) => g.box)];
+    const { min, max } = boxes.length ? around(boxes) : { min: [-40, -40, 0], max: [40, 40, 30] };
+    const radius = Math.max(5, Math.hypot(...max.map((v, i) => v - min[i])) / 2 + Math.max(0, max[2]) * 0.6);
+    const middle = new THREE.Vector3(...max.map((v, i) => (v + min[i]) / 2));
+    aimSun(this.sun, middle, SUN, radius);
+    this.sun.shadow.normalBias = radius * 0.004; // or round walls would shade themselves in stripes
+    this.grid.setReach(Math.max(260, 3 * (radius + middle.length())));
   }
 
   fitToCanvas() {
@@ -103,7 +115,10 @@ export class ModelScene {
     const lines = new THREE.BufferGeometry();
     lines.setAttribute('position', new THREE.BufferAttribute(picture.lines, 3));
     const group = new THREE.Group();
-    group.add(new THREE.Mesh(shape, this.material), new THREE.LineSegments(lines, this.edgeMaterial));
+    group.box = picture;
+    const solid = new THREE.Mesh(shape, this.material);
+    solid.castShadow = solid.receiveShadow = true;
+    group.add(solid, new THREE.LineSegments(lines, this.edgeMaterial));
     return group;
   }
 
@@ -148,6 +163,10 @@ export class ModelScene {
 
   shows(id) {
     return this.focus === null || this.focus === id;
+  }
+
+  dim(yes) {
+    this.material.color.set(yes ? PART_BEHIND : PART);
   }
 
   /** Show only this part, or null for all. */
@@ -308,10 +327,7 @@ export class ModelScene {
   bounds(ids = [...this.parts.keys()].filter((id) => this.shows(id))) {
     const boxes = ids.map((id) => this.parts.get(id)?.picture).filter(Boolean);
     if (!boxes.length) return { min: [-40, -40, 0], max: [40, 40, 30] };
-    return {
-      min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))),
-      max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]))),
-    };
+    return around(boxes);
   }
 
   look(view, box = this.bounds()) {
@@ -322,11 +338,7 @@ export class ModelScene {
 
   /** If something new lies outside the picture, step back in the same direction. */
   keepInView(pictures) {
-    const all = [...pictures, ...[...this.parts.values()].map((p) => p.picture)];
-    const box = {
-      min: [0, 1, 2].map((i) => Math.min(...all.map((p) => p.min[i]))),
-      max: [0, 1, 2].map((i) => Math.max(...all.map((p) => p.max[i]))),
-    };
+    const box = around([...pictures, ...[...this.parts.values()].map((p) => p.picture)]);
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const outside = pictures.some(({ min, max }) => [0, 1, 2, 3, 4, 5, 6, 7].some((n) => {
       const p = this.toScreen([n & 1 ? min[0] : max[0], n & 2 ? min[1] : max[1], n & 4 ? min[2] : max[2]]);

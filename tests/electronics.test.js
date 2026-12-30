@@ -85,7 +85,7 @@ print("after")`);
   assert.equal(pico.state, 'finished');
 });
 
-test('mistakes point at the right line, and time.sleep explains itself', async () => {
+test('mistakes point at the right line', async () => {
   const failing = async (code) => {
     const pico = await startPico(code);
     await pico.advanceTo(100);
@@ -96,10 +96,41 @@ test('mistakes point at the right line, and time.sleep explains itself', async (
   assert.match(inTask.text, /NameError.*oops/);
   assert.equal(inTask.line, 4);
   assert.equal((await failing('x = 1\ndef broken(:\n  pass')).line, 2);
-  const sleep = await failing('import time\ntime.sleep(1)');
-  assert.match(sleep.text, /await asyncio\.sleep_ms/);
-  assert.equal(sleep.line, 2);
   assert.equal((await failing('from robot import place_foot\n\nplace_foot(0, 5)')).line, 3);
+});
+
+test('ordinary programs work too: time.sleep, while True, and a function that waits', async () => {
+  const pico = await startPico(`from machine import Pin
+import time
+led = Pin("LED", Pin.OUT)
+def blink(times):
+    for i in range(times):
+        led.on()
+        time.sleep(0.1)
+        led.off()
+        time.sleep_ms(100)
+blink(2)
+print("blinked", time.ticks_ms())
+while time.ticks_ms() < 900:
+    pass
+print("end", time.ticks_ms())
+while True:
+    pass`);
+  const changes = await pico.advanceTo(1000);
+  assert.deepEqual(changes.map((c) => [Math.round(c.time), c.led]), [[0, 1], [100, 0], [200, 1], [300, 0]]);
+  assert.deepEqual(pico.printed, ['blinked 400', 'end 900']);
+  assert.equal(pico.state, 'running');
+});
+
+test('an ordinary program can move the robot while it sleeps', async () => {
+  const { states } = await runRobot(`from robot import place_foot, LYING
+import time
+for step in range(76):
+    for leg in range(6):
+        place_foot(leg, dz=LYING * (1 - step / 75))
+    time.sleep_ms(20)
+time.sleep(1)`, 3);
+  assert.ok(states.at(-1).z > 0.12, `height ${states.at(-1).z}`);
 });
 
 test('with the motors off, the robot lies still on its belly', () => {

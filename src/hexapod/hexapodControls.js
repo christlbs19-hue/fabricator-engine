@@ -11,7 +11,7 @@ export function setupControls(sim, app) {
 
   const setPaused = (paused) => {
     app.paused = paused;
-    el('pause').textContent = paused ? 'Resume' : 'Pause';
+    el('pause').querySelector('span').textContent = paused ? 'Resume' : 'Pause';
   };
 
   // Hold a button to walk; hold two to walk and turn at the same time.

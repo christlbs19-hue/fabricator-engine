@@ -1,10 +1,12 @@
 import { defineConfig } from 'vite';
+import { svgOf } from './src/ui/icons.js';
 
 // WHY: a page normally finds out late that it needs a big engine: first it loads the
 // HTML, then the code, and only then the engine. This adds a line to each page that
 // starts the engine download right away, side by side with the code.
 const ENGINES = {
-  'index.html': ['mujoco'],
+  'index.html': [],
+  'leg.html': ['mujoco'],
   'hexapod.html': ['mujoco'],
   'electronics.html': ['mujoco'],
   'bracket.html': ['replicad_single'],
@@ -30,25 +32,31 @@ const loadEnginesEarly = {
   },
 };
 
-// The same bar on top of every page. Each page has the line <!-- navigation -->.
+// The same bar on top of every page. Each page has the lines <!-- icon --> and <!-- navigation -->.
+// WHY only four: more names don't fit on a phone, and choosing gets harder. The small
+// experiments are on the start page; while you are in one, its name is in the bar too.
 const PAGES = [
-  ['index.html', 'Leg'],
-  ['hexapod.html', 'Hexapod'],
-  ['electronics.html', 'Program'],
-  ['bracket.html', 'Bracket'],
-  ['model.html', 'Model'],
-  ['circuit.html', 'Circuit'],
+  ['model.html', 'Model', 'model'],
+  ['circuit.html', 'Circuit', 'circuit'],
+  ['electronics.html', 'Program', 'program'],
+  ['hexapod.html', 'Robot', 'robot'],
 ];
+const EXPERIMENTS = [['leg.html', 'Leg', 'leg'], ['bracket.html', 'Bracket', 'bracket']];
+const LOGO = '<path d="M7 4l9 7-7 9"/><circle cx="7" cy="4" r="2.5"/><circle cx="16" cy="11" r="2.5"/><circle cx="9" cy="20" r="2.5"/>';
 const navigation = {
   name: 'navigation',
   transformIndexHtml: {
     order: 'pre',
     handler(html, { path }) {
       const here = path === '/' ? 'index.html' : path.slice(1);
-      const links = PAGES.map(([file, name]) =>
-        `<a href="./${file}"${file === here ? ' aria-current="page"' : ''}>${name}</a>`).join('');
-      return html.replace('<!-- navigation -->', `<header class="top">
-      <span class="brand"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l9 7-7 9"/><circle cx="7" cy="4" r="2.5"/><circle cx="16" cy="11" r="2.5"/><circle cx="9" cy="20" r="2.5"/></svg><b>Fabricator</b></span>
+      const links = [...PAGES, ...EXPERIMENTS.filter(([file]) => file === here)].map(([file, name, icon]) =>
+        `<a href="./${file}"${file === here ? ' aria-current="page"' : ''}>${svgOf(icon)}<span>${name}</span></a>`).join('');
+      return html
+        .replace('<!-- icon -->', `<link rel="icon" href="./icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="manifest" href="./app.webmanifest" />`)
+        .replace('<!-- navigation -->', `<header class="top">
+      <a class="brand" href="./index.html"${here === 'index.html' ? ' aria-current="page"' : ''} aria-label="Fabricator, start page"><svg viewBox="0 0 24 24" aria-hidden="true">${LOGO}</svg><b>Fabricator</b></a>
       <nav aria-label="Pages">${links}</nav>
     </header>`);
     },
@@ -67,6 +75,6 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
     // Separate pages, so each one only downloads the engine it needs.
-    rolldownOptions: { input: ['index.html', 'hexapod.html', 'electronics.html', 'bracket.html', 'model.html', 'circuit.html'] },
+    rolldownOptions: { input: Object.keys(ENGINES) },
   },
 });

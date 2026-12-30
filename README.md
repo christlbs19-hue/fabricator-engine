@@ -1,11 +1,25 @@
 # Fabricator Engine
 
-A robot simulator in the browser. **Milestone 1: one leg with real motor limits.**
+A robotics workshop in the browser: design parts, build circuits, program a robot, and test
+it all with real physics. **[Open it](https://christlbs19-hue.github.io/fabricator-engine/)**
 
 You choose where the joints *should* be. Motor strength, gravity, friction and
 contact decide where they actually *end up*. Nothing is animated by hand.
 
-## How the parts connect
+| Page | What you do there |
+|---|---|
+| `index.html` | Start: choose what to make, or go on where you stopped |
+| `model.html` | Shape parts, test their strength, save them for 3D printing |
+| `circuit.html` | Build circuits that run, get the diagram and a circuit board |
+| `electronics.html` | Program the six-legged robot in Python |
+| `hexapod.html` | Walk with the robot |
+| `leg.html`, `bracket.html` | Two small experiments |
+
+What all pages share: `src/style.css` (look), `src/ui/icons.js` (all small pictures),
+`src/ui/firstSteps.js` (“Try it”, the first time), `src/render/studio.js` (light, shadow and
+floor of the 3D pictures) and the menu in `vite.config.js`.
+
+## How the parts connect: the leg page
 
 ```
 parts.js ──► buildModel.js ──► legSim.js ──► scene.js     (3D picture)
@@ -14,7 +28,7 @@ parts.js ──► buildModel.js ──► legSim.js ──► scene.js     (3D 
                      controls.js, pushStep.js  (target angles, limits)
 ```
 
-`main.js` starts all of this, then repeats every frame: step physics → show numbers → draw.
+`src/leg/main.js` starts all of this, then repeats every frame: step physics → show numbers → draw.
 
 | File | Job |
 |---|---|
@@ -55,6 +69,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `python/robot.py` | Helpers for your programs: `move`, `place_foot`, `stand_up`, `pressed` |
 | `python/pca9685.py` | Python driver for the servo boards |
 | `python/machine.py`, `python/_setup.py` | Stand in for the real Pico's pins and clock |
+| `simplePython.js`, `python/_simple.py` | Let ordinary programs with `time.sleep()` and `while True:` run, here and in circuits |
 | `pico.js`, `pca9685.js`, `mpu6050.js`, `wiring.js` | The virtual hardware |
 | `powerSupply.js` | Battery, wires, fuse. Its numbers are in `src/parts/power.js` |
 | `powerPanel.js` | The Power tab |
@@ -106,8 +121,7 @@ parts + wires ──► nets.js ──► simulation.js ──► solver.js (vol
 | `symbols.js`, `values.js` | The drawing of each part; reading and writing `4k7`, `100 nF` |
 | `examples.js` | 18 finished circuits |
 | `pico/device.js` | The Raspberry Pi Pico as a part: its power supply and pins |
-| `pico/virtualPico.js`, `machine.py`, `_circuit.py` | Runs real MicroPython; its pins are those of the circuit |
-| `pico/simplePython.js` | Puts `await` into ordinary programs, so that `time.sleep()` and `while True:` work |
+| `pico/virtualPico.js`, `machine.py` | Runs real MicroPython; its pins are those of the circuit |
 | `pico/runner.js`, `panel.js`, `programs.js` | Keeps programs and circuit in step; the editor; programs to start from |
 | `main.js`, `circuitView.js`, `scope.js`, `store.js` | The page: building with fingers, the graph, saving |
 | `schematic.js`, `schematicSvg.js`, `diagramPage.js`, `tidy.js` | The professional diagram, and “Tidy up” |

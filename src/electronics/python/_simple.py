@@ -1,4 +1,4 @@
-# _circuit.py — helpers for programs that were written for a real Pico. See simplePython.js.
+# _simple.py — helpers for programs that were written for a real Pico. See simplePython.js.
 import sys, asyncio, _board
 import time as _time
 
@@ -80,9 +80,6 @@ def pin_changed(id, edge):
         start(maybe(handler(pin)))
 
 
-_time.sleep = skip_sleep
-_time.sleep_ms = skip_sleep_ms
-_time.sleep_us = skip_sleep_us
 sys.modules["utime"] = _time
 
 
