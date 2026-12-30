@@ -166,10 +166,20 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   pieces can be read. At the start no body is turned: its own directions are those of the room.
 - **Motors get their force through `qfrc_applied`** in every step, from the datasheet's stall and free
   values. So they get weaker with speed and with low voltage.
+- **Circuit and machine are calculated in step** (`machineCircuit.js`): every millisecond the circuit gives
+  each motor its current and gets its speed back. So a stuck motor draws more, and the battery sags.
+  Programs get news from their sensors every 5 ms. The page waits for the program, so a slow device shows
+  slow motion (and says so), never wrong motion.
+- **Which part is which** is a list of links (`settings.links`); without one, parts of the same kind pair up in order.
+- **“Make the circuit”** gives a normal circuit: it opens on the Circuit page and can become a board.
 - **A belt isn't a part.** Two toothed pulleys in one line get a belt, unless you take it off.
 - **Menu:** Model, Circuit, Machine, Robot. Program is linked from the Robot and start pages.
 
 ## Known simplifications
+- Sensors on machines: a sound sensor misses surfaces it hits flatter than about 20°. Light sensors measure
+  what sends back the most light. No noise, no sunlight, no soft or black surfaces.
+- On the Machine page the ripple of motor currents is calculated more coarsely (mean within 1%).
+  A motor driver rests 3 ms after its voltage was too low; the real time differs by type.
 - Machines: parts don't bend while they move, gears and joints have no play, belts don't slip or stretch,
   gears only work if both turn on the same part. Own parts bump with a smooth cover if they are
   hollow-shaped. Motor inertia is an estimate (0.04 s to spin up). The magnets' pull of a stepper is ideal.
@@ -179,7 +189,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   numbers and says so. A 100,000 per second signal can't run at real speed: choose a slower one.
 - Pico in a circuit: a pin that a program reads is up to 0.06 s old, so very fast conversations between
   pins (reading a keypad row by row) don't work. Signals faster than 1000 per second are shown as
-  1000 per second. No I2C, SPI, UART. A function that sleeps can't be called inside `[… for … in …]`.
+  1000 per second. I2C works, SPI and UART don't. A function that sleeps can't be called inside `[… for … in …]`.
 - Boards: only parts with legs, two sides, no large ground area, no holes for heat. Nothing was
   ordered from a factory yet, so the first real board should be a small, cheap one.
 - Strength of own parts: one force, spread evenly over the pushed faces; held faces don't move at
@@ -205,6 +215,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The part values are plausible, not from a real datasheet.
 
 ## What I've learned
+- **A switch without a gap between on and off never stops switching.** A weak battery made the motor drivers
+  switch endlessly and the page froze. Real chips have the same cure: hysteresis and a short rest.
+- **Build test machines like a user would, then look at them.** My line sensors looked forward instead of down,
+  and all numbers looked plausible. Now the page says when a sensor sees no floor.
 - **Soft joints cheat.** MuJoCo's equality constraints gave way under load until `solimp` was set to
   0.9999. Gears then pass on the full force.
 - **Two halves of one part must never bump into each other**, or a gripper is stuck in itself.

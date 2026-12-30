@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import zlib from 'node:zlib';
 import { loadCad } from '../src/cad/loadCad.js';
+import { PARTS as CIRCUIT_PARTS } from '../src/circuit/parts.js';
 import { findParts, findSized, GROUPS, hasPicture, PARTS, partOf, SIZED_CHOICES, sizedKind, sizeOf, solidsOf, SOURCES } from '../src/library/catalogue.js';
 import { gearDistance, gearOutline } from '../src/library/gears.js';
 import { BEARINGS, SCREWS } from '../src/library/mechanics.js';
@@ -72,6 +73,10 @@ test('library: sizes in an id, and nothing for nonsense', () => {
   assert.equal(partOf('screw-m3x10').name, 'Screw M3 × 10');
   nearAll(sizeOf(partOf('bearing-608')), [22, 22, 7], 1e-9, '608');
   for (const bad of ['screw-m7x10', 'screw-m3x900', 'gear-3x1x5x3', 'gear-20x1x6x30', 'constructor-1', 'toString', 'nut-', 'screw-m3', '', 'shaft-5x1x1x1.1.1']) assert.equal(partOf(bad), null, bad);
+});
+
+test('library: a part that has a twin on the Circuit page names one that exists', () => {
+  for (const { id, circuit } of all) if (circuit) assert.ok(CIRCUIT_PARTS[circuit], `${id}: ${circuit}`);
 });
 
 test('library: search finds parts by what people call them', () => {

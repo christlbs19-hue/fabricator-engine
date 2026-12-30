@@ -182,7 +182,15 @@ export function starterProgram(plan) {
       ...(plan.switches.length ? ['any(s.value() == 0 for s in switches)'] : []),
     ];
     if (lines.length >= 2) {
-      loop.push('# Follow the line: turn to the side that sees it', `side = lines[0].value() - lines[${lines.length - 1}].value()`, bumps.length ? `if ${bumps.join(' or ')}:` : '', ...(bumps.length ? ['    drive(0)', 'else:', '    drive(45, 40 * side)'] : ['drive(45, 40 * side)']));
+      before.push('side = 0');
+      const follow = [
+        `if ${lines.map((_, i) => `lines[${i}].value()`).join(' or ')}:`,
+        `    side = lines[0].value() - lines[${lines.length - 1}].value()`,
+        '    drive(40, 35 * side)',
+        'else:',
+        '    drive(0 if side else 40, 45 * side)   # lost: turn to where it was',
+      ];
+      loop.push('# Follow the line: turn to the side that still sees it', ...(bumps.length ? [`if ${bumps.join(' or ')}:`, '    drive(0)', `el${follow[0]}`, ...follow.slice(1)] : follow));
     } else if (lines.length === 1) {
       loop.push('# Follow the edge of the line: on black to one side, on white to the other', ...(bumps.length ? [`if ${bumps.join(' or ')}:`, '    drive(0)', 'else:', '    drive(40, 30 if lines[0].value() else -30)'] : ['drive(40, 30 if lines[0].value() else -30)']));
     } else if (bumps.length) {

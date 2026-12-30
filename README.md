@@ -11,7 +11,7 @@ contact decide where they actually *end up*. Nothing is animated by hand.
 | `index.html` | Start: choose what to make, or go on where you stopped |
 | `model.html` | Shape parts, test their strength, save them for 3D printing |
 | `circuit.html` | Build circuits that run, get the diagram and a circuit board |
-| `machine.html` | Your own parts with real motors, servos and wheels: see what moves, with real physics |
+| `machine.html` | Your own parts with real motors, servos and sensors: see what moves, driven by a real circuit and program |
 | `electronics.html` | Program the six-legged robot in Python |
 | `hexapod.html` | Walk with the robot |
 | `leg.html`, `bracket.html` | Two small experiments |
@@ -134,8 +134,13 @@ Model page ──► record.js ──► assemble.js ──► machineModel.js �
 | `massOf.js`, `collide.js` | True weight and balance; simple shapes to bump with |
 | `machineModel.js`, `machineSim.js` | Turns it into MJCF, and runs it. No graphics |
 | `motors.js` | How dc motors, servos and steppers behave, from their datasheet numbers |
-| `main.js`, `motorPanel.js`, `jointPanel.js`, `worldPanel.js`, `wheels.js`, `store.js` | The page itself |
+| `rays.js`, `senses.js`, `line.js` | What the sensors feel: distance, balance, switches, angle, a line on the floor |
+| `machineCircuit.js` | Lets a circuit and the machine run in step: voltage in, current back |
+| `makeCircuit.js`, `starterProgram.js` | “Make the circuit”: wires everything to a Pico and writes the first program |
+| `circuitDrive.js`, `programPanel.js` | The Program tab |
+| `main.js`, `motorPanel.js`, `jointPanel.js`, `worldPanel.js`, `wheels.js`, `store.js` | The rest of the page |
 | `tests/machine.test.js`, `machineHelp.js` | Checks movement against formulas and datasheets |
+| `tests/machineCircuit.test.js` | Checks machines with circuits: motor formulas, sensors, a car that follows a line |
 
 ### The circuit page
 
@@ -151,15 +156,15 @@ parts + wires ──► nets.js ──► simulation.js ──► solver.js (vol
 | File in `src/circuit/` | Job |
 |---|---|
 | `parts.js` | Every part: pins, values, warnings. Start here to add one |
-| `models.js`, `solver.js` | How each part behaves, and the mathematics that solves the whole circuit |
+| `models.js`, `solver.js`, `linear.js` | How each part behaves, and the mathematics that solves the whole circuit |
 | `simulation.js` | Connects both to the page: running, measuring, breaking |
 | `symbols.js`, `values.js` | The drawing of each part; reading and writing `4k7`, `100 nF` |
 | `examples.js` | 18 finished circuits |
 | `pico/device.js` | The Raspberry Pi Pico as a part: its power supply and pins |
 | `pico/virtualPico.js`, `machine.py` | Runs real MicroPython; its pins are those of the circuit |
-| `pico/runner.js`, `panel.js`, `programs.js` | Keeps programs and circuit in step; the editor; programs to start from |
+| `pico/runs.js`, `runner.js`, `panel.js`, `programs.js` | Keeps programs and circuit in step; the editor; programs to start from |
 | `main.js`, `circuitView.js`, `scope.js`, `store.js` | The page: building with fingers, the graph, saving |
-| `schematic.js`, `schematicSvg.js`, `diagramPage.js`, `tidy.js` | The professional diagram, and “Tidy up” |
+| `schematic.js`, `schematicSvg.js`, `diagramPage.js`, `arranger.js`, `tidy.js` | The professional diagram, and “Tidy up” |
 | `board.js`, `router.js`, `autoBoard.js`, `boardPage.js`, `boardSvg.js` | Placing parts, drawing tracks, checking the distances |
 | `footprints.js`, `silk.js`, `strokeFont.js` | Holes and outlines of the real parts, and the print on the board |
 | `gerber.js`, `zip.js`, `kicadBoard.js`, `kicadSchematic.js`, `spice.js`, `partsList.js` | Files for factories, KiCad and SPICE; shopping list and advice |

@@ -9,7 +9,7 @@ import { constantsOf } from '../src/machine/motors.js';
 import { wheelsOf } from '../src/machine/wheels.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
 import { circuit } from './circuitHelp.js';
-import { Builder, car, runMachine, servoArm } from './machineHelp.js';
+import { Builder, car, lineCar, runMachine, servoArm } from './machineHelp.js';
 
 const mujoco = await loadMujoco();
 const near = (a, b, most, what = '') => assert.ok(Math.abs(a - b) <= most, `${what} is ${a}, should be ${b} ± ${most}`);
@@ -192,6 +192,27 @@ test('the circuit made for a car: it drives, sees the wall and turns away', { ti
   assert.ok(sim.data.xpos[3 * base] < far - 0.05, 'and drove away from it');
 });
 
+test('the circuit made for a car with line sensors: it follows the line all the way round', { timeout: 60_000 }, async () => {
+  const line = { id: 1, kind: 'line', at: [60, 300], size: [900, 600], radius: 180, thick: 20, still: true };
+  const { b } = lineCar();
+  const sim = new MachineSim(mujoco, b.record(), { things: [line] });
+  const { machine } = made(sim);
+  const base = sim.bodies.get(sim.assembled.pieces[0]);
+  const corners = new Set();
+  let away = 0;
+  const { state, error } = await runMachine(machine, 11.5, () => {
+    // The point between the sensors, 78 mm ahead of the middle of the plate
+    const c = sim.built.mass.get(sim.assembled.pieces[0]).centre;
+    const [x, y] = sim.pointOf(base, [78 - c[0], 0, 0].map((v) => v / 1000)).map((v) => v * 1000);
+    const [dx, dy] = [Math.abs(x - 60) - 270, Math.abs(y - 300) - 120];
+    away = Math.max(away, Math.abs(Math.hypot(Math.max(dx, 0), Math.max(dy, 0)) + Math.min(Math.max(dx, dy), 0) - 180));
+    corners.add(`${x > 60},${y > 300}`);
+  });
+  assert.equal(state, 'running', error?.text);
+  assert.equal(corners.size, 4, 'it was everywhere');
+  assert.ok(away < 40, `never further from the line than ${away} mm`);
+});
+
 test('the circuit made for a machine with one of everything works', { timeout: 60_000 }, async () => {
   const b = new Builder();
   b.plate(400, 300, 5);
@@ -199,7 +220,7 @@ test('the circuit made for a machine with one of everything works', { timeout: 6
     'line-tcrt', 'limit-switch', 'distance-infrared', 'screen-oled', 'fan-40'].forEach((id, i) => b.on(id, { point: [-170 + (i % 6) * 66, -110 + Math.floor(i / 6) * 72, 5], normal: [0, 0, 1] }, 0));
   const sim = new MachineSim(mujoco, b.record(), { stand: 'table' });
   const { machine, notes, code } = made(sim);
-  assert.deepEqual(notes, []);
+  assert.deepEqual(notes, ['There is no line to follow yet: put one on the floor under World.']);
   assert.equal(machine.motors.length, 9);
   assert.equal(machine.sensors.length, 9);
   let turned = 0;

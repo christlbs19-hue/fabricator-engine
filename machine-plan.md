@@ -39,10 +39,10 @@ exercises in tablet and phone size → look at screenshots → fix → publish �
 5. - [x] Bearings, wheels, gears and belts that pass on movement
 
 ## Section 5: mechanics and electronics together
-1. - [ ] The circuit drives the motors, and the motors feed back into the circuit (current, voltage dips)
-2. - [ ] Sensors feel the simulated world: distance, balance, switch, angle, line
-3. - [ ] “Make the circuit”: a ready wired Pico circuit with a first program for the machine you built
-4. - [ ] I2C in circuits, for the servo board, balance and distance sensors, and the screen
+1. - [x] The circuit drives the motors, and the motors feed back into the circuit (current, voltage dips)
+2. - [x] Sensors feel the simulated world: distance, balance, switch, angle, line
+3. - [x] “Make the circuit”: a ready wired Pico circuit with a first program for the machine you built
+4. - [x] I2C in circuits, for the servo board, balance and distance sensors, and the screen
 
 ## Section 6: how hard does each part work?
 1. - [ ] Own parts: live stress colours from the real forces, on the real shape

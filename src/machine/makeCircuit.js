@@ -218,6 +218,7 @@ export function makeCircuit(sim, wheels, nameOf) {
   simple('button', 'switches', '1', false);
 
   parts.find((p) => p.id === pico).values.code = starterProgram(plan);
+  if (plan.lines.length && !sim.settings.things?.some((t) => t.kind === 'line')) notes.push('There is no line to follow yet: put one on the floor under World.');
   return { circuit: { name: 'Machine', parts, wires, graph: [`${bt}.+`] }, links, notes, plan };
 }
 

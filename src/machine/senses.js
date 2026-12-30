@@ -2,7 +2,7 @@
 //
 // The names and units are those that the circuit parts expect (see circuit/modules.js):
 //   distance { metres } or { metres: null }     balance { accel: [x, y, z] g, gyro: [x, y, z] °/s }
-//   angle { angle } °    line { dark } 0 … 1    touch { pressed }    force { newton }    knob { turn } %
+//   angle { angle } °    line { dark, lost } 0 … 1; lost: no floor in sight    touch { pressed }    force { newton }    knob { turn } %
 
 import { partOf } from '../library/catalogue.js';
 import { spotOf, wayOf } from '../library/place.js';
@@ -116,7 +116,7 @@ export class Senses {
   line({ body, at, dir, sensor, piece }) {
     const [from, way] = [this.sim.pointOf(body, at), this.way(body, dir)];
     const hit = this.rays.look(from, way, { most: sensor.most, skip: piece });
-    if (!hit) return { dark: 1 }; // nothing sends its light back
+    if (!hit) return { dark: 1, lost: true }; // nothing sends its light back
     const [x, y] = from.map((v, i) => (v + way[i] * hit.metres) * 1000);
     if (hit.what !== 'floor') return { dark: 0.3 };
     // It doesn't see a point but a spot

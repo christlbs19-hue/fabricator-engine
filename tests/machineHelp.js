@@ -71,6 +71,15 @@ export function car() {
 /** Drawing on an upright face: x stays x, up is up, and "out" looks to −y. */
 export const FRONT = { origin: [0, 0, 0], x: [1, 0, 0], y: [0, 0, 1], normal: [0, -1, 0] };
 
+/** The car with two line sensors that look down, on a foot in front. */
+export function lineCar() {
+  const made = car();
+  const { b } = made;
+  b.plate(0, 0, 44, { frame: FRONT, at: [0, 22, 0], outline: [[60, 14], [92, 14], [92, 18], [64, 18], [64, 49], [60, 49]] });
+  const eyes = [1, -1].map((side) => b.on('line-tcrt', { point: [78, side * 9.5, 14], normal: [0, 0, -1] }, 'Flat'));
+  return { ...made, eyes };
+}
+
 /** A motor under a plate that turns a small gear, which turns a large one on its own shaft. */
 export function gearPair(motor = 'stepper-17') {
   const b = new Builder();

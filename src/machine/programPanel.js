@@ -22,7 +22,7 @@ const FEELS = {
   distance: ({ metres }) => (metres === null ? 'nothing near' : [metres * 100, 1, ' cm']),
   balance: ({ accel: [x, y, z] }) => [Math.atan2(Math.hypot(x, y), z) * DEG, 0, '° from level'],
   angle: ({ angle }) => [angle, 0, '°'],
-  line: ({ dark }) => (dark > 0.5 ? 'black' : 'light'),
+  line: ({ dark, lost }) => (lost ? 'sees no floor. It has to look down, less than 2 cm above it' : dark > 0.5 ? 'black' : 'light'),
   touch: ({ pressed }) => (pressed ? 'pressed' : 'free'),
   force: ({ newton }) => [newton, newton < 10 ? 2 : 1, ' N'],
   knob: ({ turn }) => [turn, 0, '%'],
