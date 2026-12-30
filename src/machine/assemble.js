@@ -1,0 +1,310 @@
+// assemble.js — finds out what a machine is: which parts hold each other, and what can move.
+//
+// The rules, in this order. A later one never locks what an earlier one lets move:
+//   1. a servo's shaft turns in its body, a bearing's ring in its other ring, and so on
+//   2. what you decided yourself
+//   3. things on shafts and in holes, carriages on rails, screws
+//   4. what lies against the arm or wheel of a motor goes along with it
+//   5. everything else that touches is fixed together
+//
+// All in mm and in the room, as the Model page left it.
+
+import { add, dot, length, sub, unit } from '../model/vec.js';
+import { wayOf, spotOf } from '../library/place.js';
+import { gearDistance } from '../library/gears.js';
+import { keyOf, piecesOf } from './pieces.js';
+import { pinInHole, touching } from './touch.js';
+
+const PRESSED = 0.15; // mm: a hole with less space than this around a shaft holds it tight
+
+export const KINDS = { fixed: 'Fixed', turns: 'Turns', slides: 'Slides', loose: 'Not joined' };
+
+/** settings.joins: { "3|5": { kind, axis? } }, what the person chose. stand: 'auto', 'table' or 'free'. */
+export function assemble(record, settings = {}) {
+  const pieces = piecesOf(record);
+  const byKey = new Map(pieces.map((p) => [p.key, p]));
+  const contacts = findContacts(pieces, settings.joins ?? {});
+  const own = pieces.filter((p) => p.half !== 'still').map((p) => ownJoint(p, byKey.get(keyOf(p.part.id))));
+  const { joints, rootOf } = join(pieces, contacts, own);
+  const groups = Map.groupBy(pieces, (p) => rootOf(p.key));
+  const real = mergeJoints(joints, rootOf);
+  const stand = standsHow(pieces, real, settings.stand);
+  const { tree, loops } = grow(pieces, contacts, real, groups, rootOf, stand);
+  return {
+    pieces, contacts, groups: [...groups.values()], joints: real, tree, loops, stand,
+    meshes: meshing(pieces, tree), stuck: joints.filter((j) => j.stuck),
+  };
+}
+
+// ---- What touches, and what that means --------------------------------------------------
+
+function findContacts(pieces, chosen) {
+  const contacts = [];
+  pieces.forEach((a, i) => {
+    for (const b of pieces.slice(i + 1)) {
+      if (a.part === b.part) continue;
+      const pin = pinInHole(a, b) ?? pinInHole(b, a);
+      const touch = touching(a, b);
+      const ride = rides(a, b) ?? rides(b, a);
+      if (!touch && !pin && !ride) continue;
+      const id = `${a.key}|${b.key}`;
+      const contact = { id, a, b, pin, ...(touch ?? { area: 0, points: [], areas: [], deep: 0 }), ...shapeOf(touch, pin) };
+      if (pin || fastens(a) || fastens(b) || (teeth(a) && teeth(b))) contact.deep = 0; // meant to be in each other
+      const auto = guess(contact, ride);
+      contacts.push({ ...contact, ...auto, auto: auto.kind, ...(chosen[id] && { ...picked(contact, chosen[id]), rank: 1 }) });
+    }
+  });
+  // Two parts on the same loose pin: the pin is their hinge, so they aren't glued together.
+  const loosePins = contacts.filter((c) => c.kind === 'turns' && c.pin);
+  for (const c of contacts) {
+    if (c.rank !== 4 || c.kind !== 'fixed') continue;
+    const on = (piece) => loosePins.flatMap((x) => (x.a === piece ? [x.b] : x.b === piece ? [x.a] : []));
+    if (on(c.a).some((p) => p !== c.b && on(c.b).includes(p))) Object.assign(c, { kind: 'loose', auto: 'loose', why: 'They share a loose shaft.' });
+  }
+  return contacts;
+}
+
+/** Middle and main direction of a contact: straight out of a flat one, along a pin. */
+function shapeOf(touch, pin) {
+  if (pin) return { at: pin.at, axis: pin.axis };
+  if (!touch) return {};
+  const all = touch.areas.reduce((s, a) => s + a, 0) || 1;
+  const at = [0, 1, 2].map((i) => touch.points.reduce((s, p, k) => s + p[i] * touch.areas[k], 0) / all);
+  const spread = [0, 1, 2].map((i) => [0, 1, 2].map((j) => touch.points.reduce((s, p, k) => s + (p[i] - at[i]) * (p[j] - at[j]) * touch.areas[k], 0) / all));
+  const [flat, , long] = directions(spread);
+  return { at, axis: flat, long };
+}
+
+/** The three main directions of a cloud of points, from its thinnest to its longest (Jacobi). */
+function directions(m) {
+  const a = m.map((r) => [...r]);
+  const v = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (let round = 0; round < 12; round++) {
+    for (const [p, q] of [[0, 1], [0, 2], [1, 2]]) {
+      if (Math.abs(a[p][q]) < 1e-12) continue;
+      const t = 0.5 * Math.atan2(2 * a[p][q], a[p][p] - a[q][q]);
+      const [c, s] = [Math.cos(t), Math.sin(t)];
+      for (let k = 0; k < 3; k++) [a[k][p], a[k][q]] = [c * a[k][p] + s * a[k][q], c * a[k][q] - s * a[k][p]];
+      for (let k = 0; k < 3; k++) [a[p][k], a[q][k]] = [c * a[p][k] + s * a[q][k], c * a[q][k] - s * a[p][k]];
+      for (let k = 0; k < 3; k++) [v[k][p], v[k][q]] = [c * v[k][p] + s * v[k][q], c * v[k][q] - s * v[k][p]];
+    }
+  }
+  return [0, 1, 2].sort((i, j) => a[i][i] - a[j][j]).map((i) => unit([v[0][i], v[1][i], v[2][i]]));
+}
+
+/** A carriage on its rail, or a sliding bearing on a rod. */
+function rides(a, b) {
+  if (a.half !== 'still' || !a.card?.rides) return null;
+  const along = wayOf(a.place, a.card.rides.guide ? [1, 0, 0] : [0, 0, 1]);
+  if (a.card.rides.guide) {
+    if (b.card?.guide?.type !== a.card.rides.guide) return null;
+    const axis = wayOf(b.place, b.card.guide.axis);
+    const between = sub(a.place.at, b.place.at);
+    const t = dot(between, axis);
+    if (Math.abs(dot(axis, along)) < 0.999 || length(add(between, axis, -t)) > 6) return null;
+    const room = (b.card.guide.length - 45.4) / 2;
+    return { axis, at: a.place.at, range: [-room - t, room - t] };
+  }
+  const pin = pinInHole(b, a);
+  if (!pin || Math.abs(pin.space) > 0.6) return null;
+  const rod = b.card?.shaft && b.solids[0];
+  const t = rod ? dot(sub(pin.at, spotOf(b.place, rod.from)), pin.axis) : 0;
+  const half = pin.length / 2;
+  return { axis: pin.axis, at: pin.at, spin: true, range: rod ? [half - t, rod.length - half - t] : [-20, 20] };
+}
+
+const fastens = (p) => p.card?.screw || p.card?.nut;
+const teeth = (p) => p.card?.gear ?? p.card?.rack;
+
+function guess({ a, b, pin, area }, ride) {
+  if (ride) return { kind: 'slides', rank: 2, ...ride };
+  if (fastens(a) || fastens(b)) return { kind: 'fixed', rank: 3 };
+  if (teeth(a) && teeth(b)) return { kind: 'loose', rank: 0, why: 'Their teeth pass on the movement.' };
+  if (pin) {
+    const [ownHole, turning] = [a.mesh || b.mesh, [a, b].some((p) => p.half === 'moves')];
+    if ([a, b].some((p) => p.card?.pulley && !/teeth/.test(p.card.name))) return { kind: 'turns', rank: 2, why: 'A smooth pulley turns on its shaft.' };
+    // A shaft in a wide hole turns; a motor's shaft is pressed or glued into what it moves.
+    if (ownHole && !turning && !rolls(a) && !rolls(b) && pin.space >= PRESSED) return { kind: 'turns', rank: 2, why: `The hole is ${pin.space.toFixed(1)} mm wider.` };
+    return { kind: 'fixed', rank: turning && ownHole ? 3.5 : 2 };
+  }
+  return area > 0 ? { kind: 'fixed', rank: 4 } : { kind: 'loose', rank: 4 };
+}
+const rolls = (p) => Boolean(p.card?.bearing);
+
+function picked(contact, { kind, along }) {
+  const axes = { out: contact.axis, long: contact.long, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+  const axis = axes[along ?? (kind === 'slides' && !contact.pin ? 'long' : 'out')] ?? contact.axis;
+  return { kind, axis, range: null, spin: false, why: 'You chose this.' };
+}
+
+/** Between the two halves of one real part. */
+function ownJoint(b, a) {
+  const { moves, motor } = b.card;
+  const axis = wayOf(b.place, unit(moves.axis)).map((v) => (b.half === 'twin' ? -v : v));
+  const kind = moves.ball ? 'ball' : moves.slides ? 'slides' : 'turns';
+  const range = moves.slides ?? (motor?.range ? [-motor.range / 2, motor.range / 2] : null);
+  return { id: b.key, a, b, kind, axis, at: spotOf(b.place, moves.at), range, own: b.card, spring: moves.spring, rank: 0 };
+}
+
+// ---- Joining them -----------------------------------------------------------------------
+
+function join(pieces, contacts, own) {
+  const parent = new Map(pieces.map((p) => [p.key, p.key]));
+  const rootOf = (k) => { while (parent.get(k) !== k) k = parent.get(k); return k; };
+  const joints = [...own];
+  const moves = (k) => k === 'turns' || k === 'slides';
+  joints.push(...contacts.filter((c) => moves(c.kind)));
+  /** Would this take away a movement that is meant to be there? */
+  const locks = (a, b) => joints.some((j) => { const [x, y] = [rootOf(j.a.key), rootOf(j.b.key)]; return (x === a && y === b) || (x === b && y === a); });
+  const glue = (c, force = false) => {
+    const [a, b] = [rootOf(c.a.key), rootOf(c.b.key)];
+    if (a === b) return true;
+    if (!force && locks(a, b)) return false;
+    parent.set(a, b);
+    return true;
+  };
+  const fixed = contacts.filter((c) => c.kind === 'fixed').sort((x, y) => x.rank - y.rank || y.area - x.area);
+  const rubs = (c) => Object.assign(c, { kind: 'loose', why: 'They only touch: if they were fixed, something couldn’t move.' });
+  const waiting = [];
+  for (const c of fixed.filter((x) => x.rank < 4)) {
+    // A motor's shaft that sticks through the plate which holds the motor: only a passage.
+    const [m, plate] = c.a.half === 'moves' ? [c.a, c.b] : [c.b, c.a];
+    if (c.rank === 3.5 && holdsBody(contacts, m, plate, c)) { rubs(c); c.why = 'The shaft only passes through here.'; continue; }
+    if (!glue(c, c.rank === 1)) rubs(c);
+  }
+  // What lies against something that moves goes along with it …
+  const moving = new Set(own.filter((j) => !j.own.moves.free).map((j) => j.b));
+  for (const c of fixed.filter((x) => x.rank === 4)) {
+    const with_ = [...moving].find((m) => [c.a, c.b].some((p) => rootOf(p.key) === rootOf(m.key)));
+    if (!with_) { waiting.push(c); continue; }
+    const other = rootOf(c.a.key) === rootOf(with_.key) ? c.b : c.a;
+    if (holdsBody(contacts, with_, other, c)) { waiting.push(c); continue; }
+    if (!glue(c)) rubs(c);
+  }
+  // … and the rest is held by what it touches most.
+  for (const c of waiting) if (!glue(c)) rubs(c);
+  for (const j of joints) j.stuck = rootOf(j.a.key) === rootOf(j.b.key);
+  return { joints, rootOf };
+}
+
+/** Does this piece carry the motor's body, much more than it touches its shaft? In a wide hole, a bit more is enough. */
+function holdsBody(contacts, moving, piece, contact) {
+  const body = contacts.find((c) => [c.a, c.b].includes(piece) && [c.a, c.b].some((p) => p.part === moving.part && p.half === 'still'));
+  return Boolean(body) && body.kind !== 'loose' && body.area > (contact.pin?.space >= PRESSED ? 1 : 3) * contact.area;
+}
+
+/** Two bearings on one shaft are one joint. Two rails side by side too. */
+function mergeJoints(joints, rootOf) {
+  const kept = [];
+  const strength = (j) => (j.own?.motor ? 0 : j.own ? 1 : 2);
+  for (const j of joints.filter((x) => !x.stuck).sort((x, y) => strength(x) - strength(y))) {
+    const pair = [rootOf(j.a.key), rootOf(j.b.key)];
+    const same = kept.find((k) => {
+      if (k.kind !== j.kind || k.kind === 'ball' || !pair.includes(rootOf(k.a.key)) || !pair.includes(rootOf(k.b.key))) return false;
+      if (Math.abs(dot(k.axis, j.axis)) < 0.999) return false;
+      const between = sub(j.at, k.at);
+      return j.kind === 'slides' || length(add(between, k.axis, -dot(between, k.axis))) < 0.6;
+    });
+    if (!same) { kept.push({ ...j, also: [] }); continue; }
+    same.also.push(j);
+    if (j.kind === 'slides') {
+      const off = sub(j.at, same.at);
+      if (length(add(off, same.axis, -dot(off, same.axis))) > 1) same.spin = false; // a second rod next to it
+      const range = dot(same.axis, j.axis) > 0 ? j.range : j.range && [-j.range[1], -j.range[0]];
+      if (range && same.range) same.range = [Math.max(range[0], same.range[0]), Math.min(range[1], same.range[1])];
+    }
+  }
+  return kept;
+}
+
+// ---- From the ground up -------------------------------------------------------------------
+
+/** Wheels, or nothing that moves: it stands free. An arm is screwed to the table. */
+function standsHow(pieces, joints, wish = 'auto') {
+  if (wish !== 'auto') return wish;
+  return pieces.some((p) => p.card?.roll || p.card?.moves?.ball) || !joints.length ? 'free' : 'table';
+}
+
+const heavy = (piece) => (piece.half === 'still' ? piece.card?.mass ?? (piece.part.volume ?? 0) * 1.24e-3 : 0);
+const isBody = (piece) => piece.half === 'still';
+
+/**
+ * Every piece hangs on one other: rigidly, or with a joint. Joints that would close a ring are
+ * returned apart, as loops.
+ */
+function grow(pieces, contacts, joints, groups, rootOf, stand) {
+  const floor = Math.min(...pieces.map((p) => p.box.min[2]));
+  const weight = (list) => list.reduce((s, p) => s + heavy(p), 0);
+  const low = (list) => list.some((p) => p.box.min[2] < floor + 0.5);
+  const order = [...groups.keys()].sort((x, y) => {
+    const [a, b] = [groups.get(x), groups.get(y)];
+    return b.some(isBody) - a.some(isBody) || (stand === 'table' ? low(b) - low(a) : 0) || weight(b) - weight(a);
+  });
+  const tree = [];
+  const placed = new Set(); // groups
+  const loops = [];
+  const used = new Set();
+  const lay = (root, link, parent) => { // one rigid group, from the piece that carries it
+    const mine = new Set(groups.get(rootOf(root.key)));
+    placed.add(rootOf(root.key));
+    tree.push({ piece: root, parent, link });
+    const done = new Set([root]);
+    const holding = contacts.filter((c) => c.kind === 'fixed' && mine.has(c.a) && mine.has(c.b));
+    while (done.size < mine.size) {
+      const next = holding.filter((c) => done.has(c.a) !== done.has(c.b)).sort((x, y) => strong(y) - strong(x))[0];
+      if (!next) break;
+      const [from, to] = done.has(next.a) ? [next.a, next.b] : [next.b, next.a];
+      tree.push({ piece: to, parent: from, link: next });
+      done.add(to);
+    }
+  };
+  const strong = (c) => (fastens(c.a) || fastens(c.b) ? 0.001 : 1) * (c.area + 0.1 + (c.pin ? 1000 : 0));
+  for (const first of order) {
+    if (placed.has(first)) continue;
+    const list = groups.get(first);
+    const best = [...list].sort((a, b) => isBody(b) - isBody(a) || (stand === 'table' ? (b.box.min[2] < floor + 0.5) - (a.box.min[2] < floor + 0.5) : 0) || heavy(b) - heavy(a))[0];
+    lay(best, null, null);
+    for (;;) {
+      const open = joints.filter((j) => !used.has(j) && placed.has(rootOf(j.a.key)) !== placed.has(rootOf(j.b.key)));
+      if (!open.length) break;
+      const j = open.find((x) => x.own?.motor) ?? open.find((x) => x.own) ?? open[0];
+      used.add(j);
+      const turnedRound = placed.has(rootOf(j.b.key));
+      lay(turnedRound ? j.a : j.b, { ...j, back: turnedRound }, turnedRound ? j.b : j.a);
+    }
+  }
+  for (const j of joints) if (!used.has(j)) loops.push(j);
+  return { tree, loops };
+}
+
+// ---- Teeth --------------------------------------------------------------------------------
+
+/** Pairs of gears (or a gear and a rack) whose teeth are in each other: { a, b, ratio }. */
+function meshing(pieces, tree) {
+  const found = [];
+  const toothed = pieces.filter((p) => p.card?.gear || p.card?.rack);
+  toothed.forEach((a, i) => {
+    for (const b of toothed.slice(i + 1)) {
+      const [g, r] = a.card.gear ? [a, b] : [b, a];
+      if (!g.card.gear) continue;
+      const [one, two] = [teeth(g), teeth(r)];
+      if (Math.abs(one.size - two.size) > 1e-6 || Math.abs(dot(g.place.z, r.place.z)) < 0.999) continue;
+      const between = sub(r.place.at, g.place.at);
+      const up = dot(between, g.place.z);
+      const other = dot(g.place.z, r.place.z) > 0 ? [up, up + two.width] : [up - two.width, up];
+      if (Math.min(one.width, other[1]) - Math.max(0, other[0]) < 0.2) continue; // above each other
+      if (r.card.gear) {
+        const far = length(add(between, g.place.z, -up));
+        const right = gearDistance(one.teeth, two.teeth, one.size);
+        if (far < right - 0.5 * one.size || far > right + 0.8 * one.size) continue;
+        found.push({ a: g, b: r, off: far - right });
+      } else {
+        const out = -dot(between, r.place.y) - (one.teeth * one.size) / 2; // the rack's teeth point along its y
+        const along = -dot(between, r.place.x);
+        if (Math.abs(out) > 0.8 * one.size || Math.abs(along) > (two.teeth * two.size * Math.PI) / 2 + one.size) continue;
+        found.push({ a: g, b: r, off: out });
+      }
+    }
+  });
+  return found;
+}

@@ -1,0 +1,204 @@
+// machineSim.js — lets a machine run, with real physics and no graphics.
+//
+// The rule is that of the walking robot: we only set voltages and targets. If something moves is
+// decided by torque, weight, friction and what is in the way. Only reset() sets positions.
+
+import { assemble } from './assemble.js';
+import { buildMachine, coversXML } from './machineModel.js';
+import { currentOf, servoVolts, stepperTorque } from './motors.js';
+
+const RPM = (2 * Math.PI) / 60;
+const DEEP = -1e-4;       // m: pieces that start further inside each other than this never bump
+const FINGER = 7;         // how fast the thing follows your finger, 1/s … squared it is the spring
+const STRONGEST = 4;      // your finger pulls with at most this many times the weight of the machine
+
+export class MachineSim {
+  /** settings: joins, stand, materials, things (see assemble.js and machineModel.js). */
+  constructor(mujoco, record, settings = {}) {
+    this.mj = mujoco;
+    this.record = record;
+    this.settings = settings;
+    this.assembled = assemble(record, settings);
+    const own = record.parts.filter((p) => !p.real);
+    this.covers = new Map(own.length ? this.coversOf(own) : []);
+    this.slope = 0;
+    this.grip = 1;
+    this.build();
+  }
+
+  coversOf(own) {
+    const model = this.mj.MjModel.from_xml_string(coversXML(own));
+    const mass = Array.from(model.body_mass);
+    model.delete();
+    return own.map((p, i) => [p.id, mass[i + 1]]);
+  }
+
+  /** Make the physics model anew: after a change of joints, materials or things around. */
+  build() {
+    const { mj, assembled, settings } = this;
+    const steppers = assembled.joints.some((j) => j.own?.motor?.type === 'stepper');
+    const options = { ...settings, covers: this.covers, step: steppers ? 0.0005 : 0.001 };
+    let built = buildMachine(assembled, options);
+    let model = mj.MjModel.from_xml_string(built.xml);
+    let data = new mj.MjData(model);
+    mj.mj_forward(model, data);
+    const apart = this.insideEachOther(model, data);
+    if (apart.length) {
+      model.delete(); data.delete();
+      built = buildMachine(assembled, { ...options, apart });
+      model = mj.MjModel.from_xml_string(built.xml);
+      data = new mj.MjData(model);
+    }
+    this.delete();
+    Object.assign(this, { built, model, data, time: 0 });
+    const id = (type, name) => mj.mj_name2id(model, type.value, name);
+    const T = mj.mjtObj;
+    this.bodies = new Map([...built.names].map(([piece, name]) => [piece, id(T.mjOBJ_BODY, name)]));
+    this.things = new Map((settings.things ?? []).map((t) => [t.id, id(T.mjOBJ_BODY, `t${t.id}`)]));
+    this.joints = built.joints.map((j) => { const k = id(T.mjOBJ_JOINT, j.name); return { ...j, at: model.jnt_qposadr[k], dof: model.jnt_dofadr[k] }; });
+    this.drives = this.joints.filter((j) => j.motor).map((j) => drive(j));
+    this.weight = Array.from(this.bodies.values(), (b) => model.body_mass[b]).reduce((a, b) => a + b, 0) * 9.81;
+    this.baseGrip = Array.from(model.geom_friction);
+    this.setSlope(this.slope);
+    this.setGrip(this.grip);
+    this.reset();
+  }
+
+  insideEachOther(model, data) {
+    const names = [...buildNames(this.assembled)];
+    const found = new Map();
+    const { contact } = data;
+    for (let i = 0; i < data.ncon; i++) {
+      const c = contact.get(i);
+      const [a, b] = [c.geom1, c.geom2].map((g) => model.geom_bodyid[g] - 1);
+      if (c.dist < DEEP && a >= 0 && b >= 0) {
+        const pair = [a, b].map((k) => names[this.mjOrder(model, k + 1)]);
+        if (pair[0] && pair[1]) found.set(pair.join(), pair);
+      }
+      c.delete?.();
+    }
+    return [...found.values()];
+  }
+
+  /** The number in the name of a body: "p12" → 12. */
+  mjOrder(model, body) { const name = this.mj.mj_id2name(model, this.mj.mjtObj.mjOBJ_BODY.value, body); return name?.[0] === 'p' ? Number(name.slice(1)) : -1; }
+
+  delete() { this.model?.delete(); this.data?.delete(); this.model = this.data = null; }
+
+  reset() {
+    this.mj.mj_resetData(this.model, this.data);
+    this.mj.mj_forward(this.model, this.data);
+    this.time = 0;
+    this.pull = null;
+    for (const d of this.drives) d.reset();
+  }
+
+  // ---- What you can set ---------------------------------------------------------------------
+
+  /** The ground leans over, in degrees. WHY turning gravity instead: the floor can stay as it is. */
+  setSlope(degrees) {
+    this.slope = degrees;
+    const a = (degrees * Math.PI) / 180;
+    const { gravity } = this.model.opt;
+    [gravity[0], gravity[1], gravity[2]] = [9.81 * Math.sin(a), 0, -9.81 * Math.cos(a)];
+  }
+
+  /** 1 is a normal floor, 0.1 is ice. */
+  setGrip(share) {
+    this.grip = share;
+    const { geom_friction } = this.model;
+    for (let g = 0; g < this.model.ngeom; g++) geom_friction[3 * g] = this.baseGrip[3 * g] * share;
+  }
+
+  /** Your finger holds a body at a point (in its own directions, m) and pulls it to a place. */
+  grab(body, point) { this.pull = { body, point, goal: null }; }
+  moveFinger(goal) { if (this.pull) this.pull.goal = goal; }
+  letGo() {
+    if (this.pull) this.data.xfrc_applied.fill(0);
+    this.pull = null;
+  }
+
+  // ---- Time -----------------------------------------------------------------------------------
+
+  /** each: called after every step, for circuits and measuring. */
+  advance(seconds, each) {
+    const { model, data, mj, drives } = this;
+    const dt = model.opt.timestep;
+    const steps = Math.max(1, Math.round(seconds / dt));
+    for (let i = 0; i < steps; i++) {
+      const { qpos, qvel, qfrc_applied: force } = data;
+      for (const d of drives) force[d.dof] = d.force(qpos[d.at], qvel[d.dof], dt);
+      if (this.pull?.goal) this.drag();
+      mj.mj_step(model, data);
+      this.time += dt;
+      each?.(dt);
+    }
+  }
+
+  drag() {
+    const { data, model, pull: { body, point, goal } } = this;
+    const p = this.pointOf(body, point);
+    const v = data.cvel.subarray(6 * body, 6 * body + 6); // turning, then moving at the centre of its tree
+    const root = data.subtree_com.subarray(3 * model.body_rootid[body], 3 * model.body_rootid[body] + 3);
+    const r = p.map((x, i) => x - root[i]);
+    const speed = [v[3] + v[1] * r[2] - v[2] * r[1], v[4] + v[2] * r[0] - v[0] * r[2], v[5] + v[0] * r[1] - v[1] * r[0]];
+    const mass = this.weight / 9.81;
+    let f = p.map((x, i) => mass * (FINGER ** 2 * 4 * (goal[i] - x) - 4 * FINGER * speed[i]));
+    const size = Math.hypot(...f);
+    const most = STRONGEST * this.weight;
+    if (size > most) f = f.map((x) => (x * most) / size);
+    const centre = data.xipos.subarray(3 * body, 3 * body + 3);
+    const arm = p.map((x, i) => x - centre[i]);
+    data.xfrc_applied.set([...f, arm[1] * f[2] - arm[2] * f[1], arm[2] * f[0] - arm[0] * f[2], arm[0] * f[1] - arm[1] * f[0]], 6 * body);
+    this.pull.force = Math.min(size, most);
+  }
+
+  /** Where a point of a body is now. */
+  pointOf(body, [x, y, z]) {
+    const { xpos, xmat } = this.data;
+    return [0, 1, 2].map((i) => xpos[3 * body + i] + xmat[9 * body + 3 * i] * x + xmat[9 * body + 3 * i + 1] * y + xmat[9 * body + 3 * i + 2] * z);
+  }
+
+  /** Something went wrong in the sums: much too fast, or not a number. */
+  get lost() {
+    const { qvel } = this.data;
+    for (let i = 0; i < qvel.length; i++) if (!(Math.abs(qvel[i]) < 1e5)) return true;
+    return false;
+  }
+}
+
+const buildNames = (assembled) => assembled.pieces.map((_, i) => `p${i}`);
+
+/** What makes a motor push. command: what the person or the circuit asks for. */
+function drive(info) {
+  const { motor, constants } = info;
+  const kind = motor.type === 'servo' && motor.round ? 'round' : motor.type;
+  const d = {
+    ...info, kind, id: info.joint.b.part.id, name: info.joint.b.name,
+    command: 0,     // dc, round: −1 … 1. servo: where to go, rad (gripper: m). stepper: rad/s. solenoid: 0 or 1
+    volts: motor.volts, // of its supply
+    amps: 0, torque: 0, speed: 0, angle: 0, on: true,
+    /** Set by a circuit: the current that really flows, instead of the command. */
+    current: null,
+    reset() { Object.assign(d, { command: kind === 'servo' ? d.rest : 0, amps: 0, torque: 0, field: 0, current: null }); },
+    force(angle, speed, dt) {
+      d.angle = angle; d.speed = speed;
+      if (kind === 'stepper') {
+        d.field += d.command * dt;
+        d.amps = d.on ? motor.amps : 0;
+        return d.torque = d.on ? stepperTorque(motor, d.field - angle, speed) : 0;
+      }
+      if (kind === 'solenoid') { d.amps = d.command * (motor.volts / motor.ohms); return d.torque = -motor.force * d.command; }
+      if (d.current !== null) d.amps = d.current;
+      else if (!d.on) d.amps = 0;
+      else if (kind === 'servo') d.amps = currentOf(constants, servoVolts(constants, d.command - angle, speed, d.volts, motor.linear), speed);
+      else d.amps = d.command ? currentOf(constants, d.command * d.volts, speed) : 0;
+      if (kind === 'servo' && Math.abs(d.command - angle) < 0.004 && Math.abs(d.amps) < 1e-6) d.amps = 0;
+      return d.torque = constants.pull * d.amps;
+    },
+  };
+  d.rest = 0;
+  d.field = 0;
+  d.fastest = kind === 'stepper' ? (motor.most ?? (1000 * 200) / motor.steps) * RPM : null;
+  return d;
+}
