@@ -12,9 +12,10 @@ import { SketchPad } from './sketchPad.js';
 import { ToolPanel } from './toolPanel.js';
 import { LiveMirror } from './liveMirror.js';
 import { saveModel, loadModel } from './storage.js';
-import { flatFrame } from './vec.js';
+import { add, flatFrame } from './vec.js';
+import { DRAW_NOTES, SHAPES, shapeInputs } from './drawPanel.js';
+import { inWords, measureTool } from './measureTool.js';
 import * as tools from './tools.js';
-import { numberField } from '../ui/numberField.js';
 import { setupChoice } from '../ui/choice.js';
 import { saveFile } from '../ui/saveFile.js';
 import { keepOffline } from '../ui/keepOffline.js';
@@ -34,7 +35,7 @@ let snap = 1;            // mm
 let pick = 'faces';      // or 'parts'
 let choice = null;       // see ModelScene.showChoice
 let tool = null;         // the open tool, see tools.js
-let drawingOn = null;    // { frame, part } while drawing
+let drawingOn = null;    // { frame, part, spin } while drawing
 let live = null;          // the live mirror, see liveMirror.js
 let working = false;     // a step is being done
 
@@ -55,6 +56,7 @@ function openTool(next) {
   tool = next;
   panel.show(tool);
   panel.fail(null);
+  scene.highlight.visible = !tool?.hidesChoice;
   if (tool) document.querySelector('.panel').scrollTop = 0;
   showArrows();
   tryTool();
@@ -81,13 +83,16 @@ function changeTool(values, key) {
   if (tool.choices?.some((c) => c.key === key)) panel.show(tool);
   if (choice?.face !== undefined && tool.distance !== undefined) moveHighlight();
   scene.redraw();
-  showMirror();
+  showGuides();
   tryTool();
 }
 
-/** The mirror of the open tool, or else the live one. */
-function showMirror() {
+/** Blue helpers: the mirror of the open tool or else the live one, and a line to spin around. */
+function showGuides() {
   scene.showMirror(tool?.title === 'Mirror' ? tool.plane : live.plane);
+  const { frame, spin } = drawingOn ?? {};
+  const upright = spin && [-150, 150].map((v) => add(frame.origin, frame.y, v));
+  scene.showLine(tool?.line ?? upright ?? null);
 }
 
 /** The chosen face moves along at once; the exact shape follows when it is ready. */
@@ -99,7 +104,7 @@ function moveHighlight() {
 async function tryTool() {
   const mine = tool;
   const step = live.apply(tool?.step() ?? null);
-  panel.setReady(step !== null);
+  panel.setReady(step !== null || Boolean(tool?.passive));
   link.dropPreviews();
   if (!step) {
     panel.fail(null);
@@ -127,7 +132,8 @@ async function finishTool() {
   if (working) return false;
   const step = live.apply(tool?.step());
   if (!step) {
-    openTool(null);
+    if (tool?.passive) choose(null);
+    else openTool(null);
     return true;
   }
   return change('commit', { step }, (message) => panel.fail(message));
@@ -181,7 +187,36 @@ function choose(next) {
   else openTool(null);
 }
 
+/** Measuring: the first two taps choose, the third starts again. */
+async function measureTap(hit) {
+  const mine = tool;
+  if (!hit) return;
+  if (tool.picks.length === 2) tool.picks = [];
+  tool.picks.push(pick === 'parts' ? { part: hit.part } : hit);
+  const { picks } = tool;
+  scene.showChoices(picks.map(({ part, face, edge }) => {
+    if (face !== undefined) return { part, face };
+    return edge === undefined ? { parts: [part] } : { part, edges: [edge] };
+  }));
+  Object.assign(tool, { result: 'Now tap the second thing.', line: null });
+  if (picks.length === 2) {
+    const [a, b] = picks;
+    try {
+      const found = await link.ask('measure', { a, b });
+      if (tool !== mine || tool.picks !== picks) return;
+      tool.result = inWords(found, a, b, picture(a.part), picture(b.part));
+      if (found.distance > 0.01) tool.line = [found.from, found.to];
+    } catch (error) {
+      tool.result = error.message;
+    }
+  }
+  if (tool !== mine) return;
+  panel.showResult(tool);
+  showGuides();
+}
+
 async function tap(spot, pointerType) {
+  if (tool?.picks) return measureTap(scene.hit(spot, pointerType, pick === 'parts'));
   // While placing a mirror, a tap on a flat face puts the mirror there.
   if (tool?.useFace) {
     const { part, face: id } = scene.hit(spot, pointerType, true) ?? {};
@@ -189,7 +224,7 @@ async function tap(spot, pointerType) {
     if (face?.kind !== 'flat') return;
     tool.useFace(face);
     panel.show(tool);
-    showMirror();
+    showGuides();
     tryTool();
     return;
   }
@@ -246,43 +281,36 @@ function listenForTaps() {
 
 const pad = new SketchPad(scene, { snap: () => snap, onChange: showDrawing });
 
-function startDrawing(frame, part, size) {
+function startDrawing(frame, part, size, spin = false) {
   openTool(null);
   scene.showChoice(null);
-  drawingOn = { frame, part };
+  drawingOn = { frame, part, spin };
+  el('draw-done').hidden = spin;
+  el('draw-spin').classList.toggle('primary', spin);
   el('draw-tool').replaceChildren();
-  setupChoice('draw-tool', [['rectangle', 'Rectangle'], ['circle', 'Circle'], ['outline', 'Outline']], 'rectangle',
-    (kind) => pad.setTool(kind));
+  setupChoice('draw-tool', SHAPES, 'rectangle', (kind) => pad.setTool(kind));
   pad.start(frame, size);
   showPanel();
+  document.querySelector('.panel').scrollTop = 0;
 }
-
-const FIELDS = {
-  rectangle: [['width', 'Width', 0.1], ['height', 'Height', 0.1], ['x', 'Middle, across'], ['y', 'Middle, up']],
-  circle: [['diameter', 'Diameter', 0.1], ['x', 'Middle, across'], ['y', 'Middle, up']],
-};
 
 /** newShape is false while only the numbers change, so typing isn't interrupted. */
 function showDrawing(from, newShape) {
-  const { shapes, outline, tool: kind } = from;
-  const last = shapes.at(-1);
-  el('draw-note').textContent = {
-    rectangle: 'Drag from corner to corner. Two fingers move and zoom.',
-    circle: 'Drag from the middle outward. Two fingers move and zoom.',
-    outline: 'Tap the corners one by one. Tap the first one again to close it.',
-  }[kind];
+  const { shapes, outline, tool: kind, problem } = from;
+  const spinNote = drawingOn?.spin ? 'Draw half of the side view, next to the blue line. ' : '';
+  el('draw-note').textContent = spinNote + DRAW_NOTES[kind];
+  el('draw-error').textContent = problem ?? '';
+  el('draw-error').hidden = !problem;
   el('draw-close').hidden = outline.length < 3;
   el('draw-undo').disabled = !shapes.length && !outline.length;
-  el('draw-done').disabled = !shapes.length;
-  if (!newShape) return;
-  const fields = (last && FIELDS[last.kind]) ?? [];
-  el('draw-inputs').replaceChildren(...fields.map(([key, label, min]) =>
-    numberField({ label, value: last[key], min, step: () => snap, onChange: (value) => pad.adjust({ [key]: value }) }).element));
+  el('draw-done').disabled = el('draw-spin').disabled = !shapes.length || Boolean(problem);
+  if (newShape) el('draw-inputs').replaceChildren(...shapeInputs(from, () => snap));
 }
 
 function stopDrawing() {
   pad.stop();
   drawingOn = null;
+  el('draw-done').hidden = false;
   showPanel();
 }
 
@@ -314,7 +342,7 @@ function describeChoice() {
 }
 
 function showPanel() {
-  showMirror();
+  showGuides();
   const [name, size] = describeChoice();
   el('chosen-name').textContent = name;
   el('chosen-size').textContent = size;
@@ -322,7 +350,7 @@ function showPanel() {
   const grams = ids.reduce((sum, id) => sum + (picture(id)?.volume ?? 0), 0) * 1e-9 * MATERIALS.pla.density * 1000;
   el('mass').textContent = `${grams.toFixed(1)} g`;
 
-  document.body.classList.toggle('tooling', Boolean(tool));
+  document.body.classList.toggle('tooling', Boolean(tool) && !tool.passive);
   el('hint').hidden = Boolean(tool);
   const drawing = drawingOn !== null;
   const several = (choice?.parts?.length ?? 0) > 1;
@@ -330,9 +358,10 @@ function showPanel() {
   el('views').hidden = el('history').hidden = drawing;
   el('usual').hidden = drawing;
   el('part-actions').hidden = !choice?.parts || Boolean(tool);
-  el('join').hidden = el('cut').hidden = !several;
+  el('join').hidden = el('cut').hidden = el('overlap').hidden = !several;
   el('cut-note').hidden = !several;
-  el('draw-here').hidden = chosenFace()?.kind !== 'flat';
+  el('draw-here').hidden = el('hollow').hidden = chosenFace()?.kind !== 'flat' || tool?.title === 'Hollow out';
+  el('measure').hidden = Boolean(tool);
   el('resize').hidden = !roundAtRim();
   el('add').hidden = Boolean(tool);
   if (!el('hint').dataset.state) say(null);
@@ -354,6 +383,10 @@ function setupButtons() {
   button('add-box', () => { choose(null); openTool(tools.boxTool(place)); });
   button('add-cylinder', () => { choose(null); openTool(tools.cylinderTool(place)); });
   button('add-drawing', () => { choose(null); startDrawing(GROUND, null, 60); });
+  // Upright, seen from the front, so that a wheel lies flat on the ground.
+  button('add-spin', () => { choose(null); startDrawing(flatFrame([place(60), 0, 0], [0, -1, 0]), null, 70, true); });
+  button('measure', () => { choose(null); openTool(measureTool()); });
+  button('hollow', () => { if (chosenFace()) openTool(tools.shellTool(choice.part, choice.face)); });
   button('draw-here', () => {
     const face = chosenFace();
     if (face) startDrawing(flatFrame(face.centre, face.normal), choice.part, Math.max(...face.size));
@@ -366,9 +399,10 @@ function setupButtons() {
   const box = () => scene.bounds(choice.parts);
   button('move', () => openTool(tools.moveTool(parts(), box(), false)));
   button('copy', () => openTool(tools.moveTool(parts(), box(), true)));
+  button('repeat', () => openTool(tools.patternTool(parts(), box())));
   button('rotate', () => openTool(tools.rotateTool(parts())));
   button('mirror', () => openTool(tools.mirrorTool(parts(), box())));
-  for (const type of ['join', 'cut', 'delete']) button(type, () => change('commit', { step: { type, parts: parts() } }));
+  for (const type of ['join', 'cut', 'overlap', 'delete']) button(type, () => change('commit', { step: { type, parts: parts() } }));
 
   const back = (what) => () => { openTool(null); change(what); };
   el('undo').addEventListener('click', () => {
@@ -381,13 +415,15 @@ function setupButtons() {
   el('draw-undo').addEventListener('click', () => pad.removeLast());
   el('draw-close').addEventListener('click', () => pad.closeOutline());
   el('draw-cancel').addEventListener('click', () => { stopDrawing(); choose(null); });
-  el('draw-done').addEventListener('click', () => {
+  const drawn = (makeTool) => () => {
     const { frame, part } = drawingOn;
     const { shapes } = pad;
     stopDrawing();
     choose(null);
-    openTool(tools.extrudeTool(frame, part, shapes));
-  });
+    openTool(makeTool(frame, part, shapes));
+  };
+  el('draw-done').addEventListener('click', drawn(tools.extrudeTool));
+  el('draw-spin').addEventListener('click', drawn(tools.revolveTool));
 
   for (const view of ['corner', 'top', 'front', 'right']) el(`view-${view}`).addEventListener('click', () => scene.look(view));
 
@@ -416,7 +452,7 @@ function setupButtons() {
   live = new LiveMirror({
     snap: () => snap,
     box: () => scene.bounds(choice?.parts ?? (choice ? [choice.part] : undefined)),
-    onChange: () => { showMirror(); tryTool(); },
+    onChange: () => { showGuides(); tryTool(); },
     copyOver: async (mirror) => {
       if (working || (tool?.step() && !await finishTool())) return;
       const chosen = choice?.parts ?? (choice ? [choice.part] : allParts());

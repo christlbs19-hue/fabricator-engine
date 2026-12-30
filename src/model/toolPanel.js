@@ -20,6 +20,7 @@ export class ToolPanel {
     el('tool-title').textContent = tool.title;
     el('tool-note').textContent = tool.note ?? '';
     el('tool-note').hidden = !tool.note;
+    this.showResult(tool);
     const inputs = [];
     for (const { key, label, options } of tool.choices ?? []) {
       const group = document.createElement('div');
@@ -42,6 +43,12 @@ export class ToolPanel {
   /** After an arrow moved: new numbers, without building everything again. */
   refresh(tool) {
     for (const [key, field] of this.fields) field.set(tool.values[key]);
+  }
+
+  /** What a tool found out, for tools that only look. */
+  showResult({ result }) {
+    el('tool-result').textContent = result ?? '';
+    el('tool-result').hidden = !result;
   }
 
   setReady(ready) {

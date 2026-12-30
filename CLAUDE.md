@@ -19,9 +19,10 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Part one: test bench with live stress map on the bracket page (**built, online**)
    - Part two: live stress in the walking robot's legs (**built, waiting for my tablet check**)
 5. Modelling tool in the style of Plasticity, modelled on how Chili3D works
-   - First version: push/pull, round/bevel, draw on faces, move/join/cut, STL and STEP (**built, waiting for my tablet check**)
-   - Mirroring: mirror on any flat face or in the middle, and live mirror (**built, waiting for my tablet check**)
-   - Next: pattern, shell, revolve, intersect, measure, slots; then pipe, sweep, loft, draft
+   - First version: push/pull, round/bevel, draw on faces, move/join/cut, STL and STEP (done)
+   - Mirroring: mirror on any flat face or in the middle, and live mirror (done)
+   - Robot parts: repeat, hollow out, spin, overlap, measure, slots, polygons (**built, waiting for my tablet check**)
+   - Next: pipe, sweep, loft, draft
    - Later: curved surfaces, stress tests on own shapes, own parts on the robot
 6. Export: 3D-print files, PCB files, parts list
 
@@ -95,6 +96,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   the old lists of parts. This page uses mm everywhere, like all CAD files.
 - **Live mirror repeats the action on the other side**, it doesn't copy half of the part, so you
   can draw on both sides at once. It refuses parts whose sides differ (`symmetry.js`).
+- **A repeat belongs to a drawn shape** (`shape.repeat`), so it can still be changed while drawing.
+  Repeating a hole that is already cut is not possible.
 - **Chili3D is only an example of how to work, never a source of code.** It is AGPL: copying
   code would put this whole project under that licence.
 
@@ -145,3 +148,5 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   `src/model/combine.js`, never call `fuse`/`cut`/`intersect` directly on parts.
 - **Don't test a solid by overlapping it with an identical copy.** The engine can get that wrong
   for a good solid. Cut it into blocks and add those up instead.
+- **The engine's hollow-out never says when walls don't fit:** it returns the old shape or nonsense.
+  `hollow()` in `modeler.js` checks volume, outside size and soundness.

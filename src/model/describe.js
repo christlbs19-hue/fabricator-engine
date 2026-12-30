@@ -8,7 +8,7 @@ const tidy = (v) => Math.round(v * 1e4) / 1e4; // hides rounding dust
 
 export function describe(cad, shape) {
   const mesh = shape.mesh(FINENESS);
-  const lines = shape.meshEdges(FINENESS);
+  const lines = withoutSeams(shape, shape.meshEdges(FINENESS));
   const faces = new Map(shape.faces.map((f) => [f.hashCode, f]));
   const edges = new Map(shape.edges.map((e) => [e.hashCode, e]));
   const [min, max] = shape.boundingBox.bounds;
@@ -29,6 +29,25 @@ export function describe(cad, shape) {
   };
 }
 
+/**
+ * Round walls have a seam where the surface begins and ends. The engine calls that an edge,
+ * but it is no real one: nothing to round there, and tapping it would only confuse.
+ * We know it because it belongs to one face only.
+ */
+function withoutSeams(shape, { lines, edgeGroups }) {
+  const faces = new Map();
+  for (const face of shape.faces) {
+    for (const id of new Set(face.edges.map((e) => e.hashCode))) faces.set(id, (faces.get(id) ?? 0) + 1);
+  }
+  const kept = { lines: [], edgeGroups: [] };
+  for (const { start, count, edgeId } of edgeGroups) {
+    if (faces.get(edgeId) === 1) continue;
+    kept.edgeGroups.push({ start: kept.lines.length / 3, count, edgeId });
+    for (let i = 3 * start; i < 3 * (start + count); i++) kept.lines.push(lines[i]);
+  }
+  return kept;
+}
+
 function pointsOf({ vertices, triangles }, start, count) {
   const used = new Set(triangles.slice(start, start + count));
   return [...used].map((n) => vertices.slice(3 * n, 3 * n + 3));
@@ -40,7 +59,7 @@ export function describeFace(face, points) {
     const normal = face.normalAt().toTuple().map(tidy);
     // The middle of the outline, not of the material: a new hole must not move it.
     const rough = flatFrame(points[0], normal);
-    const flat = points.map((p) => toFrame(rough, p));
+    const flat = [...points.map((p) => toFrame(rough, p)), ...circleLimits(face, rough)];
     const [u, v] = [0, 1].map((i) => flat.map((p) => p[i]));
     const [u0, u1, v0, v1] = [Math.min(...u), Math.max(...u), Math.min(...v), Math.max(...v)];
     const origin = fromFrame(rough, [(u0 + u1) / 2, (v0 + v1) / 2]).map((x) => Math.round(x * 100) / 100);
@@ -50,6 +69,16 @@ export function describeFace(face, points) {
   }
   const round = face.geomType === 'CYLINDRE' && describeRound(face);
   return round || { kind: 'other' };
+}
+
+/** The triangles cut the corners of circles a little. Their outermost points, exactly. */
+function circleLimits(face, frame) {
+  return face.edges.filter((e) => e.geomType === 'CIRCLE' && e.isClosed).flatMap((e) => {
+    const [a, b] = [0, 0.5].map((t) => toFrame(frame, e.pointAt(t).toTuple()));
+    const [x, y] = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+    const r = Math.hypot(a[0] - b[0], a[1] - b[1]) / 2;
+    return [[x - r, y], [x + r, y], [x, y - r], [x, y + r]];
+  });
 }
 
 function describeRound(face) {

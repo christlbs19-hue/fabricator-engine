@@ -10,7 +10,7 @@ export function numberField({ label, unit = 'mm', value, step = 1, min = -Infini
     id: `field-${label.toLowerCase().replace(/\W+/g, '-')}`,
   });
   name.htmlFor = input.id;
-  name.textContent = `${label}, ${unit}`;
+  name.textContent = unit ? `${label}, ${unit}` : label;
   let current = value;
   const show = () => { input.value = String(Math.round(current * 1000) / 1000); };
   const change = (v) => {

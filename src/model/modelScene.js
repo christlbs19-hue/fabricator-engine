@@ -59,7 +59,9 @@ export class ModelScene {
       color: 0x5aa2ff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false,
     });
     this.mirrorEdge = new THREE.LineBasicMaterial({ color: 0x5aa2ff });
-    this.scene.add(this.highlight, this.previews, this.extras, this.mirror);
+    this.line = new THREE.Group();
+    this.guideMaterial = new LineMaterial({ color: 0x5aa2ff, linewidth: 3, depthTest: false, transparent: true });
+    this.scene.add(this.highlight, this.previews, this.extras, this.mirror, this.line);
     this.look('corner', { min: [-40, -40, 0], max: [40, 40, 30] });
   }
 
@@ -135,12 +137,21 @@ export class ModelScene {
 
   /** choice: { parts: [...] } or { part, face } or { part, edges: [...] } or null */
   showChoice(choice) {
+    this.showChoices(choice ? [choice] : []);
+  }
+
+  showChoices(choices) {
     for (const child of [...this.highlight.children]) this.remove(child);
     this.highlight.position.set(0, 0, 0);
     for (const [id, { group }] of this.parts) {
-      group.children[0].material = choice?.parts?.includes(id) ? this.chosenMaterial : this.material;
+      group.children[0].material = choices.some((c) => c.parts?.includes(id)) ? this.chosenMaterial : this.material;
     }
-    const picture = this.parts.get(choice?.part)?.picture;
+    for (const choice of choices) this.markChoice(choice);
+    this.redraw();
+  }
+
+  markChoice(choice) {
+    const picture = this.parts.get(choice.part)?.picture;
     if (picture && choice.face !== undefined) {
       const { start, count } = picture.faces.find((f) => f.id === choice.face);
       const shape = new THREE.BufferGeometry();
@@ -149,10 +160,21 @@ export class ModelScene {
       shape.setIndex(new THREE.BufferAttribute(picture.triangles.slice(start, start + count), 1));
       this.highlight.add(new THREE.Mesh(shape, this.faceMaterial));
     }
-    for (const id of choice?.edges ?? []) {
+    for (const id of choice.edges ?? []) {
       const { start, count } = picture.edges.find((e) => e.id === id);
       const shape = new LineSegmentsGeometry().setPositions(picture.lines.slice(3 * start, 3 * (start + count)));
       this.highlight.add(new LineSegments2(shape, this.lineMaterial));
+    }
+  }
+
+  /** A blue line through everything: what a drawing spins around, or a measured distance. */
+  showLine(points) {
+    for (const child of [...this.line.children]) this.remove(child);
+    if (points) {
+      const shape = new LineSegmentsGeometry().setPositions(points.flat());
+      const line = new LineSegments2(shape, this.guideMaterial);
+      line.renderOrder = 9;
+      this.line.add(line);
     }
     this.redraw();
   }

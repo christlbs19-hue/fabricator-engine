@@ -12,10 +12,12 @@
 // WHY clone() so often: Replicad destroys a shape when it moves or groups it, and Undo
 // needs the old one.
 
-import { cut, join, joinHalves, overlap } from './combine.js';
+import { cut, isSound, join, joinHalves, overlap } from './combine.js';
 import { describe, describeFace } from './describe.js';
-import { areTwins, reflect, twinEdge } from './symmetry.js';
-import { add, dot, flatFrame, length, sub } from './vec.js';
+import { partPlaces, PatternError } from './pattern.js';
+import { corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
+import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
+import { add, dot, flatFrame, fromFrame, length, sub } from './vec.js';
 
 const MOST_UNDO = 40;
 const SMALLEST = 0.01; // mm
@@ -25,6 +27,8 @@ const PLAIN_ERRORS = {
   edges: 'That size doesn’t fit on this edge. Try a smaller one.',
   push: 'This face can’t move that far.',
   extrude: 'This drawing can’t become a solid. Do its lines cross?',
+  revolve: 'This drawing can’t be spun. Try another drawing or line.',
+  shell: 'These walls don’t fit. Try thinner ones.',
 };
 
 /** An error with a message that is meant for the person, not for the programmer. */
@@ -99,6 +103,7 @@ export class Modeler {
       return { parts, select };
     } catch (error) {
       if (error instanceof ModelError) throw error;
+      if (error instanceof PatternError) throw new ModelError(error.message);
       throw new ModelError(PLAIN_ERRORS[step.type] ?? 'That didn’t work. Try other values.', { cause: error });
     }
   }
@@ -264,18 +269,84 @@ export class Modeler {
       depth = -(length(sub(max, min)) + 1);
     }
     if (Math.abs(depth) < SMALLEST) return { parts: this.parts };
-    const solids = shapes.map((s) => this.sketch(s, frame).extrude(depth));
-    const tool = solids.reduce((all, s) => join(this.cad, all, s));
-    if (!target) {
-      const made = this.bothSides(tool, mirror).map((s) => this.newPart(s, 'Part'));
-      return { parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } };
+    return this.useTool(target, this.solidOf(shapes, (s) => this.sketch(s, frame).extrude(depth)), depth > 0, mirror);
+  }
+
+  /**
+   * Spin drawings around a line on their own flat place, like clay on a wheel.
+   * line: { along: 'up' | 'across', at }. angle in degrees, at most 360.
+   */
+  do_revolve({ frame, part: id = null, shapes, line, angle, cuts = false, mirror }) {
+    if (!shapes.length) throw new ModelError('Draw something first.');
+    if (Math.abs(angle) < 1 || Math.abs(angle) > 360) throw new ModelError('The angle must be between 1 and 360 degrees.');
+    const across = line.along === 'up' ? 0 : 1; // which number says how far from the line
+    for (const shape of shapes.flatMap(repeated)) {
+      const far = outlineOf(shape).map((p) => p[across] - line.at);
+      if (Math.min(...far) < -1e-6 && Math.max(...far) > 1e-6) {
+        throw new ModelError('The drawing crosses the blue line. Keep it on one side.');
+      }
     }
-    return { parts: this.shapeBy(target, tool, depth > 0, mirror) };
+    const origin = fromFrame(frame, across === 0 ? [line.at, 0] : [0, line.at]);
+    const axis = across === 0 ? frame.y : frame.x;
+    const spin = (s) => this.sketch(s, frame).revolve(axis, { origin, angle });
+    // Two shapes apart on the drawing can still meet after spinning, so join them all.
+    const tool = this.solidOf(shapes, spin, true);
+    return this.useTool(id === null ? null : this.part(id), tool, !cuts, mirror);
+  }
+
+  /** Solids of all drawings together. Far faster if we know which ones can't touch. */
+  solidOf(shapes, make, mayMeet = false) {
+    const all = shapes.flatMap(repeated);
+    if (all.length > 200) throw new ModelError('That is more than 200 shapes at once. Use fewer.');
+    const groups = (mayMeet ? [all] : groupsOf(all)).map((group) => group.map(make).reduce((sum, s) => join(this.cad, sum, s)));
+    return groups.length === 1 ? groups[0] : this.cad.makeCompound(groups);
+  }
+
+  /** Add a solid to a part or cut it out. Without a part it becomes a new one. */
+  useTool(target, tool, adds, mirror) {
+    if (target) return { parts: this.shapeBy(target, tool, adds, mirror) };
+    const made = this.bothSides(tool, mirror).map((s) => this.newPart(s, 'Part'));
+    return { parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } };
   }
 
   sketch(shape, { origin, x, normal }) {
     const plane = new this.cad.Plane(origin, x, normal);
     return drawing(this.cad, shape).sketchOnPlane(plane);
+  }
+
+  /** Hollow out a part: the chosen face becomes the opening, the outside stays as it is. */
+  do_shell({ part: id, face: faceId, thickness, mirror }) {
+    if (!(thickness >= 0.2)) throw new ModelError('Walls must be at least 0.2 mm.');
+    const part = this.part(id);
+    const { face } = this.faceOf(part, faceId);
+    if (!mirror) return { parts: this.swap(part, this.hollow(part, [face], thickness)) };
+    const other = this.otherSide(part, mirror);
+    const twin = other && twinFace(this.cad, other.shape.faces, face, mirror);
+    if (!twin) throw new ModelError(NOT_THE_SAME);
+    if (other !== part) {
+      return { parts: this.swap(other, this.hollow(other, [twin], thickness), this.swap(part, this.hollow(part, [face], thickness))) };
+    }
+    const openings = twin.hashCode === face.hashCode ? [face] : [face, twin];
+    return { parts: this.swap(part, this.hollow(part, openings, thickness)) };
+  }
+
+  hollow({ shape }, openings, thickness) {
+    const result = shape.shell({ filter: new this.cad.FaceFinder().inList(openings), thickness });
+    // With walls that don't fit, the engine changes nothing or returns nonsense. It never says so.
+    const [was, now] = [shape, result].map((s) => this.cad.measureVolume(s));
+    const outside = [shape, result].map((s) => s.boundingBox.bounds.flat());
+    const grew = outside[0].some((v, i) => Math.abs(v - outside[1][i]) > 0.01);
+    if (!(now > 0 && now < was * (1 - 1e-6)) || grew || !isSound(this.cad, result)) throw new Error('nonsense result');
+    return result;
+  }
+
+  /** Copies in a row, a grid or a circle (see pattern.js). */
+  do_pattern({ parts: ids, pattern }) {
+    const chosen = ids.map((id) => this.part(id));
+    const made = partPlaces(pattern).flatMap(({ move, angle }) => chosen.map(({ shape }) => this.newPart(
+      move ? shape.clone().translate(...move) : shape.clone().rotate(angle, pattern.centre, AXES[pattern.axis]), 'Copy')));
+    if (!made.length) return { parts: this.parts };
+    return { parts: [...this.parts, ...made], select: { parts: [...ids, ...made.map((p) => p.id)] } };
   }
 
   do_move({ parts, x, y, z, copy = false }) {
@@ -361,8 +432,39 @@ export class Modeler {
     return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
   }
 
+  /** Keep only what all chosen parts have in common. */
+  do_overlap({ parts }) {
+    const [first, ...others] = parts.map((id) => this.part(id));
+    if (!others.length) throw new ModelError('Choose at least two parts.');
+    const result = others.reduce((left, p) => overlap(this.cad, left, p.shape), first.shape);
+    if (!this.solidsOf(result).length) throw new ModelError('These parts don’t overlap.');
+    const rest = this.parts.filter((p) => !others.includes(p));
+    return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
+  }
+
   do_delete({ parts }) {
     return { parts: this.parts.filter((p) => !parts.includes(p.id)) };
+  }
+
+  // ---- Measuring ---------------------------------------------------------------
+
+  /** a and b: { part }, { part, face } or { part, edge }. Changes nothing. */
+  measure(a, b) {
+    const [one, two] = [a, b].map(({ part: id, face, edge }) => {
+      const { shape } = this.part(id);
+      if (face !== undefined) return shape.faces.find((f) => f.hashCode === face);
+      return edge === undefined ? shape : shape.edges.find((e) => e.hashCode === edge);
+    });
+    if (!one || !two) throw new ModelError('That is gone. Choose again.');
+    const finder = new (this.cad.getOC()).BRepExtrema_DistShapeShape();
+    finder.LoadS1(one.wrapped);
+    finder.LoadS2(two.wrapped);
+    finder.Perform();
+    if (!finder.IsDone() || !finder.NbSolution()) throw new ModelError('This can’t be measured.');
+    const point = (p) => [p.X(), p.Y(), p.Z()];
+    const answer = { distance: finder.Value(), from: point(finder.PointOnShape1(1)), to: point(finder.PointOnShape2(1)) };
+    finder.delete();
+    return answer;
   }
 
   // ---- Files -----------------------------------------------------------------------
@@ -423,18 +525,30 @@ function positive(...sizes) {
   if (!sizes.every((s) => s >= 0.1 && s <= 5000)) throw new ModelError('Sizes must be between 0.1 and 5000 mm.');
 }
 
-/** A flat drawing: a rectangle, a circle, or an outline of straight lines. */
+/** A flat drawing of one shape, see shapes.js. */
 function drawing(cad, shape) {
-  if (shape.kind === 'rectangle') {
-    positive(shape.width, shape.height);
-    return cad.drawRoundedRectangle(shape.width, shape.height, 0).translate(shape.x, shape.y);
-  }
   if (shape.kind === 'circle') {
     positive(shape.diameter);
     return cad.drawCircle(shape.diameter / 2).translate(shape.x, shape.y);
   }
-  if (linesCross(shape.points)) throw new ModelError('The lines of this outline cross each other.');
-  const [start, ...rest] = shape.points;
+  if (shape.kind === 'slot') {
+    positive(shape.width);
+    if (!(shape.length - shape.width >= 0.1)) throw new ModelError('A slot must be longer than it is wide.');
+    const [left, right] = slotEnds(shape);
+    const along = sub([...right, 0], [...left, 0]).map((v) => v / (shape.length - shape.width));
+    const r = shape.width / 2;
+    const at = ([x, y], u, v) => [x + r * (u * along[0] - v * along[1]), y + r * (u * along[1] + v * along[0])];
+    return cad.draw(at(left, 0, -1)).lineTo(at(right, 0, -1)).threePointsArcTo(at(right, 0, 1), at(right, 1, 0))
+      .lineTo(at(left, 0, 1)).threePointsArcTo(at(left, 0, -1), at(left, -1, 0)).close();
+  }
+  if (shape.kind === 'rectangle') positive(shape.width, shape.height);
+  if (shape.kind === 'polygon') {
+    positive(shape.size);
+    if (!(Number.isInteger(shape.sides) && shape.sides >= 3 && shape.sides <= 12)) throw new ModelError('A polygon has 3 to 12 sides.');
+  }
+  const points = corners(shape);
+  if (linesCross(points)) throw new ModelError('The lines of this outline cross each other.');
+  const [start, ...rest] = points;
   return rest.reduce((pen, p) => pen.lineTo(p), cad.draw(start)).close();
 }
 

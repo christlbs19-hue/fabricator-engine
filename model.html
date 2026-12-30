@@ -34,6 +34,7 @@
         <section id="tool" hidden>
           <h2 id="tool-title"></h2>
           <p class="note" id="tool-note"></p>
+          <p class="result" id="tool-result" role="status" hidden></p>
           <div id="tool-inputs" class="inputs"></div>
           <p class="error" id="tool-error" role="alert" hidden></p>
           <div class="toolbar">
@@ -48,34 +49,42 @@
           <p class="note" id="draw-note"></p>
           <button id="draw-close">Close the outline</button>
           <div id="draw-inputs" class="inputs"></div>
+          <p class="error" id="draw-error" role="alert" hidden></p>
           <div class="toolbar">
             <button id="draw-done" class="primary">Next: height</button>
+            <button id="draw-spin">Next: spin</button>
             <button id="draw-undo">Remove last</button>
+            <button id="draw-cancel">Cancel</button>
           </div>
-          <button id="draw-cancel">Cancel</button>
         </section>
 
         <div id="usual">
           <button id="resize">Change the diameter</button>
-          <button id="draw-here">Draw on this face</button>
+          <div class="toolbar" id="face-actions">
+            <button id="draw-here">Draw on this face</button>
+            <button id="hollow">Hollow out</button>
+          </div>
 
           <section id="part-actions">
             <h2>Chosen parts</h2>
-            <div class="toolbar">
+            <div class="toolbar three">
               <button id="move">Move</button>
               <button id="copy">Copy</button>
               <button id="rotate">Turn</button>
               <button id="mirror">Mirror</button>
+              <button id="repeat">Repeat</button>
+              <button id="delete">Delete</button>
               <button id="join">Join</button>
               <button id="cut">Cut</button>
+              <button id="overlap">Overlap</button>
             </div>
-            <p class="note" id="cut-note">Cut keeps the part you tapped first and removes the shape of the others from it.</p>
-            <button id="delete">Delete</button>
+            <p class="note" id="cut-note">Cut keeps the part you tapped first and removes the shape of the others from it. Overlap keeps only what they share.</p>
           </section>
 
           <section>
             <p class="hint" id="hint" role="status"></p>
             <div id="pick" class="choice" role="radiogroup" aria-label="What a tap chooses"></div>
+            <button id="measure">Measure</button>
           </section>
 
           <section id="live-mirror">
@@ -94,10 +103,11 @@
 
           <section id="add">
             <h2>Add</h2>
-            <div class="toolbar three">
+            <div class="toolbar">
               <button id="add-box">Box</button>
               <button id="add-cylinder">Cylinder</button>
               <button id="add-drawing">Drawing</button>
+              <button id="add-spin">Spin (wheel)</button>
             </div>
           </section>
 

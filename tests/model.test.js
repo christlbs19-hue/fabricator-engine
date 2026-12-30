@@ -46,6 +46,7 @@ test('model: a hole can be drawn, cut through, made bigger and made smaller', ()
   const hole = face(m, 1, (f) => f.kind === 'round');
   assert.ok(hole.hole);
   near(hole.diameter, 8);
+  assert.equal(m.describe(m.part(1)).edges.length, 14, '12 edges of the box, 2 rims, no seam');
   const circles = m.describe(m.part(1)).edges.filter((e) => Math.abs(e.length - 8 * Math.PI) < 1e-3);
   assert.equal(circles.length, 2);
   for (const { id } of circles) assert.ok(hole.rims.includes(id), 'a rim must lead to its hole');
@@ -314,4 +315,148 @@ test('mirror: round posts and holes cut in half by the mirror become whole again
       }
     }
   }
+});
+
+const pull = (m, shapes, more) => m.commit({ type: 'extrude', part: 1, frame: frameOf(face(m, 1, looks(0, 0, 1))), shapes, distance: 0, through: true, ...more });
+
+test('shapes: slots and polygons have the right area, also turned', () => {
+  for (const angle of [0, 30, 90, 200]) {
+    const m = plate();
+    pull(m, [{ kind: 'slot', x: -12, y: 0, length: 16, width: 5, angle }]);
+    near(volume(m), 24000 - 10 * (11 * 5 + Math.PI * 6.25), `slot at ${angle}`);
+    for (const sides of [3, 5, 6, 12]) {
+      const p = plate();
+      pull(p, [{ kind: 'polygon', x: 10, y: 3, sides, size: 10, angle }]);
+      near(volume(p), 24000 - 10 * sides * 25 * Math.tan(Math.PI / sides), `${sides} sides at ${angle}`);
+    }
+  }
+  const m = plate();
+  pull(m, [{ kind: 'polygon', x: 0, y: 0, sides: 6, size: 10, angle: 0 }]);
+  assert.ok(face(m, 1, (f) => looks(0, 1, 0)(f) && Math.abs(f.centre[1] + 5) < 1e-6), 'flat sides are the size apart');
+  assert.throws(() => pull(m, [{ kind: 'slot', x: 0, y: 0, length: 4, width: 5 }]), /longer/);
+  assert.throws(() => pull(m, [{ kind: 'polygon', x: 0, y: 0, sides: 2, size: 5 }]), /3 to 12/);
+});
+
+test('pattern: drawings in a row, a grid and a circle, cut in one go', () => {
+  const hole = (repeat, x = -20, y = -10) => [{ kind: 'circle', x, y, diameter: 4, repeat }];
+  const one = Math.PI * 4 * 10;
+  const at = (m) => m.describe(m.part(1)).faces.filter((f) => f.kind === 'round').map((f) => f.base.slice(0, 2).map((v) => Math.round(v * 100) / 100 + 0));
+  const row = plate();
+  pull(row, hole({ kind: 'row', count: 4, apart: 8, direction: 0 }));
+  near(volume(row), 24000 - 4 * one, 'row');
+  assert.deepEqual(at(row).sort((a, b) => a[0] - b[0]), [[-20, -10], [-12, -10], [-4, -10], [4, -10]]);
+  const grid = plate();
+  pull(grid, hole({ kind: 'grid', across: 2, up: 2, apartAcross: 40, apartUp: 20 }));
+  assert.deepEqual(at(grid).sort(), [[-20, -10], [-20, 10], [20, -10], [20, 10]].sort());
+  near(volume(grid), 24000 - 4 * one, 'grid');
+  const ring = plate();
+  pull(ring, hole({ kind: 'circle', count: 6, x: 0, y: 0 }, 12, 0));
+  near(volume(ring), 24000 - 6 * one, 'circle');
+  for (const [x, y] of at(ring)) near(Math.hypot(x, y), 12, 'distance from the middle');
+  // Overlapping holes must count only once; turned rectangles point to the middle.
+  const chain = plate();
+  pull(chain, [{ kind: 'rectangle', x: -20, y: 0, width: 6, height: 6, repeat: { kind: 'row', count: 5, apart: 4, direction: 0 } }]);
+  near(volume(chain), 24000 - 22 * 6 * 10, 'overlapping');
+  assert.throws(() => pull(ring, hole({ kind: 'circle', count: 6, x: 0, y: 0 }, 0, 0)), /middle/);
+  assert.throws(() => pull(ring, hole({ kind: 'row', count: 101, apart: 1, direction: 0 })), /100/);
+  assert.throws(() => pull(ring, hole({ kind: 'row', count: 2.5, apart: 1, direction: 0 })), /whole/);
+});
+
+test('pattern: whole parts in a row, a grid and a circle', () => {
+  const small = () => {
+    const m = new Modeler(cad);
+    m.commit({ type: 'box', width: 5, depth: 5, height: 5, x: 20 });
+    return m;
+  };
+  const middles = (m) => m.parts.map((p) => { const d = m.describe(p); return d.min.map((v, i) => Math.round((v + d.max[i]) * 5) / 10 + 0); });
+  const row = small();
+  row.commit({ type: 'pattern', parts: [1], pattern: { kind: 'row', axis: 'z', count: 3, apart: 10 } });
+  assert.deepEqual(middles(row), [[20, 0, 2.5], [20, 0, 12.5], [20, 0, 22.5]]);
+  const grid = small();
+  grid.commit({ type: 'pattern', parts: [1], pattern: { kind: 'grid', countX: 2, countY: 3, apartX: 10, apartY: -7 } });
+  assert.equal(grid.parts.length, 6);
+  assert.deepEqual(middles(grid).at(-1), [30, -14, 2.5]);
+  const ring = small();
+  ring.commit({ type: 'pattern', parts: [1], pattern: { kind: 'circle', axis: 'z', count: 4, centre: [0, 0, 0] } });
+  assert.deepEqual(middles(ring), [[20, 0, 2.5], [0, 20, 2.5], [-20, 0, 2.5], [0, -20, 2.5]]);
+  ring.undo();
+  assert.equal(ring.parts.length, 1);
+});
+
+test('shell: walls of the right thickness, and a clear message if they do not fit', () => {
+  const m = plate();
+  const top = () => face(m, 1, looks(0, 0, 1)).id;
+  for (const thickness of [6, 19, 25, 500]) {
+    assert.throws(() => m.commit({ type: 'shell', part: 1, face: top(), thickness: thickness + 5 }), /thinner/, `${thickness}`);
+  }
+  m.commit({ type: 'shell', part: 1, face: top(), thickness: 2 });
+  near(volume(m), 24000 - 56 * 36 * 8, 'open box');
+  assert.deepEqual(m.describe(m.part(1)).max, [30, 20, 10], 'the outside stays');
+  m.undo();
+  near(volume(m), 24000, 'undone');
+
+  const round = plate();
+  const upright = round.describe(round.part(1)).edges.filter((e) => e.length === 10).map((e) => e.id);
+  round.commit({ type: 'edges', part: 1, edges: upright, style: 'round', size: 5 });
+  round.commit({ type: 'shell', part: 1, face: face(round, 1, looks(0, 0, 1)).id, thickness: 2 });
+  near(volume(round), (2400 - (4 - Math.PI) * 25) * 10 - (56 * 36 - (4 - Math.PI) * 9) * 8, 'rounded box');
+
+  const tube = plate(); // with live mirror both ends open
+  tube.commit({ type: 'shell', part: 1, face: face(tube, 1, looks(1, 0, 0)).id, thickness: 2, mirror: across('x') });
+  near(volume(tube), 24000 - 60 * 36 * 6, 'tube');
+});
+
+test('revolve: a wheel, a part of a turn, a groove, and lines that are crossed', () => {
+  const upright = flatFrame([0, 0, 0], [0, -1, 0]);
+  const block = (x) => ({ kind: 'rectangle', x, y: 4, width: 15, height: 8 });
+  const line = { along: 'up', at: 0 };
+  const wheel = new Modeler(cad);
+  wheel.commit({ type: 'revolve', frame: upright, shapes: [block(12.5)], line, angle: 360 });
+  near(volume(wheel), Math.PI * (400 - 25) * 8, 'wheel');
+  assert.deepEqual(wheel.describe(wheel.part(1)).max, [20, 20, 8]);
+  const top = face(wheel, 1, looks(0, 0, 1));
+  assert.deepEqual([top.size, top.centre], [[40, 40], [0, 0, 8]], 'round faces have an exact middle');
+  // A groove for a belt, cut from the same drawing plane
+  wheel.commit({ type: 'revolve', part: 1, frame: upright, shapes: [{ kind: 'rectangle', x: 19, y: 4, width: 2, height: 4 }], line, angle: 360, cuts: true });
+  near(volume(wheel), Math.PI * (375 * 8 - (400 - 324) * 4), 'groove');
+  for (const angle of [90, -90]) {
+    const m = new Modeler(cad);
+    m.commit({ type: 'revolve', frame: upright, shapes: [block(-12.5)], line, angle });
+    near(volume(m), Math.PI * 375 * 2, `quarter ${angle}`);
+  }
+  const flat = new Modeler(cad);
+  flat.commit({ type: 'revolve', frame: GROUND, shapes: [block(0)], line: { along: 'across', at: -6 }, angle: 360 });
+  near(volume(flat), Math.PI * (14 ** 2 - 6 ** 2) * 15, 'around a line across');
+  assert.throws(() => flat.commit({ type: 'revolve', frame: GROUND, shapes: [block(2)], line, angle: 360 }), /crosses/);
+});
+
+test('overlap keeps what parts share; measure finds distances', () => {
+  const m = plate();
+  m.commit({ type: 'cylinder', diameter: 20, height: 50 });
+  m.commit({ type: 'overlap', parts: [1, 2] });
+  near(volume(m), Math.PI * 100 * 10);
+  m.commit({ type: 'box', width: 10, depth: 10, height: 10, x: 40 });
+  assert.throws(() => m.commit({ type: 'overlap', parts: m.parts.map((p) => p.id) }), /overlap/);
+  const id = m.parts[1].id;
+  near(m.measure({ part: 1 }, { part: id }).distance, 25, 'between parts');
+  const [low, high] = [looks(0, 0, -1), looks(0, 0, 1)].map((f) => face(m, id, f).id);
+  const { distance, from, to } = m.measure({ part: id, face: low }, { part: id, face: high });
+  near(distance, 10, 'between faces');
+  near(Math.abs(from[2] - to[2]), 10, 'the points');
+  const edge = m.describe(m.part(id)).edges[0].id;
+  near(m.measure({ part: id, edge }, { part: id, edge }).distance, 0);
+});
+
+test('live mirror also works for patterns, slots and spinning', () => {
+  const m = plate();
+  const mirror = across('x');
+  pull(m, [{ kind: 'circle', x: 10, y: -10, diameter: 4, repeat: { kind: 'grid', across: 2, up: 2, apartAcross: 12, apartUp: 20 } },
+    { kind: 'slot', x: 15, y: 0, length: 10, width: 4, angle: 20 }], { mirror });
+  near(volume(m), 24000 - 2 * 10 * (4 * Math.PI * 4 + 6 * 4 + Math.PI * 4), 'both sides');
+  assertSymmetric(m, mirror, 'pattern');
+  const top = frameOf(face(m, 1, looks(0, 0, 1)));
+  const before = volume(m);
+  m.commit({ type: 'revolve', part: 1, frame: top, shapes: [{ kind: 'rectangle', x: 27, y: 0, width: 4, height: 8 }], line: { along: 'up', at: 25 }, angle: 360, mirror });
+  near(volume(m), before + 2 * Math.PI * 16 * 8 / 2, 'half a drum above the plate, on both sides');
+  assertSymmetric(m, mirror, 'spin');
 });

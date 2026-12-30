@@ -1,11 +1,11 @@
-// sketchPad.js — drawing rectangles, circles and outlines on a flat face or the ground.
+// sketchPad.js — drawing the shapes of shapes.js on a flat face or the ground.
 // One finger draws, two fingers move and zoom the view.
 
 import * as THREE from 'three';
+import { outlineOf, repeated } from './shapes.js';
 import { fromFrame, toFrame } from './vec.js';
 
 const CLOSE = 24; // px: tapping this near the first point closes the outline
-const CIRCLE_STEPS = 64;
 
 export class SketchPad {
   /** onChange(shapes): after every change. snap(): the step in mm. */
@@ -16,8 +16,8 @@ export class SketchPad {
     this.active = false;
     this.group = new THREE.Group();
     scene.extras.add(this.group);
-    this.material = new THREE.LineBasicMaterial({ color: 0xf0913a, depthTest: false });
-    this.dots = new THREE.PointsMaterial({ color: 0xf0913a, size: 9, sizeAttenuation: false, depthTest: false });
+    this.material = new THREE.LineBasicMaterial({ color: 0xf0913a, depthTest: false, transparent: true /* or the grid would cover it */ });
+    this.dots = new THREE.PointsMaterial({ color: 0xf0913a, size: 9, sizeAttenuation: false, depthTest: false, transparent: true });
     this.listen();
   }
 
@@ -70,10 +70,10 @@ export class SketchPad {
     this.changed();
   }
 
-  /** Change the numbers of the newest shape. */
-  adjust(values) {
+  /** Change the numbers of the newest shape. rebuild: other numbers belong to it now. */
+  adjust(values, rebuild = false) {
     Object.assign(this.shapes.at(-1), values);
-    this.changed(false);
+    this.changed(rebuild);
   }
 
   removeLast() {
@@ -90,7 +90,15 @@ export class SketchPad {
   }
 
   changed(newShape = true) {
-    this.show([...this.shapes, ...(this.draft ? [this.draft] : [])]);
+    this.problem = null;
+    this.show([...this.shapes, ...(this.draft ? [this.draft] : [])].flatMap((shape) => {
+      try {
+        return repeated(shape);
+      } catch (error) {
+        this.problem = error.message;
+        return [shape];
+      }
+    }));
     this.onChange(this, newShape);
   }
 
@@ -150,6 +158,17 @@ export class SketchPad {
       const diameter = Math.round((2 * Math.hypot(b[0] - a[0], b[1] - a[1])) / step) * step;
       return diameter > 0 ? { kind: 'circle', x: a[0], y: a[1], diameter } : null;
     }
+    const far = Math.hypot(b[0] - a[0], b[1] - a[1]);
+    if (this.tool === 'polygon') {
+      const size = Math.round((2 * far) / this.snap()) * this.snap();
+      return size > 0 ? { kind: 'polygon', x: a[0], y: a[1], sides: 6, size, angle: 0 } : null;
+    }
+    if (this.tool === 'slot') {
+      if (!far) return null;
+      const tidy = (v) => Math.round(v * 1000) / 1000;
+      return { kind: 'slot', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, length: tidy(far + 4), width: 4,
+        angle: tidy((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI) };
+    }
     const [width, height] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];
     if (!width || !height) return null;
     return { kind: 'rectangle', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, width, height };
@@ -188,17 +207,4 @@ export class SketchPad {
     }
     this.scene.redraw();
   }
-}
-
-function outlineOf(shape) {
-  if (shape.kind === 'outline') return shape.points;
-  const { x, y } = shape;
-  if (shape.kind === 'circle') {
-    return Array.from({ length: CIRCLE_STEPS }, (_, i) => {
-      const a = (2 * Math.PI * i) / CIRCLE_STEPS;
-      return [x + (shape.diameter / 2) * Math.cos(a), y + (shape.diameter / 2) * Math.sin(a)];
-    });
-  }
-  const [w, h] = [shape.width / 2, shape.height / 2];
-  return [[x - w, y - h], [x + w, y - h], [x + w, y + h], [x - w, y + h]];
 }

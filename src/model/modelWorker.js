@@ -30,6 +30,7 @@ const ANSWERS = {
   },
   undo(m) { m.undo(); return news(m, null); },
   redo(m) { m.redo(); return news(m, null); },
+  measure: (m, { a, b }) => m.measure(a, b),
   save: (m) => m.save(),
   load(m, { text }) { m.load(text); m.past = []; return news(m, null); },
   async open(m, { file }) { await m.openSTEP(file); return news(m, null); },

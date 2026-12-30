@@ -7,6 +7,7 @@
 //   step():  the step to do, or null while there is nothing to do yet
 // "values" holds the numbers. The page changes them and asks for step() again.
 
+import { centreOf } from './shapes.js';
 import { add, cross, dot, fromFrame, length, sub, unit } from './vec.js';
 
 const middle = ({ min, max }) => min.map((v, i) => (v + max[i]) / 2);
@@ -98,11 +99,7 @@ export function edgeTool(part, edges, picture) {
 
 /** Give drawings a thickness. part: the part they were drawn on, or null for the ground. */
 export function extrudeTool(frame, part, shapes) {
-  const first = shapes[0];
-  const centre = first.kind === 'outline'
-    ? first.points.reduce((sum, p) => add(sum, p), [0, 0]).map((v) => v / first.points.length)
-    : [first.x, first.y];
-  const spot = fromFrame(frame, centre);
+  const spot = fromFrame(frame, centreOf(shapes[0]));
   const onPart = part !== null;
   return {
     title: onPart ? 'Add or cut' : 'Height',
@@ -127,6 +124,41 @@ export function extrudeTool(frame, part, shapes) {
       if (!through && !signed(this.values.distance)) return null;
       return { type: 'extrude', frame, part, shapes, distance: through ? 0 : this.depth, through };
     },
+  };
+}
+
+/** Spin drawings around a line on the same flat place. */
+export function revolveTool(frame, part, shapes) {
+  const onPart = part !== null;
+  return {
+    title: 'Spin',
+    fit: true,
+    note: 'The drawing spins around the blue line. It must not cross that line.',
+    values: { along: 'up', at: 0, angle: 360, mode: 'add' },
+    choices: [
+      ...(onPart ? [{ key: 'mode', label: 'What to do', options: [['add', 'Add'], ['cut', 'Cut']] }] : []),
+      { key: 'along', label: 'Direction of the line', options: [['up', 'Line up'], ['across', 'Line across']] },
+    ],
+    fields: [{ key: 'angle', label: 'Angle', unit: 'degrees', step: 15 }, { key: 'at', label: 'Line at' }],
+    get line() {
+      const { along, at } = this.values;
+      return [-150, 150].map((v) => fromFrame(frame, along === 'up' ? [at, v] : [v, at]));
+    },
+    step() {
+      const { along, at, angle, mode } = this.values;
+      return { type: 'revolve', frame, part, shapes, line: { along, at }, angle, cuts: mode === 'cut' };
+    },
+  };
+}
+
+export function shellTool(part, face) {
+  return {
+    title: 'Hollow out',
+    note: 'The chosen face becomes the opening. The outside keeps its size.',
+    hidesChoice: true, // or the orange face would cover the opening
+    values: { thickness: 2 },
+    fields: [{ key: 'thickness', label: 'Wall thickness', min: 0.2 }],
+    step() { return { type: 'shell', part, face, ...this.values }; },
   };
 }
 
@@ -164,6 +196,54 @@ export function rotateTool(parts) {
     choices: [{ key: 'axis', label: 'Around', options: AXIS_CHOICE }],
     fields: [{ key: 'angle', label: 'Angle', unit: 'degrees', step: 15 }],
     step() { return this.values.angle % 360 ? { type: 'rotate', parts, ...this.values } : null; },
+  };
+}
+
+/** Copies of whole parts in a row, a grid or a circle. */
+export function patternTool(parts, box) {
+  const wide = [0, 1, 2].map((i) => Math.ceil(box.max[i] - box.min[i]) + 5);
+  const others = (axis) => ['x', 'y', 'z'].filter((a) => a !== axis);
+  const number = (key, label) => ({ key, label, min: 1, unit: '', step: 1 });
+  return {
+    title: 'Repeat',
+    fit: true,
+    note: 'The numbers count the original too.',
+    values: { kind: 'row', axis: 'x', count: 3, apart: wide[0], countX: 2, countY: 2, apartX: wide[0], apartY: wide[1], x: 0, y: 0, z: 0 },
+    get choices() {
+      return [
+        { key: 'kind', label: 'How to repeat', options: [['row', 'Row'], ['grid', 'Grid'], ['circle', 'Circle']] },
+        ...(this.values.kind === 'grid' ? [] : [{ key: 'axis', label: 'Direction', options: AXIS_CHOICE }]),
+      ];
+    },
+    get fields() {
+      const { kind, axis } = this.values;
+      if (kind === 'row') return [number('count', 'How many'), { key: 'apart', label: 'Apart' }];
+      if (kind === 'grid') return [number('countX', 'Number in X'), number('countY', 'Number in Y'), { key: 'apartX', label: 'Apart in X' }, { key: 'apartY', label: 'Apart in Y' }];
+      return [number('count', 'How many'), ...others(axis).map((a) => ({ key: a, label: `Around ${a.toUpperCase()}` }))];
+    },
+    changed(key) {
+      if (key === 'kind') {
+        this.values.axis = this.values.kind === 'circle' ? 'z' : 'x';
+        this.values.count = this.values.kind === 'circle' ? 6 : 3;
+      }
+      if (key === 'axis' || key === 'kind') this.values.apart = wide['xyz'.indexOf(this.values.axis)];
+      if (key) this.fit = true;
+    },
+    /** The line a circle goes around. */
+    get line() {
+      const { kind, axis, x, y, z } = this.values;
+      if (kind !== 'circle') return null;
+      return [-150, 150].map((v) => ['x', 'y', 'z'].map((a, i) => (a === axis ? v : [x, y, z][i])));
+    },
+    step() {
+      const { kind, axis, count, apart, countX, countY, apartX, apartY, x, y, z } = this.values;
+      const pattern = {
+        row: { kind, axis, count, apart },
+        grid: { kind, countX, countY, apartX, apartY },
+        circle: { kind, axis, count, centre: [x, y, z] },
+      }[kind];
+      return (kind === 'grid' ? countX * countY : count) > 1 ? { type: 'pattern', parts, pattern } : null;
+    },
   };
 }
 

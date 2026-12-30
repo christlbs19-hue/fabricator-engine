@@ -38,6 +38,16 @@ export function areTwins(cad, a, b, plane) {
   });
 }
 
+/** The face on the other side that belongs to this one. */
+export function twinFace(cad, faces, face, plane) {
+  const mine = cad.measureShapeSurfaceProperties(face);
+  const wanted = mirrorPoint(plane, mine.centerOfMass);
+  return faces.find((f) => {
+    const { area, centerOfMass } = cad.measureShapeSurfaceProperties(f);
+    return Math.abs(area - mine.area) < CLOSE + 1e-4 * area && length(sub(centerOfMass, wanted)) < CLOSE;
+  });
+}
+
 /** The edge on the other side that belongs to this one. */
 export function twinEdge(edges, edge, plane) {
   const marks = (e) => {

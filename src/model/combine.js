@@ -9,7 +9,7 @@
 
 const AS_IT_IS = { simplify: false };
 
-function isSound(cad, shape) {
+export function isSound(cad, shape) {
   const check = new (cad.getOC()).BRepCheck_Analyzer(shape.wrapped, true, false);
   const sound = check.IsValid();
   check.delete();
