@@ -59,3 +59,26 @@ for (const [length, thickness, hole, expected] of PLATES) {
     });
   }
 }
+
+// Shapes with walls. Here a mistake in the solver once made the stress 20% too low, and all the plates
+// above were still fine. Numbers for 1 N evenly over the far end, held at x = 0, stiffness 1 MPa.
+const box = (a, b) => cad.makeBox(a, b);
+const WALLED = [
+  ['a tube with walls of 1.5 mm', () => box([0, 0, 0], [80, 20, 20]).cut(box([-1, 1.5, 1.5], [81, 18.5, 18.5])), 0.186, 36.03],
+  ['an angle with a hole', () => box([0, 0, 0], [60, 40, 4]).fuse(box([0, 0, 0], [4, 40, 50])).cut(cad.makeCylinder(3, 10, [40, 20, -1], [0, 0, 1])), 0.6385, 289.6],
+  ['a sheet of 1.2 mm', () => box([0, 0, 0], [100, 60, 1.2]), 7.02, 36189],
+];
+for (const [name, make, stress, moves] of WALLED) {
+  test(`${name}: bending within 1.5%, highest stress within 15%`, async () => {
+    const shape = make();
+    const { vertices, triangles } = shape.mesh({ tolerance: 0.05, angularTolerance: 0.2 });
+    const end = Math.max(...vertices.filter((_, i) => i % 3 === 0));
+    const at = (x) => triangles.filter((_, k) => [0, 1, 2].every((c) => Math.abs(vertices[3 * triangles[3 * Math.floor(k / 3) + c]] - x) < 1e-3));
+    const part = { vertices: Float32Array.from(vertices), triangles: Uint32Array.from(triangles), volume: cad.measureVolume(shape) };
+    const result = await analysePart(part, at(0), at(end), 30000);
+    const { peak } = peakOf(stressFor(result.results, [0, 0, 1]), result.near);
+    const most = movementFor(result.results, [0, 0, 1]).reduce((a, b) => Math.max(a, Math.abs(b)), 0);
+    assert.ok(Math.abs(peak / stress - 1) < 0.15, `stress: ${peak} instead of ${stress}`);
+    assert.ok(Math.abs(most / moves - 1) < 0.015, `movement: ${most} instead of ${moves}`);
+  });
+}

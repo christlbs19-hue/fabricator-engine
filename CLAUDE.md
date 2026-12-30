@@ -103,7 +103,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Strength of own parts** (`analysePart.js`): the part is filled with 5,000, then 45,000 blocks.
   The cuts follow big flat faces, so straight walls are exact; elsewhere a block counts for how
   full it is. Solved with multigrid (`multigrid.js`). Within 12% of CalculiX for stress and 2%
-  for bending, also on turned plates. The verdict adds 18% because it can come out too low.
+  for bending, also on turned plates and on parts with thin walls. The verdict adds 18% because it can come out too low.
 - **The washer's edge is left out of the peak stress.** A stiff, sharp edge has no real answer
   there: it only grows with smaller bricks. We read half a thickness away from it.
 - **Blue map, red above the limit.** Light = high stress. Red is never used below the limit.
@@ -215,6 +215,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The part values are plausible, not from a real datasheet.
 
 ## What I've learned
+- **A search that stops isn't a search that found it.** The strength solver's smoothing blew up some wrinkles,
+  the search then stopped early, and tubes and thin sheets came out up to 20% (once 40%) too weakly loaded. All
+  plates in the tests were fine. Now it can't blow up, a stop without an answer is an error, and
+  walled shapes are compared with CalculiX too.
 - **A switch without a gap between on and off never stops switching.** A weak battery made the motor drivers
   switch endlessly and the page froze. Real chips have the same cure: hysteresis and a short rest.
 - **Build test machines like a user would, then look at them.** My line sensors looked forward instead of down,

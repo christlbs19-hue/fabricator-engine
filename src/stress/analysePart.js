@@ -73,7 +73,7 @@ export async function analysePart(part, held, pushed, count, pause = async () =>
 }
 
 /** Blocks of the same size behave the same, so each size is worked out once. */
-function makeKinds({ lines, size, cells }) {
+export function makeKinds({ lines, size, cells }) {
   const D = materialMatrix(POISSON);
   const known = new Map();
   const bricks = [];
@@ -91,7 +91,7 @@ function makeKinds({ lines, size, cells }) {
 }
 
 /** Corners around a point, with how much each one counts. Null outside the part's blocks. */
-function around({ lines, size }, { number, row, sheet }, p) {
+export function around({ lines, size }, { number, row, sheet }, p) {
   const place = p.map((v, i) => Math.min(size[i] - 1, Math.max(0, firstAfter(lines[i], v) - 1)));
   const at = p.map((v, i) => Math.min(1, Math.max(0, (v - lines[i][place[i]]) / (lines[i][place[i] + 1] - lines[i][place[i]]))));
   const found = [];
@@ -105,7 +105,7 @@ function around({ lines, size }, { number, row, sheet }, p) {
 }
 
 /** Finds the used corner that is closest to a point (several, if they are equally close). */
-function nearestCorner({ lines, size }, { number, row, sheet }) {
+export function nearestCorner({ lines, size }, { number, row, sheet }) {
   return (p) => {
     const place = p.map((v, i) => Math.min(size[i] - 1, Math.max(0, firstAfter(lines[i], v) - 1)));
     for (const reach of [0, 1, 2]) {
@@ -171,7 +171,7 @@ function dropLoosePieces(grid, { corners, count }, fixed) {
 }
 
 /** For each vertex: is it closer than reach to one of these points? Uses boxes to be quick. */
-function closeTo(vertices, points, reach) {
+export function closeTo(vertices, points, reach) {
   const boxes = new Map();
   const box = (p) => p.map((v) => Math.floor(v / reach));
   for (const { p } of points) {

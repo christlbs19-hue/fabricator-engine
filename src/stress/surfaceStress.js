@@ -15,14 +15,73 @@ const INNER = [[-D, -D, -D], [D, -D, -D], [D, D, -D], [-D, D, -D], [-D, -D, D], 
  * their share. Returns, for each direction, { movement, stress } on the surface points.
  */
 export function surfaceStress(grid, layout, { bricks, kind }, movements, vertices, around) {
-  const { lines, size, cells, fill } = grid;
-  const spot = new Map(); // grid place → block
-  cells.forEach((n, e) => spot.set(n, e));
+  const inside = insideStress(layout, { bricks, kind }, movements);
+  const count = vertices.length / 3;
+  const results = movements.map(() => ({ movement: new Float32Array(3 * count), stress: new Float32Array(6 * count) }));
+  const fit = slopeFit(grid);
+  for (let v = 0; v < count; v++) {
+    const p = Array.from(vertices.subarray(3 * v, 3 * v + 3));
+    for (const [n, s] of around(p)) {
+      movements.forEach((u, m) => { for (let d = 0; d < 3; d++) results[m].movement[3 * v + d] += s * u[3 * n + d]; });
+    }
+    const { blocks, shares } = fit(p);
+    blocks.forEach((e, b) => {
+      const stress = inside(e);
+      for (let m = 0; m < movements.length; m++) {
+        for (let k = 0; k < 8; k++) {
+          const s = shares[8 * b + k];
+          for (let q = 0; q < 6; q++) results[m].stress[6 * v + q] += s * stress[48 * m + 6 * k + q];
+        }
+      }
+    });
+  }
+  return results;
+}
+
+/**
+ * The same for many loads, one after the other: which blocks count how much for a point stays
+ * the same, so we find that out only once. Returns read(movement) → stress on the points.
+ */
+export function surfaceReader(grid, layout, kinds, vertices) {
+  const count = vertices.length / 3;
+  const fit = slopeFit(grid);
+  const start = new Int32Array(count + 1);
+  const all = [];
+  for (let v = 0; v < count; v++) {
+    const found = fit(Array.from(vertices.subarray(3 * v, 3 * v + 3)));
+    start[v + 1] = start[v] + found.blocks.length;
+    all.push(found);
+  }
+  const blocks = new Int32Array(start[count]);
+  const shares = new Float32Array(8 * start[count]);
+  all.forEach((f, v) => { blocks.set(f.blocks, start[v]); shares.set(f.shares, 8 * start[v]); });
+  all.length = 0;
+  return (movement) => {
+    const inside = insideStress(layout, kinds, [movement]);
+    const stress = new Float32Array(6 * count);
+    const sum = new Float64Array(6);
+    for (let v = 0; v < count; v++) {
+      sum.fill(0);
+      for (let b = start[v]; b < start[v + 1]; b++) {
+        const from = inside(blocks[b]);
+        for (let k = 0, at = 0; k < 8; k++) {
+          const s = shares[8 * b + k];
+          for (let q = 0; q < 6; q++) sum[q] += s * from[at++];
+        }
+      }
+      stress.set(sum, 6 * v);
+    }
+    return stress;
+  };
+}
+
+/** The stress at the 8 inner points of a block, for all movements. Worked out when it is asked for. */
+function insideStress(layout, { bricks, kind }, movements) {
   const inner = innerMatrices(bricks);
-  const known = new Map(); // block → stress at its 8 inner points, for all directions
+  const known = [];
   const local = new Float64Array(24);
-  const stressIn = (e) => {
-    if (known.has(e)) return known.get(e);
+  return (e) => {
+    if (known[e]) return known[e];
     const out = new Float64Array(8 * 6 * movements.length);
     movements.forEach((u, m) => {
       for (let k = 0; k < 8; k++) for (let d = 0; d < 3; d++) local[3 * k + d] = u[3 * layout.corners[8 * e + k] + d];
@@ -33,57 +92,52 @@ export function surfaceStress(grid, layout, { bricks, kind }, movements, vertice
         out[48 * m + q] = sum;
       }
     });
-    known.set(e, out);
+    known[e] = out;
     return out;
   };
+}
 
-  const count = vertices.length / 3;
-  const results = movements.map(() => ({ movement: new Float32Array(3 * count), stress: new Float32Array(6 * count) }));
+/** For a point: the blocks around it, and how much each of their 8 inner points counts for the stress there. */
+function slopeFit({ lines, size, cells, fill }) {
+  const spot = new Map(); // grid place → block
+  cells.forEach((n, e) => spot.set(n, e));
   const normal = new Float64Array(16);
-  const right = new Float64Array(4 * 6 * movements.length);
-  for (let v = 0; v < count; v++) {
-    const p = Array.from(vertices.subarray(3 * v, 3 * v + 3));
-    for (const [n, s] of around(p)) {
-      movements.forEach((u, m) => { for (let d = 0; d < 3; d++) results[m].movement[3 * v + d] += s * u[3 * n + d]; });
-    }
+  return (p) => {
     const place = p.map((x, i) => Math.min(size[i] - 1, Math.max(0, firstAfter(lines[i], x) - 1)));
     const step = place.map((n, i) => lines[i][n + 1] - lines[i][n]);
     normal.fill(0);
-    right.fill(0);
+    const blocks = [];
+    const rows = []; // weight and place of each inner point
     let weight = 0;
     for (const reach of [1, 2, 3]) {
       if (weight) break; // only look further if nothing was near
       eachBlock(place, reach, size, (x, y, z) => {
         const e = spot.get(x + size[0] * (y + size[1] * z));
         if (e === undefined || fill[e] < FULL) return;
-        const stress = stressIn(e);
-        const middle = [x, y, z].map((n, i) => (lines[i][n] + lines[i][n + 1]) / 2);
-        const half = [x, y, z].map((n, i) => (lines[i][n + 1] - lines[i][n]) / 2);
+        blocks.push(e);
+        const at = [x, y, z];
         for (let k = 0; k < 8; k++) {
-          const away = [0, 1, 2].map((i) => (middle[i] + INNER[k][i] * half[i] - p[i]) / step[i]);
-          const w = fill[e] * Math.exp(-(away[0] ** 2 + away[1] ** 2 + away[2] ** 2));
-          const row = [1, ...away];
-          weight += w;
-          for (let i = 0; i < 4; i++) {
-            for (let j = 0; j < 4; j++) normal[4 * i + j] += w * row[i] * row[j];
-            for (let m = 0; m < movements.length; m++) {
-              for (let q = 0; q < 6; q++) right[24 * m + 4 * q + i] += w * row[i] * stress[48 * m + 6 * k + q];
-            }
+          let far = 0;
+          const row = [1, 0, 0, 0];
+          for (let i = 0; i < 3; i++) {
+            const [from, to] = [lines[i][at[i]], lines[i][at[i] + 1]];
+            const away = ((from + to) / 2 + (INNER[k][i] * (to - from)) / 2 - p[i]) / step[i];
+            row[i + 1] = away;
+            far += away * away;
           }
+          const w = fill[e] * Math.exp(-far);
+          weight += w;
+          for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) normal[4 * i + j] += w * row[i] * row[j];
+          rows.push(w, row[1], row[2], row[3]);
         }
       });
     }
-    if (!weight) continue;
+    if (!weight) return { blocks: [], shares: [] };
     const first = firstRowOfInverse(normal, weight);
-    for (let m = 0; m < movements.length; m++) {
-      for (let q = 0; q < 6; q++) {
-        let value = 0;
-        for (let i = 0; i < 4; i++) value += first[i] * right[24 * m + 4 * q + i];
-        results[m].stress[6 * v + q] = value;
-      }
-    }
-  }
-  return results;
+    const shares = new Float64Array(8 * blocks.length);
+    for (let k = 0; k < shares.length; k++) shares[k] = rows[4 * k] * (first[0] + first[1] * rows[4 * k + 1] + first[2] * rows[4 * k + 2] + first[3] * rows[4 * k + 3]);
+    return { blocks, shares };
+  };
 }
 
 function eachBlock([x, y, z], reach, size, visit) {
