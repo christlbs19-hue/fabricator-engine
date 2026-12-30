@@ -28,6 +28,8 @@ import { ToolFinder } from './toolFinder.js';
 import { StrengthTest } from './strengthTest.js';
 import { inWords, measureTool } from './measureTool.js';
 import { RealPanel } from './realPanel.js';
+import { electronicsFor, placeElectronics } from './electronics.js';
+import { bottomOf, carriersOf, ridersOf, withRiders } from './riders.js';
 import { againstTool, placeTool, roomTool, sizeTool } from './realTools.js';
 import { holesTool } from './holesTool.js';
 import { alikeEdges } from './alike.js';
@@ -338,7 +340,8 @@ function choose(next, point = null) {
   else if (choice?.edges) openTool(tools.edgeTool(choice.part, choice.edges, picture(choice.part)));
   else if (choice?.parts) {
     const { parts } = choice;
-    openTool(tools.moveTool([...parts], scene.bounds(parts), false, otherBoxes(parts), true));
+    const along = ridersOf(scene.parts, parts);
+    openTool(withRiders(tools.moveTool([...parts], scene.bounds(parts), false, otherBoxes([...parts, ...along]), true), along));
   } else openTool(null);
   finder.chosen();
 }
@@ -688,6 +691,8 @@ function openLibrary(spot, only) {
   document.querySelector('.panel').scrollTop = 0;
 }
 
+const realIds = () => [...scene.parts.values()].map((p) => p.picture.real).filter(Boolean);
+
 /** Which buttons fit what is chosen, see bar.js. */
 function showBar() {
   if (strength.active || realPanel.open) return bar.show(null);
@@ -699,7 +704,11 @@ function showBar() {
   const alone = scene.parts.size < 2;
   if (face) return bar.show({ flat: 'flat', round: 'round' }[face.kind] ?? 'curved', [...(face.kind === 'flat' && Math.abs(face.normal[2]) > 0.99 ? ['slope'] : []), ...(alone ? ['against'] : [])]);
   if (choice?.edges) return bar.show('edge', round ? [] : ['resize', 'fill']);
-  if (!choice) return bar.show('none', scene.parts.size ? [] : ['measure', 'test-strength']);
+  if (!choice) {
+    const cards = realIds().map(partOf);
+    return bar.show('none', [...(scene.parts.size ? [] : ['measure', 'test-strength']),
+      ...(cards.some((c) => c.moves) ? [] : ['to-machine']), ...(electronicsFor(realIds()) ? [] : ['add-electronics'])]);
+  }
   const { parts } = choice;
   if (parts.length > 1) return bar.show('parts', realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']);
   const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on'] : scene.focus === null ? [] : ['focus'];
@@ -719,7 +728,8 @@ const realPanel = new RealPanel({
     const there = spot && next.useSpot(spot, snap);
     openTool(next);
     // On a shaft there is only one place, so there is nothing to ask. It can still be changed.
-    if (there && !spot.face && !sizedKind(id) && !SIZED_CHOICES[id]) finishTool();
+    // The motor stays chosen: the next thing you do is nearly always with both.
+    if (there && !spot.face && !sizedKind(id) && !SIZED_CHOICES[id]) finishTool().then((done) => { if (done && !working && picture(spot.part)) choose({ parts: [spot.part] }); });
   },
   onClose: showPanel,
 });
@@ -810,6 +820,21 @@ function setupButtons() {
     choose(null);
     openLibrary(null);
   });
+  button('to-machine', async () => {
+    await save();
+    location.href = './machine.html';
+  });
+  button('add-electronics', async () => {
+    const needed = electronicsFor(realIds());
+    if (!needed) return fail(realIds().some((id) => partOf(id).motor) ? 'Nothing is missing.' : 'First add a motor or a servo.');
+    const { list, left } = placeElectronics(scene.parts, needed);
+    const names = [...new Set(left.map((id) => partOf(id).name))].join(', ');
+    if (!list.length) return fail(`No free flat place for: ${names}. Make a plate bigger, or add them with “Real part”.`);
+    const room = { space: 0.2, screws: 'through', wires: true };
+    if (await change('commit', { step: { type: 'electronics', list, room } }, fail) && left.length) {
+      fail(`No free flat place left for: ${names}. Make a plate bigger, or add them with “Real part”.`);
+    }
+  });
   button('real-here', () => {
     const face = chosenFace();
     if (!face) return;
@@ -874,11 +899,21 @@ function setupButtons() {
   });
   const parts = () => [...choice.parts];
   const box = () => scene.bounds(choice.parts);
-  button('copy', () => openTool(tools.moveTool(parts(), box(), true, otherBoxes(parts()))));
-  button('repeat', () => openTool(tools.patternTool(parts(), box())));
+  /** What sits on the chosen parts comes along. copies: a copy of a servo needs its own pocket. */
+  const together = (made, copies = false) => {
+    // A copy of a wheel is of no use without a motor.
+    const carriers = copies ? choice.parts.flatMap((id) => carriersOf(scene.parts, id, (p) => picture(p).real)).filter((id, i, all) => all.indexOf(id) === i && !choice.parts.includes(id)) : [];
+    const along = [...carriers, ...ridersOf(scene.parts, [...choice.parts, ...carriers])];
+    return withRiders(made, along, copies && [...choice.parts, ...along].some((id) => scene.parts.get(id).room), carriers.length > 0);
+  };
+  button('copy', () => openTool(together(tools.moveTool(parts(), box(), true, otherBoxes(parts())), true)));
+  button('repeat', () => openTool(together(tools.patternTool(parts(), box()), true)));
   button('split', () => openTool(tools.splitTool(parts(), box())));
-  button('rotate', () => openTool(tools.rotateTool(parts())));
-  button('mirror', () => openTool(tools.mirrorTool(parts(), box())));
+  button('rotate', () => openTool(together(tools.rotateTool(parts()))));
+  button('mirror', () => {
+    const host = bottomOf(scene.parts, choice.parts[0]);
+    openTool(together(tools.mirrorTool(parts(), box(), host === null || choice.parts.includes(host) ? null : { name: scene.parts.get(host).name, box: scene.bounds([host]) }), true));
+  });
   button('delete', () => change('commit', { step: { type: 'delete', parts: parts() } }));
   for (const type of ['join', 'cut', 'overlap']) {
     button(type, () => {

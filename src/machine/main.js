@@ -210,6 +210,7 @@ function setup() {
     if (sim && name !== 'tab-joints') { joints.choose(null); joints.filter(null); }
     load.open(name);
   });
+  el('give-program').addEventListener('click', () => { tabs.open('tab-program'); program.make(); });
   el('play').addEventListener('click', () => setPlaying(!playing));
   el('reset').addEventListener('click', () => { reset(); scene.look(); setPlaying(true); });
   el('view-corner').addEventListener('click', () => scene.look());

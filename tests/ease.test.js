@@ -7,7 +7,11 @@ import { align } from '../src/model/align.js';
 import { alikeEdges } from '../src/model/alike.js';
 import { holesTool } from '../src/model/holesTool.js';
 import { againstTool, placeTool } from '../src/model/realTools.js';
+import { mirrorTool } from '../src/model/tools.js';
+import { bottomOf, carriersOf, ridersOf, withRiders } from '../src/model/riders.js';
+import { spotOf, wayOf } from '../src/library/place.js';
 import { PARTS, partOf } from '../src/library/catalogue.js';
+import { electronicsFor, placeElectronics } from '../src/model/electronics.js';
 import { fitsOn } from '../src/library/fits.js';
 
 const cad = await loadCad();
@@ -237,5 +241,137 @@ test('what fits: every offer really goes on the shaft or into the holes', () => 
   assert.ok(!fitsOn(partOf('motor-37')).some((id) => id.startsWith('horn')), 'the arms of servos have teeth');
   for (const card of PARTS) {
     for (const id of fitsOn(card)) assert.ok(partOf(id), `${card.id}: ${id}`);
+  }
+});
+
+test('a small car: the motor lies at the edge, the wheel comes along, the mirror stands in the middle', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 120, depth: 80, height: 4 });
+  const free = { point: [0, 0, 0], normal: [0, 0, 1] };
+  const plateTop = top(m.describe(m.part(1)));
+  const motor = placeTool({ id: 'motor-tt', free });
+  assert.ok(motor.useSpot(spotOn(m, 1, plateTop, [45, -25, 4]), 1));
+  m.commit(motor.step());
+  const placed = m.part(2);
+  assert.equal(placed.on, 1);
+  const shaft = partOf('motor-tt').moves;
+  const at = spotOf(placed.place, shaft.at);
+  near(at[0], 45, 'the shaft is where you tapped');
+  assert.ok([shaft, shaft.also].some((s) => wayOf(placed.place, s.axis)[1] < -0.99), 'it points out over the near edge');
+  assert.ok(m.describe(placed).min[0] < 0, 'the motor lies inward');
+  near(volume(m), 120 * 80 * 4, 'nothing is shaved off the plate for a motor that only lies on it');
+  const wheel = placeTool({ id: 'wheel-65', free });
+  assert.ok(wheel.useSpot({ hit: { point: [45, -80, 15], normal: [0, 0, 1] }, face: null, picture: m.describe(placed), part: 2, eye: [45, -200, 40] }, 1));
+  m.commit(wheel.step());
+  assert.equal(m.part(3).on, 2);
+  assert.ok(m.describe(m.part(3)).max[1] < -39.9, 'the wheel stays beside the plate');
+
+  const parts = new Map(m.parts.map((p) => [p.id, p]));
+  assert.deepEqual(ridersOf(parts, [1]).sort(), [2, 3]);
+  assert.deepEqual(ridersOf(parts, [2]), [3]);
+  assert.equal(bottomOf(parts, 3), 1);
+  assert.equal(bottomOf(parts, 1), null);
+  const box = (id) => m.describe(m.part(id));
+  const mirror = withRiders(mirrorTool([2], box(2), { name: 'Plate', box: box(1) }), ridersOf(parts, [2]));
+  assert.equal(mirror.values.axis, 'y', 'across the short way, because the motor lies at that side');
+  m.commit(mirror.step());
+  assert.equal(m.parts.length, 5);
+  const [motor2, wheel2] = m.parts.slice(-2);
+  assert.equal(motor2.on, 1, 'it sits on the same plate');
+  assert.equal(wheel2.on, motor2.id, 'and the wheel on the new motor');
+  near(m.describe(wheel2).max[1], -box(3).min[1]);
+
+  assert.deepEqual(carriersOf(parts, 3, (id) => Boolean(parts.get(id).real)), [2], 'a wheel belongs to its motor, but not to the plate');
+
+  // Everything on the plate moves with it, also after saving and opening.
+  const again = new Modeler(cad);
+  again.load(m.save());
+  const all = ridersOf(new Map(again.parts.map((p) => [p.id, p])), [1]);
+  assert.equal(all.length, 4);
+  const before = again.describe(again.part(3)).min[2];
+  assert.deepEqual(again.commit({ type: 'move', parts: [1], along: all, x: 0, y: 0, z: 30 }).parts, [1]);
+  near(again.describe(again.part(3)).min[2], before + 30);
+});
+
+test('a caster goes under the plate, and a mirrored servo gets its own pocket', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 160, depth: 80, height: 6 });
+  const free = { point: [0, 0, 0], normal: [0, 0, 1] };
+  const plate = () => m.describe(m.part(1));
+  const caster = placeTool({ id: 'caster-ball', free });
+  assert.ok(caster.useSpot(spotOn(m, 1, top(plate()), [-60, 0, 6]), 1));
+  m.commit(caster.step());
+  const { min, max } = m.describe(m.part(2));
+  near(max[2], 0);
+  near((min[0] + max[0]) / 2, -60);
+  caster.values.side = 'this';
+  caster.changed('side');
+  assert.ok(caster.step().place.at[2] > 5.9, 'or on top, if you want that');
+  const start = volume(m);
+  const servo = placeTool({ id: 'servo-sg90', free });
+  assert.ok(servo.useSpot(spotOn(m, 1, top(plate()), [40, 20, 6]), 1));
+  m.commit(servo.step());
+  const one = start - volume(m);
+  assert.ok(one > 0);
+  m.commit({ type: 'mirror', parts: [3], plane: { origin: [0, 0, 0], normal: [1, 0, 0] }, keep: 'both', room: true });
+  near(start - volume(m), 2 * one);
+  assert.equal(m.parts.length, 4);
+  m.undo();
+  near(start - volume(m), one);
+});
+
+test('electronics: the right parts, on free places, not in each other, and with one undo', () => {
+  assert.equal(electronicsFor(['wheel-65']), null, 'nothing drives it');
+  const car = electronicsFor(['motor-tt', 'motor-tt', 'wheel-65']);
+  assert.deepEqual(car.parts, ['driver-l298n', 'pico', 'converter-lm2596']);
+  assert.deepEqual(electronicsFor(['servo-sg90', 'pico', 'battery-2s']).parts, ['converter-lm2596', 'converter-lm2596']);
+  assert.deepEqual(electronicsFor(['stepper-17']).batteries[0], ['battery-3s']);
+
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 180, depth: 110, height: 4 });
+  m.commit({ type: 'box', width: 6, depth: 60, height: 30, x: 20 }); // a wall that stands on the plate
+  m.commit({ type: 'move', parts: [2], x: 0, y: 0, z: 4 });
+  m.commit({ type: 'holes', part: 1, face: top(m.describe(m.part(1))).id, spots: [[-50, 0]], diameter: 30, depth: null, head: null });
+  const motor = placeTool({ id: 'motor-tt', free: { point: [0, 0, 0], normal: [0, 0, 1] } });
+  motor.useSpot(spotOn(m, 1, top(m.describe(m.part(1))), [60, -40, 4]), 1);
+  m.commit(motor.step());
+  const pictures = () => new Map(m.parts.map((p) => [p.id, { picture: m.describe(p) }]));
+  const before = m.parts.length;
+  const { list, left } = placeElectronics(pictures(), electronicsFor(['motor-tt']));
+  assert.deepEqual(left, []);
+  m.commit({ type: 'electronics', list, room: { space: 0.2, screws: 'through', wires: true } });
+  assert.equal(m.parts.length, before + list.length);
+  const boxes = [...pictures()].map(([id, { picture }]) => ({ id, ...picture }));
+  for (const { on, id } of m.parts.slice(before)) {
+    const a = boxes.find((b) => b.id === id);
+    assert.equal(on, 1);
+    assert.ok(a.min[2] > 3.9, 'on top: below, it would touch the floor');
+    for (const b of boxes) {
+      if (b.id === id || b.id === 1) continue;
+      assert.ok([0, 1, 2].some((i) => a.min[i] >= b.max[i] || b.min[i] >= a.max[i]), `${m.part(id).name} is not inside ${m.part(b.id).name}: ${a.min} ${a.max} / ${b.min} ${b.max}`);
+    }
+    if (a.min[2] > 3) { // on the top: not over the big hole
+      const [x, y] = [0, 1].map((i) => Math.max(a.min[i] - [-50, 0][i], [-50, 0][i] - a.max[i], 0));
+      assert.ok(Math.hypot(x, y) >= 14.5, 'not over the hole');
+    }
+  }
+  m.undo();
+  assert.equal(m.parts.length, before);
+  // Far too small: it says what doesn't fit.
+  const tiny = new Modeler(cad);
+  tiny.commit({ type: 'box', width: 20, depth: 20, height: 4 });
+  tiny.commit({ type: 'real', real: 'motor-tt', place: { at: [0, 0, 5], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } });
+  assert.ok(placeElectronics(new Map(tiny.parts.map((p) => [p.id, { picture: tiny.describe(p) }])), electronicsFor(['motor-tt'])).left.length > 0);
+});
+
+test('holes can be dragged with every kind of head', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 40, depth: 40, height: 10 });
+  const picture = m.describe(m.part(1));
+  const tool = holesTool(1, top(picture), picture, [5, 5, 10], () => 1);
+  for (const head of ['none', 'sunk', 'slanted']) {
+    tool.values.head = head;
+    assert.equal(tool.arrows().length, 1, head);
+    assert.deepEqual(tool.arrows()[0].onDrag([-8, 3, 10], 0).spots, [[-8, 3]]);
   }
 });

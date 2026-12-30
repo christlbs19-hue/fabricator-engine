@@ -99,6 +99,7 @@ export class ProgramPanel {
       }
     }
     el('no-circuit').hidden = Boolean(circuit);
+    el('give-program').hidden = Boolean(circuit) || !sim.record.parts.some((p) => p.real && roleOf(p.real));
     el('has-circuit').hidden = !circuit;
     this.pico.choose(this.drive.pico);
     if (circuit) {

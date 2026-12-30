@@ -8,7 +8,7 @@ const el = (id) => document.getElementById(id);
 
 /** What is chosen → the ids of the buttons. */
 const SHOWN = {
-  none: ['add-box', 'add-cylinder', 'add-drawing', 'add-real', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'],
+  none: ['to-machine', 'add-electronics', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'],
   flat: ['hole', 'real-here', 'draw-here', 'round-edges', 'against', 'hollow', 'inset', 'slope', 'whole-part'],
   round: ['real-here', 'against', 'fill', 'whole-part'],
   curved: ['whole-part'],

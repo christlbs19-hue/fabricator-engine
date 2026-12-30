@@ -23,6 +23,7 @@ import { atPlace, fitShape, placedSolid, roomFor } from '../library/fitShape.js'
 import { hasPicture, partOf, solidsOf } from '../library/catalogue.js';
 import { limitsOf } from '../library/solids.js';
 import { HERE, mirrored, shifted, spun } from '../library/place.js';
+import { hung } from './riders.js';
 import { bendPoint, bentPoints, corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
 import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
 import { add, cross, dot, flatFrame, fromFrame, length, sub } from './vec.js';
@@ -656,31 +657,29 @@ export class Modeler {
   }
 
   /** Copies in a row, a grid or a circle (see pattern.js). */
-  do_pattern({ parts: ids, pattern }) {
-    const chosen = ids.map((id) => this.part(id));
-    const made = partPlaces(pattern).flatMap(({ move, angle }) => chosen.map((part) => this.copyOf(part, move
+  do_pattern({ parts: ids, pattern, along = [], room }) {
+    const chosen = [...ids, ...along].map((id) => this.part(id));
+    const made = partPlaces(pattern).flatMap(({ move, angle }) => this.copiesOf(chosen, move
       ? { shape: (s) => s.translate(...move), place: (p) => shifted(p, move) }
-      : { shape: (s) => s.rotate(angle, pattern.centre, AXES[pattern.axis]), place: (p) => spun(p, AXES[pattern.axis], angle, pattern.centre) })));
+      : { shape: (s) => s.rotate(angle, pattern.centre, AXES[pattern.axis]), place: (p) => spun(p, AXES[pattern.axis], angle, pattern.centre) }));
     if (!made.length) return { parts: this.parts };
-    return { parts: [...this.parts, ...made], select: { parts: [...ids, ...made.map((p) => p.id)] } };
+    return this.withRoomFor(made, room, { parts: [...this.parts, ...made], select: { parts: [...ids, ...made.map((p) => p.id)] } });
   }
 
-  do_move({ parts, x, y, z, copy = false }) {
-    return this.changed(parts, copy, { shape: (s) => s.translate(x, y, z), place: (p) => shifted(p, [x, y, z]) });
+  /** along: parts that sit on these and make the same movement. room: copies get their own room, see do_room. */
+  do_move({ parts, x, y, z, copy = false, ...more }) {
+    return this.changed(parts, copy, { shape: (s) => s.translate(x, y, z), place: (p) => shifted(p, [x, y, z]) }, more);
   }
 
-  do_rotate({ parts, axis, angle }) {
+  do_rotate({ parts, axis, angle, ...more }) {
     const centre = this.centreOf(parts);
-    return this.changed(parts, false, { shape: (s) => s.rotate(angle, centre, AXES[axis]), place: (p) => spun(p, AXES[axis], angle, centre) });
+    return this.changed(parts, false, { shape: (s) => s.rotate(angle, centre, AXES[axis]), place: (p) => spun(p, AXES[axis], angle, centre) }, more);
   }
 
   /** keep: 'both' as separate parts, 'joined' as one, or only the 'mirrored' one. */
-  do_mirror({ parts: ids, plane, keep }) {
-    if (keep !== 'joined') {
-      return this.changed(ids, keep === 'both', {
-        shape: (s) => s.mirror(plane.normal, plane.origin), place: (p, card) => mirrored(p, plane, sameSides(card)),
-      });
-    }
+  do_mirror({ parts: ids, plane, keep, along = [], room }) {
+    const change = { shape: (s) => s.mirror(plane.normal, plane.origin), place: (p, card) => mirrored(p, plane, sameSides(card)) };
+    if (keep !== 'joined') return this.changed(ids, keep === 'both', change, { along, room });
     let { parts } = this;
     for (const id of ids) {
       const part = this.own(id);
@@ -688,7 +687,8 @@ export class Modeler {
       if (this.solidsOf(result).length > 1) throw new ModelError('The two halves don’t touch. Move the mirror, or keep both parts.');
       parts = this.swap(part, result, parts);
     }
-    return { parts, select: { parts: ids } };
+    // Half a car becomes a whole one: its motor is there twice then.
+    return { parts: [...parts, ...this.copiesOf(along.map((id) => this.part(id)), change)], select: { parts: ids } };
   }
 
   /** Cut whole parts in two along a plane. keep: 'both', or only the 'front' (where the normal points) or 'back'. */
@@ -734,11 +734,11 @@ export class Modeler {
   }
 
   /** change: { shape(shape), place(place, card) }: the same movement, once for each kind of part. */
-  changed(ids, copy, change) {
-    const chosen = ids.map((id) => this.part(id));
+  changed(ids, copy, change, { along = [], room } = {}) {
+    const chosen = [...ids, ...along].map((id) => this.part(id));
     if (copy) {
-      const made = chosen.map((p) => this.copyOf(p, change));
-      return { parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } };
+      const made = this.copiesOf(chosen, change);
+      return this.withRoomFor(made, room, { parts: [...this.parts, ...made], select: { parts: made.slice(0, ids.length).map((p) => p.id) } });
     }
     return { parts: this.parts.map((p) => (chosen.includes(p) ? this.movedPart(p, change) : p)), select: { parts: ids } };
   }
@@ -750,19 +750,23 @@ export class Modeler {
     return { ...part, place, shape: fitShape(this.cad, card, place) };
   }
 
+  copiesOf(parts, change) {
+    return hung(parts.map((p) => [p, this.copyOf(p, change)]));
+  }
+
   copyOf(part, change) {
     const { shape, place } = this.movedPart(part, change);
     return part.real ? { ...part, id: this.nextId++, shape, place } : this.newPart(shape, 'Copy');
   }
 
-  /** The shape without what stands in the way, or null if nothing does. */
-  withRoom(shape, rooms, place) {
+  /** The shape without what stands in the way, or null if nothing does. air: give it air also where it only touches. */
+  withRoom(shape, rooms, place, air) {
     const at = (solid) => placedSolid(this.cad, solid, place);
     const near = rooms.map(({ solid, of }) => ({ tool: at(solid), of })).filter(({ tool }) => boxesMeet(tool, shape));
     // WHY: the ears of a servo lie on your part. Air around the ears would sink them in a bit.
     // So only what is really in the way gets air. If nothing is, it just needs more air.
     const inWay = near.filter(({ of }) => !of || this.cad.measureVolume(shape.clone().intersect(at(of), { simplify: false })) > 0.01);
-    const tools = inWay.some(({ of }) => of) ? inWay : near;
+    const tools = !air || inWay.some(({ of }) => of) ? inWay : near;
     if (!tools.length) return null;
     const left = withoutSeams(this.cad, tools.reduce((rest, { tool }) => rest.cut(tool, { simplify: false }), shape.clone()));
     return this.cad.measureVolume(shape) - this.cad.measureVolume(left) < 0.01 ? null : left;
@@ -770,31 +774,42 @@ export class Modeler {
 
   // ---- Real parts from the library --------------------------------------------------
 
+  /** Copies of real parts get the same room that the first ones had. */
+  withRoomFor(made, wanted, done) {
+    return wanted ? made.reduce((now, { id, room }) => ({ ...this.withRoomToo({ ...now, select: { parts: [id] } }, room), select: done.select }), done) : done;
+  }
+
   /** The same step, and right after it room for these parts, if they stand in the way of your own. */
   withRoomToo({ parts, select }, room) {
     if (!room) return { parts, select };
     try {
-      return this.makeRoom(parts, select.parts, room);
+      return this.makeRoom(parts, select.parts, room, false);
     } catch (error) {
       if (error instanceof ModelError) return { parts, select }; // it touches nothing: fine
       throw error;
     }
   }
 
-  /** Add one. real: its id in the library. room: see do_room, or nothing. */
-  do_real({ real, place = HERE, room, mirror }) {
+  /** Add one. real: its id in the library. room: see do_room, or nothing. on: the part it sits on, see riders.js. */
+  do_real({ real, place = HERE, room, on, mirror }) {
     const places = [place];
     const other = mirror && mirrored(place, mirror, sameSides(partOf(real)));
     if (other && length(sub(other.at, place.at)) > SMALLEST) places.push(other); // else it stands in the middle
-    const made = places.map((p) => this.realPart(real, p));
+    const made = places.map((p) => ({ ...this.realPart(real, p), on }));
     return this.withRoomToo({ parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } }, room);
   }
 
+  /** Several real parts at once, each with its room. list: [{ real, place, on }], see electronics.js. */
+  do_electronics({ list, room }) {
+    const made = list.map(({ real, place, on }) => ({ ...this.realPart(real, place), on, room }));
+    return this.withRoomFor(made, true, { parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } });
+  }
+
   /** Put a real part somewhere else. real: only if its size changes too. */
-  do_place({ part: id, place, real, room }) {
+  do_place({ part: id, place, real, room, on }) {
     const part = this.part(id);
     if (!part.real) throw new ModelError('Only real parts can be put on something.');
-    const next = { ...this.realPart(real ?? part.real, place), id };
+    const next = { ...this.realPart(real ?? part.real, place), id, on: on ?? part.on, room: part.room };
     return this.withRoomToo({ parts: this.parts.map((p) => (p === part ? next : p)), select: { parts: [id] } }, room);
   }
 
@@ -802,14 +817,14 @@ export class Modeler {
    * Put an own part against something. place: where its own middle and directions go, if they are
    * those of the room now (see library/place.js). joined: the part it becomes one with, or null.
    */
-  do_against({ part: id, place, joined = null }) {
+  do_against({ part: id, place, joined = null, on }) {
     const part = this.own(id);
-    const moved = { ...part, shape: atPlace(part.shape.clone(), place) };
+    const moved = { ...part, shape: atPlace(part.shape.clone(), place), on };
     if (joined === null) return { parts: this.parts.map((p) => (p === part ? moved : p)), select: { parts: [id] } };
     const other = this.own(joined);
     const result = join(this.cad, other.shape, moved.shape);
     if (this.solidsOf(result).length > 1) throw new ModelError('These parts don’t touch each other here.');
-    return { parts: this.swap(other, result, this.parts.filter((p) => p !== part)), select: { parts: [joined] } };
+    return { parts: this.swap(other, result, this.without([part], other)), select: { parts: [joined] } };
   }
 
   /** Cut the space that real parts need out of the own parts around them. */
@@ -817,15 +832,16 @@ export class Modeler {
     return this.makeRoom(this.parts, ids, room);
   }
 
-  makeRoom(parts, ids, { space, screws, wires }) {
+  makeRoom(parts, ids, { space, screws, wires }, air = true) {
     if (!(space >= 0 && space <= 5)) throw new ModelError('The space around it must be between 0 and 5 mm.');
     const changed = new Set();
+    parts = parts.map((p) => (p.real && ids.includes(p.id) ? { ...p, room: { space, screws, wires } } : p));
     for (const id of ids) {
       const part = parts.find((p) => p.id === id);
       if (!part?.real) continue;
       const rooms = roomFor(partOf(part.real), { space, screws, wires });
       for (const own of parts.filter((p) => !p.real)) {
-        const left = this.withRoom(own.shape, rooms, part.place);
+        const left = this.withRoom(own.shape, rooms, part.place, air);
         if (!left) continue;
         parts = this.swap(own, left, parts);
         changed.add(own.id);
@@ -846,8 +862,12 @@ export class Modeler {
     if (!others.length) throw new ModelError('Choose at least two parts.');
     const result = others.reduce((all, p) => join(this.cad, all, p.shape), first.shape);
     if (this.solidsOf(result).length > 1) throw new ModelError('These parts don’t touch each other.');
-    const rest = this.parts.filter((p) => !others.includes(p));
-    return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
+    return { parts: this.swap(first, result, this.without(others, first)), select: { parts: [first.id] } };
+  }
+
+  /** All parts but these, which became one with another. What sat on them sits on that one now. */
+  without(gone, whole) {
+    return this.parts.filter((p) => !gone.includes(p)).map((p) => (p !== whole && gone.some((g) => g.id === p.on) ? { ...p, on: whole.id } : p));
   }
 
   /** The first part stays; the others are cut out of it and disappear, unless keep. Real ones stay: you still need them. */
@@ -907,7 +927,7 @@ export class Modeler {
   save() {
     return JSON.stringify({
       version: 2,
-      parts: this.parts.map(({ id, name, shape, real, place }) => (real ? { id, name, real, place } : { id, name, shape: shape.serialize() })),
+      parts: this.parts.map(({ id, name, on, shape, real, place, room }) => (real ? { id, name, on, real, place, room } : { id, name, on, shape: shape.serialize() })),
     });
   }
 
@@ -915,10 +935,10 @@ export class Modeler {
   load(text) {
     const { version, parts } = JSON.parse(text);
     if (version !== 1 && version !== 2) throw new ModelError('This model was saved by a newer version.');
-    const made = parts.map(({ id, name, shape, real, place }) => {
+    const made = parts.map(({ id, name, on, shape, real, place, room }) => {
       const part = real ? this.realPart(real, place) : this.newPart(this.cad.deserializeShape(shape), 'Part');
       this.shapes.add(part.shape);
-      return { ...part, name, id: id ?? part.id };
+      return { ...part, name, id: id ?? part.id, on, room };
     });
     this.nextId = Math.max(this.nextId, ...made.map((p) => p.id + 1));
     this.replace(made, { type: 'open' });

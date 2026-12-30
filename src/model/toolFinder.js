@@ -30,6 +30,8 @@ const GOALS = [
   { title: 'Mirrored copy', words: 'mirror copy flip reflect left right', button: 'mirror', needs: 'part' },
   { title: 'Many of the same', words: 'repeat pattern array row grid circle many copies several holes', button: 'repeat', needs: 'part', then: 'For holes in a row or circle: “Draw on it”, a circle, and choose “Row” or “Circle” there.' },
   { title: 'Copy a part', words: 'copy duplicate again second', button: 'copy', needs: 'part' },
+  { title: 'Let it move', words: 'machine simulate simulation test physics drive run try play', button: 'to-machine', needs: null, then: '' },
+  { title: 'Add battery, controller and drivers', words: 'electronics battery pico raspberry driver converter circuit power', button: 'add-electronics', needs: null, then: '' },
   { title: 'Put a part against another one', words: 'mate align snap attach touch assemble together put fit place arm lid', button: 'against', needs: 'part', then: 'Tap the side that should touch, then where it goes.' },
   { title: 'Move a part', words: 'move place position shift drag', needs: 'part', then: 'Drag the dot or an arrow.' },
   { title: 'Turn a part', words: 'turn rotate angle lay flat', button: 'rotate', needs: 'part' },

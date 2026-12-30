@@ -106,7 +106,6 @@ export function holesTool(part, face, picture, touched, snap, reach = 1) {
       this.active = this.values.spots.length - 1;
     },
     arrows() {
-      if (this.head) return this.head.kind === 'sunk' ? 'Sunk: a round head disappears in the part.' : 'Slanted: for a screw with a flat, cone-shaped head.';
       if (this.values.where !== 'taps') return [];
       return this.values.spots.map((_, n) => ({
         slide: true,

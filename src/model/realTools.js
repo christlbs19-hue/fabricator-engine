@@ -5,7 +5,7 @@ import { partOf, SIZED_CHOICES, sizedKind } from '../library/catalogue.js';
 import { goalFrame, putOn } from '../library/place.js';
 import { add, dot, length, sub } from './vec.js';
 import { wantsRoom } from '../library/fits.js';
-import { goalFor } from './goals.js';
+import { goalFor, otherSide } from './goals.js';
 
 /** id: "screw" or "screw-m3x10". What can be chosen about its size, or undefined. */
 const choicesOf = (id) => SIZED_CHOICES[sizedKind(id)?.kind ?? id];
@@ -19,7 +19,7 @@ const choicesOf = (id) => SIZED_CHOICES[sizedKind(id)?.kind ?? id];
 export function placeTool({ id, part = null, free, own }) {
   const sized = own ? undefined : choicesOf(id);
   const start = (own ? null : sizedKind(id))?.values ?? sized?.fields.map((f) => f.value);
-  const values = { put: 0, across: 0, up: 0, turn: 0, distance: 0, room: false, joined: false };
+  const values = { put: 0, across: 0, up: 0, turn: 0, distance: 0, room: false, joined: false, side: 'this' };
   start?.forEach((v, i) => { values[`size${i}`] = v; });
   const tool = {
     part,
@@ -28,6 +28,8 @@ export function placeTool({ id, part = null, free, own }) {
     goal: null, // where it was put with a tap
     values,
     onto: null, // the own part it was put on, or null
+    host: null, // the part it was put on, own or real, or null
+    spots: null, // { this, other }: the tapped side of a plate and its back
     get card() { return own ?? partOf(sized ? sized.write(...start.map((_, i) => this.values[`size${i}`])) : id); },
     get title() { return own ? 'Put against' : part === null ? this.card?.name ?? sized.name : `Put on: ${partOf(id).name}`; },
     get note() {
@@ -39,6 +41,7 @@ export function placeTool({ id, part = null, free, own }) {
       return [
         ...(sized?.fields ?? []).flatMap((f, i) => (f.options ? [{ key: `size${i}`, label: f.label, options: f.options }] : [])),
         ...(this.goal && puts.length > 1 ? [{ key: 'put', label: 'How', options: puts.map((p, i) => [i, p.name]) }] : []),
+        ...(this.spots?.other ? [{ key: 'side', label: 'Which side', options: [['this', 'On this side'], ['other', 'On the other side']] }] : []),
         ...(this.onto === null ? [] : own ? [{ key: 'joined', label: 'One part or two', options: [[false, 'Stays two parts'], [true, 'Join as one']] }]
           : [{ key: 'room', label: 'Room in the part below', options: [[true, 'Cut room for it'], [false, 'Leave as it is']] }]),
       ];
@@ -65,7 +68,10 @@ export function placeTool({ id, part = null, free, own }) {
         at, direction, color, value: () => this.values[key], onDrag: (mm) => ({ [key]: mm }),
       }));
     },
-    changed(key) { if (key === 'put' && this.onto !== null && !own) this.values.room = wantsRoom(this.card, this.card.puts[this.values.put]); },
+    changed(key) {
+      if (key === 'side') this.sitOn(this.spots[this.values.side]);
+      if (key === 'put' && this.onto !== null && !own) this.values.room = wantsRoom(this.card, this.card.puts[this.values.put]);
+    },
     /** What it takes to make room, see do_room, or null. */
     get room() {
       if (!this.values.room || this.onto === null) return null;
@@ -73,20 +79,29 @@ export function placeTool({ id, part = null, free, own }) {
     },
     /** A tap on the model or on the ground. Returns false if that is no place for it. */
     useSpot(spot, snap) {
-      const found = this.card && goalFor(this.card, { ...spot, snap });
+      const other = spot.picture?.real || part !== null && part === spot.part ? null : otherSide(spot);
+      this.spots = { this: { ...spot, snap }, other: other && { ...other, snap } };
+      // A caster rolls on the floor, so tapping the top of a plate means under it.
+      this.values.side = other && this.card?.moves?.ball && spot.face.normal[2] > 0.9 ? 'other' : 'this';
+      return this.sitOn(this.spots[this.values.side]);
+    },
+    sitOn(spot) {
+      const found = this.card && goalFor(this.card, spot);
       if (!found) return false;
       this.goal = found.goal;
       this.onto = spot.picture && !spot.picture.real ? spot.part : null;
-      Object.assign(this.values, { put: found.put, across: found.across, up: found.up, turn: 0, distance: 0 });
+      this.host = spot.picture ? spot.part ?? null : null;
+      Object.assign(this.values, { put: found.put, across: found.across, up: found.up, turn: found.turn ?? 0, distance: 0 });
       this.values.room = !own && this.onto !== null && (wantsRoom(this.card, this.card.puts[found.put]) || Boolean(this.card.screw && spot.face?.kind === 'flat'));
       if (this.onto === null) this.values.joined = false;
       return true;
     },
     step() {
-      const { card, place, room } = this;
-      if (own) return this.goal && { type: 'against', part, place, joined: this.values.joined ? this.onto : null };
-      if (part === null) return card && { type: 'real', real: card.id, place, ...(room && { room }) };
-      return this.goal && place && { type: 'place', part, place, ...(sized && { real: card.id }), ...(room && { room }) };
+      const { card, place, room, host } = this;
+      const on = this.goal && host !== null && host !== part ? { on: host } : {};
+      if (own) return this.goal && { type: 'against', part, place, joined: this.values.joined ? this.onto : null, ...on };
+      if (part === null) return card && { type: 'real', real: card.id, place, ...(room && { room }), ...on };
+      return this.goal && place && { type: 'place', part, place, ...(sized && { real: card.id }), ...(room && { room }), ...on };
     },
   };
   return tool;

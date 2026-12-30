@@ -507,8 +507,12 @@ export function planeAcross(axis, at) {
   return { origin: normal.map((v) => v * at), normal };
 }
 
-export function mirrorTool(parts, box) {
+export function mirrorTool(parts, box, host = null) {
   const i = (axis) => 'xyz'.indexOf(axis);
+  const centre = (b, n) => (b.min[n] + b.max[n]) / 2;
+  // The direction in which it sits farthest off the middle of what carries it: left or right, nearly always.
+  const off = (n) => Math.abs(centre(box, n) - centre(host.box, n)) / (host.box.max[n] - host.box.min[n]);
+  const across = host && (off(1) > off(0) ? 'y' : 'x');
   return {
     title: 'Mirror',
     fit: true,
@@ -517,10 +521,10 @@ export function mirrorTool(parts, box) {
       if (this.values.where !== 'face') return 'The blue sheet is the mirror. Tap a flat face to use that as the mirror instead.';
       return this.face ? 'The blue sheet is the mirror. Tap another face to change it.' : 'Now tap the flat face that should be the mirror.';
     },
-    values: { where: 'side', axis: 'x', keep: 'both', at: box.max[0] },
+    values: host ? { where: 'host', axis: across, keep: 'both', at: centre(host.box, i(across)) } : { where: 'side', axis: 'x', keep: 'both', at: box.max[0] },
     get choices() {
       return [
-        { key: 'where', label: 'Where the mirror stands', options: [['side', 'At its side'], ['middle', 'In its middle'], ['face', 'On a face']] },
+        { key: 'where', label: 'Where the mirror stands', options: [...(host ? [['host', `Middle of ${host.name}`]] : []), ['side', 'At its side'], ['middle', 'In its middle'], ['face', 'On a face']] },
         ...(this.values.where === 'face' ? [] : [{ key: 'axis', label: 'Direction', options: AXIS_CHOICE }]),
         { key: 'keep', label: 'Keep', options: [['both', 'Two parts'], ['joined', 'Join as one'], ['mirrored', 'Only new']] },
       ];
@@ -529,7 +533,7 @@ export function mirrorTool(parts, box) {
     changed(key) {
       if (key !== 'axis' && key !== 'where') return;
       const n = i(this.values.axis);
-      this.values.at = this.values.where === 'middle' ? (box.min[n] + box.max[n]) / 2 : box.max[n];
+      this.values.at = { host: () => centre(host.box, n), middle: () => centre(box, n), side: () => box.max[n], face: () => 0 }[this.values.where]();
     },
     useFace(face) {
       this.face = face;

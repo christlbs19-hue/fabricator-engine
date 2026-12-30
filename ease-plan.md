@@ -43,10 +43,17 @@ Why it takes so long:
 3. - [x] “What fits”: choose a motor or servo, and the wheels, arms and gears for its shaft are offered. One tap puts it on
 4. - [x] Repaired: edges behind a thin plate could be tapped through it. New servos started sunk into the floor. Part numbers jumped
 
-## Section 4: From model to moving machine
-1. - [ ] From the Model page straight to moving, with one button
-2. - [ ] Make a whole small machine as a new user, write down every stumble, and take those away
-3. - [ ] The same for the circuit and the program
+## Section 4: From model to moving machine (built)
+1. - [x] From the Model page straight to moving, with one button: “Let it move”
+2. - [x] Make a whole small machine as a new user, write down every stumble, and take those away. A small car (plate, two motors, two wheels, caster, electronics, circuit, program) is now 30 actions, on a tablet and on a phone. The stumbles:
+   - A motor stood on its head. Now it lies at the nearest edge, with its shaft out over it
+   - A wheel stayed behind when its motor moved, turned or was mirrored. Now what sits on a part comes along, and you can switch that off
+   - The mirror had to be moved to the middle. Now it stands in the middle of the part below by itself
+   - A caster went on top. Now it goes under the plate, and “On the other side” is there for every part
+   - A mirrored servo had no pocket. Now it gets its own
+   - Small faces on a phone were hard to tap: their edges caught the finger
+   - “Sunk” holes couldn't be dragged (a mistake of mine)
+3. - [x] The same for the circuit and the program: “Electronics” puts battery, Pico, drivers and converters on free places, and says what doesn't fit. “Let a program drive it” makes circuit and program
 
 ## Section 5: Again from the beginning
 1. - [ ] Do all tasks of the table with real taps on tablet and phone, and count

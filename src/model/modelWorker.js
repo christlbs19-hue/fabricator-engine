@@ -13,6 +13,8 @@ function news(modeler, select) {
   const parts = modeler.parts.map((part) => ({
     id: part.id,
     name: part.name,
+    on: part.on, // see riders.js
+    room: Boolean(part.room), // was room cut for it?
     picture: onScreen.get(part.id) === part.shape ? null : modeler.describe(part),
   }));
   onScreen = new Map(modeler.parts.map((p) => [p.id, p.shape]));

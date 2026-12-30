@@ -177,15 +177,15 @@ export class ModelScene {
   /** The list from the worker. picture: null means "the same as before". */
   setParts(list) {
     const next = new Map();
-    for (const { id, name, picture } of list) {
+    for (const { id, name, on, room, picture } of list) {
       const old = this.parts.get(id);
       if (!picture && old) {
-        next.set(id, { ...old, name });
+        next.set(id, { ...old, name, on, room });
         continue;
       }
       const group = this.build(picture);
       this.scene.add(group);
-      next.set(id, { name, picture, group });
+      next.set(id, { name, on, room, picture, group });
     }
     for (const [id, { group }] of this.parts) if (next.get(id)?.group !== group) this.remove(group);
     this.parts = next;
@@ -341,7 +341,10 @@ export class ModelScene {
       face = { part, face: this.parts.get(part).picture.faces.find((f) => corner >= f.start && corner < f.start + f.count).id };
     }
     if (facesOnly || this.isReal(face?.part)) return { best: face, other: null };
-    const reach = EDGE_REACH[pointerType] ?? EDGE_REACH.touch;
+    let reach = EDGE_REACH[pointerType] ?? EDGE_REACH.touch;
+    // On a face that is small on the screen, its middle must stay a place where you can tap.
+    const { size } = face ? this.parts.get(face.part).picture.faces.find((f) => f.id === face.face) : {};
+    if (size) reach = Math.min(reach, Math.max(7, (0.12 * Math.min(...size)) / this.mmPerPixel(first.point.toArray())));
     const near = this.nearestEdge(spot, reach, meshes);
     if (!near) return { best: face, other: null };
     const edge = { part: near.part, edge: near.edge };

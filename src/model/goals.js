@@ -3,7 +3,8 @@
 // middle. No screen here, so tests can run it.
 
 import { partOf, sizeOf } from '../library/catalogue.js';
-import { goalFrame, spotOf, wayOf } from '../library/place.js';
+import { goalFrame, putOn, spotOf, wayOf } from '../library/place.js';
+import { limitsOfAll } from '../library/solids.js';
 import { add, dot, length, sub, toFrame, unit } from './vec.js';
 
 const isAxis = (put) => put.kind === 'axis';
@@ -50,9 +51,64 @@ export function goalFor(card, { hit, face, picture, eye, snap = 1 }) {
   if (face?.kind === 'flat') {
     const goal = { point: face.centre, normal: face.normal };
     const [x, y] = toFrame(goalFrame(goal), hit.point);
+    const lying = card.puts.findIndex((p) => p.name === 'Lying');
+    if (card.motor?.type === 'dc' && lying >= 0 && Math.abs(face.normal[2]) > 0.9) {
+      return { goal, put: lying, across: rounded(x, snap), up: rounded(y, snap), ...atEdge(card, card.puts[lying], goal, face.size, [x, y], snap) };
+    }
     return pick(goal, (p) => !isAxis(p) || p.into, { across: rounded(x, snap), up: rounded(y, snap) });
   }
   return pick({ point: hit.point, normal: hit.normal }, (p) => !isAxis(p) || p.into);
+}
+
+const CORNER = 15; // mm: near a corner the longer edge wins, because that is where wheels go
+const NEAR = 40; // mm: closer to an edge than this, a motor means that edge
+
+/**
+ * A motor that lies on a plate, for a wheel next to the plate: its shaft points out over the
+ * nearest edge, at the height where you tapped, and its side is level with that edge.
+ * Returns { across, up, turn }, or nothing if no edge is near.
+ */
+function atEdge(card, put, goal, size, tapped, snap) {
+  const frame = goalFrame(goal);
+  const edges = [[1, 0], [-1, 0], [0, 1], [0, -1]].map((way) => {
+    const i = way[0] ? 0 : 1;
+    return { way, i, far: size[i] / 2 - way[i] * tapped[i] };
+  });
+  const nearestOf = (i) => edges.filter((e) => e.i === i).sort((a, b) => a.far - b.far)[0];
+  const [long, short] = size[0] >= size[1] ? [nearestOf(1), nearestOf(0)] : [nearestOf(0), nearestOf(1)];
+  const edge = long.far <= short.far + CORNER ? long : short;
+  if (edge.far > NEAR) return null;
+  const { min, max } = limitsOfAll(card.solid);
+  const corners = Array.from({ length: 8 }, (_, n) => [0, 1, 2].map((k) => ((n >> k) & 1 ? max : min)[k]));
+  const inFrame = (p) => [dot(sub(p, goal.point), frame.x), dot(sub(p, goal.point), frame.y)];
+  const [out, along] = [edge.i, 1 - edge.i];
+  const ways = [0, 90, 180, 270].flatMap((turn) => {
+    const place = putOn(put, goal, { turn });
+    return [card.moves, card.moves.also].filter(Boolean).flatMap((shaft) => {
+      const goes = wayOf(place, shaft.axis);
+      if (dot(goes, frame.x) * edge.way[0] + dot(goes, frame.y) * edge.way[1] < 0.99) return [];
+      const spots = corners.map((c) => inFrame(spotOf(place, c)));
+      const shift = [0, 0];
+      shift[out] = edge.way[out] * (size[out] / 2 - Math.max(...spots.map((s) => s[out] * edge.way[out])));
+      shift[along] = rounded(tapped[along], snap) - inFrame(spotOf(place, shaft.at))[along];
+      const outside = Math.max(0, ...spots.map((s) => Math.abs(s[along] + shift[along]) - size[along] / 2));
+      return [{ turn, across: rounded(shift[0], 0.01), up: rounded(shift[1], 0.01), outside }];
+    });
+  });
+  const best = ways.sort((a, b) => a.outside - b.outside)[0]; // the way in which it stays on the plate
+  return best && { turn: best.turn, across: best.across, up: best.up };
+}
+
+/** The other side of a plate, seen from this spot: the same kind of spot, or null. */
+export function otherSide({ hit, face, picture, ...spot }) {
+  if (face?.kind !== 'flat') return null;
+  const through = (f) => dot(sub(face.centre, f.centre), face.normal);
+  const under = (f) => {
+    const frame = goalFrame({ point: f.centre, normal: f.normal });
+    return toFrame(frame, hit.point).slice(0, 2).every((v, i) => Math.abs(v) <= f.size[i] / 2 + 0.01);
+  };
+  const [back] = picture.faces.filter((f) => f.kind === 'flat' && dot(f.normal, face.normal) < -0.999 && through(f) > 0.1 && under(f)).sort((a, b) => through(a) - through(b));
+  return back ? { ...spot, picture, face: back, hit: { point: add(hit.point, face.normal, -through(back)), normal: back.normal } } : null;
 }
 
 /** On a post: against the end where it is joined to the rest. If both ends are free, where you tapped. */
