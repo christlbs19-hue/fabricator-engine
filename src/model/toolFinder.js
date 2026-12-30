@@ -8,9 +8,9 @@ const el = (id) => document.getElementById(id);
  * words: what people may call it, also in other CAD programs.
  */
 const GOALS = [
-  { title: 'Make a hole', words: 'hole drill screw opening bore pocket cut out', button: 'draw-here', needs: 'face', then: 'Draw a circle, then choose “Cut through”.' },
+  { title: 'Make a hole', words: 'hole drill screw opening bore pocket cut out', button: 'hole', needs: 'face', then: 'Choose the screw. Tap the face again for more holes.' },
   { title: 'Make it bigger or smaller', words: 'size resize scale longer shorter taller wider thicker thinner extend push pull offset stretch', needs: 'face', then: 'Drag the arrow, or tap the size.' },
-  { title: 'Soft corners', words: 'round rounded fillet smooth soft corner edge radius', needs: 'edge', then: 'Drag the arrow to round it.' },
+  { title: 'Soft corners', words: 'round rounded fillet smooth soft corner edge radius', needs: 'edge', then: 'Drag the arrow to round it. “All like it” takes more edges.' },
   { title: 'Cut the corners off', words: 'bevel chamfer slanted corner edge cut off', needs: 'edge', then: 'Choose “Bevel”, then drag the arrow.' },
   { title: 'Make a tray, box or case', words: 'tray case box hollow shell container cup walls enclosure housing empty inside thin', button: 'hollow', needs: 'face', then: 'The face you tap becomes the opening.' },
   { title: 'Tray, raised step or rim', words: 'inset offset rim lip edge tray recess pocket step border frame lid', button: 'inset', needs: 'face', then: 'Choose what to make, then set the edge.' },
@@ -28,13 +28,13 @@ const GOALS = [
   { title: 'New cylinder', words: 'cylinder rod disc round new post', button: 'add-cylinder' },
   { title: 'Same on both sides', words: 'mirror symmetry symmetric both sides live reflect', show: 'live-mirror', then: 'Choose the direction of the live mirror.' },
   { title: 'Mirrored copy', words: 'mirror copy flip reflect left right', button: 'mirror', needs: 'part' },
-  { title: 'Many of the same', words: 'repeat pattern array row grid circle many copies several holes', button: 'repeat', needs: 'part', then: 'For repeated holes: draw the hole and choose “Row” or “Circle” there.' },
+  { title: 'Many of the same', words: 'repeat pattern array row grid circle many copies several holes', button: 'repeat', needs: 'part', then: 'For holes in a row or circle: “Draw on it”, a circle, and choose “Row” or “Circle” there.' },
   { title: 'Copy a part', words: 'copy duplicate again second', button: 'copy', needs: 'part' },
-  { title: 'Move a part', words: 'move place position shift drag', button: 'move', needs: 'part' },
+  { title: 'Move a part', words: 'move place position shift drag', needs: 'part', then: 'Drag the dot or an arrow.' },
   { title: 'Turn a part', words: 'turn rotate angle lay flat', button: 'rotate', needs: 'part' },
-  { title: 'Make one part out of several', words: 'join union merge combine glue weld together fuse', button: 'join', needs: 'parts' },
-  { title: 'Take one shape out of another', words: 'cut subtract difference remove boolean', button: 'cut', needs: 'parts' },
-  { title: 'Keep only what two parts share', words: 'overlap intersect common boolean', button: 'overlap', needs: 'parts' },
+  { title: 'Make one part out of several', words: 'join union merge combine glue weld together fuse', button: 'join', needs: 'part' },
+  { title: 'Take one shape out of another', words: 'cut subtract difference remove boolean', button: 'cut', needs: 'part' },
+  { title: 'Keep only what two parts share', words: 'overlap intersect common boolean', button: 'overlap', needs: 'part' },
   { title: 'How far is it?', words: 'measure distance size how far long ruler angle', button: 'measure' },
   { title: 'Will it break?', words: 'strength strong break stress force load weight bend test fem', button: 'test-strength' },
   { title: 'Print it', words: 'print stl export save 3d printer slicer', button: 'stl' },
@@ -49,7 +49,6 @@ const NEEDS = {
   hole: 'Now tap the wall or rim of the hole.',
   part: 'Now tap a part.',
   real: 'Now tap a real part, for example a servo.',
-  parts: 'Now tap two parts.',
 };
 
 /** The goals that fit best, best first. Every word that was typed must fit somewhere. */

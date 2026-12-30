@@ -8,11 +8,13 @@ const mm = (v) => `${Math.round(v * 100) / 100} mm`;
 export function measureTool() {
   return {
     title: 'Measure',
-    note: 'Tap two things: faces, edges, or parts if “Whole parts” is on.',
+    note: 'Tap two things: for example two holes, or two faces.',
     passive: true, // looks only, so there is no step
-    values: {},
+    values: { what: 'faces' },
+    choices: [{ key: 'what', label: 'What a tap chooses', options: [['faces', 'Faces and edges'], ['parts', 'Whole parts']] }],
     fields: [],
     picks: [],
+    changed() { Object.assign(this, { picks: [], result: '', line: null }); },
     result: '',
     line: null, // from one point to the other
     step: () => null,

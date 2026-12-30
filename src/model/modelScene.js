@@ -16,7 +16,8 @@ const EDGE_REACH = { touch: 18, pen: 10, mouse: 8 }; // px: fingers are less exa
 const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
 const PART = 0xa9b3c1;
 const PART_BEHIND = 0x4d5663; // while you draw on it, so that the drawing stands out
-const VIEWS = { corner: [0.75, -1.2, 0.85], top: [0, -0.001, 1], front: [0, -1, 0], right: [1, 0, 0] };
+const VIEWS = { corner: [0.75, -1.2, 0.85], top: [0, -0.001, 1], bottom: [0, -0.001, -1], front: [0, -1, 0], back: [0, 1, 0], right: [1, 0, 0], left: [-1, 0, 0] };
+const GLIDE = 260; // ms from one view to the next, so that you keep your bearings
 
 const around = (boxes) => ({
   min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))),
@@ -100,6 +101,7 @@ export class ModelScene {
   }
   /** Gives the canvas. Its picture can only be read in this very moment. */
   drawNow() {
+    this.camera.updateMatrixWorld(); // or labels would stand where things were one picture ago
     for (const prepare of this.beforeDraw) prepare();
     this.aim();
     this.renderer.render(this.scene, this.camera);
@@ -412,6 +414,31 @@ export class ModelScene {
     const [min, max] = [new THREE.Vector3(...box.min), new THREE.Vector3(...box.max)];
     const middle = min.clone().add(max).multiplyScalar(0.5);
     this.lookAlong(new THREE.Vector3(...VIEWS[view]).normalize(), middle, max.distanceTo(min) / 2);
+  }
+
+  /** The same, but gliding there. A finger on the picture ends it. */
+  glideTo(view) {
+    const { camera, controls: { target }, canvas } = this;
+    const from = { target: target.clone(), away: camera.position.clone().sub(target) };
+    this.look(view);
+    const to = { target: target.clone(), away: camera.position.clone().sub(target) };
+    const turn = new THREE.Quaternion().setFromUnitVectors(from.away.clone().normalize(), to.away.clone().normalize());
+    const start = performance.now();
+    let stopped = false;
+    canvas.addEventListener('pointerdown', () => { stopped = true; }, { once: true, capture: true });
+    const step = () => {
+      const t = stopped ? 1 : Math.min(1, (performance.now() - start) / GLIDE);
+      const s = t * t * (3 - 2 * t);
+      const far = from.away.length() + s * (to.away.length() - from.away.length());
+      target.lerpVectors(from.target, to.target, s);
+      camera.position.copy(target);
+      if (t === 1) camera.position.add(to.away);
+      else camera.position.addScaledVector(from.away.clone().normalize().applyQuaternion(new THREE.Quaternion().slerp(turn, s)), far);
+      this.controls.update();
+      this.redraw();
+      if (t < 1) requestAnimationFrame(step);
+    };
+    step();
   }
 
   /** If something new lies outside the picture, step back in the same direction. */

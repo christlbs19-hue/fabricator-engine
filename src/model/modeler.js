@@ -41,6 +41,7 @@ const PLAIN_ERRORS = {
   loft: 'These shapes can’t be blended. Try simpler ones.',
   slope: 'This slope isn’t possible here.',
   shell: 'These walls don’t fit. Try thinner ones.',
+  holes: 'These holes aren’t possible here. Move them a little.',
   inset: 'That doesn’t work on this face. Try a narrower edge.',
 };
 
@@ -311,6 +312,44 @@ export class Modeler {
       if (!this.parts.some((p) => p.shape === shape) && this.broke(part.shape, shape)) throw new Error('broken result');
     }
     return { parts, select: this.sameFace(parts.find((p) => p.id === id), find) };
+  }
+
+  /**
+   * Holes straight into a flat face. spots: [u, v] in the frame of the face. depth: null is all the
+   * way through. head: null, { kind: 'sunk', diameter, depth } or { kind: 'slanted', diameter }.
+   */
+  do_holes({ part: id, face: faceId, spots, diameter, depth, head, mirror }) {
+    positive(diameter, depth ?? 1);
+    if (!spots.length) throw new ModelError('Tap where the hole should be.');
+    const part = this.own(id);
+    const { info } = this.faceOf(part, faceId);
+    if (info.kind !== 'flat') throw new ModelError('This works on flat faces only.');
+    const [min, max] = part.shape.boundingBox.bounds;
+    const far = depth ?? length(sub(max, min)) + 1;
+    const frame = flatFrame(info.centre, info.normal);
+    const into = info.normal.map((v) => -v);
+    const wide = head && head.diameter > diameter ? head : null;
+    const headDepth = wide && (wide.kind === 'sunk' ? wide.depth : (wide.diameter - diameter) / 2);
+    if (wide && headDepth >= far) throw new ModelError(`With this head the hole must be deeper than ${Math.round(headDepth * 100) / 100} mm.`);
+    // One hole is half of its side view, spun once around its middle line.
+    const make = (spot) => {
+      const at = fromFrame(frame, spot);
+      if (!wide) return this.cad.makeCylinder(diameter / 2, far, at, into);
+      const [r, R] = [diameter / 2, wide.diameter / 2];
+      const side = wide.kind === 'sunk' ? [[R, 0], [R, headDepth], [r, headDepth]] : [[R, 0], [r, headDepth]];
+      const plane = { origin: at, x: frame.x, normal: cross(frame.x, into) };
+      return this.sketch({ kind: 'outline', points: [[0, 0], ...side, [r, far], [0, far]] }, plane).revolve(into, { origin: at });
+    };
+    const reach = (wide?.diameter ?? diameter) + 0.01;
+    const apart = spots.every((a, i) => spots.every((b, k) => k <= i || Math.hypot(a[0] - b[0], a[1] - b[1]) > reach));
+    const all = spots.map(make);
+    const tool = all.length === 1 ? all[0] : apart ? this.cad.makeCompound(all) : all.reduce((sum, s) => join(this.cad, sum, s));
+    const before = this.cad.measureVolume(part.shape);
+    const parts = this.shapeBy(part, tool, false, mirror);
+    const mine = parts.find((p) => p.id === id);
+    if (before - this.cad.measureVolume(mine.shape) < 1e-3) throw new ModelError('There is nothing to drill here. Drag the hole onto the part.');
+    if (this.broke(part.shape, mine.shape)) throw new Error('broken result');
+    return { parts };
   }
 
   /**
@@ -780,13 +819,13 @@ export class Modeler {
     return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
   }
 
-  /** The first part stays; the others are cut out of it and disappear. Real ones stay: you still need them. */
-  do_cut({ parts }) {
+  /** The first part stays; the others are cut out of it and disappear, unless keep. Real ones stay: you still need them. */
+  do_cut({ parts, keep = false }) {
     const [first, ...others] = parts.map((id) => this.part(id)).sort((a, b) => Boolean(a.real) - Boolean(b.real));
     if (first.real) throw new ModelError(REAL);
     if (!others.length) throw new ModelError('Choose at least two parts.');
     const result = others.reduce((left, p) => cut(this.cad, left, p.shape), first.shape);
-    const rest = this.parts.filter((p) => p.real || !others.includes(p));
+    const rest = this.parts.filter((p) => keep || p.real || !others.includes(p));
     return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
   }
 
@@ -798,6 +837,12 @@ export class Modeler {
     if (!this.solidsOf(result).length) throw new ModelError('These parts don’t overlap.');
     const rest = this.parts.filter((p) => !others.includes(p));
     return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
+  }
+
+  do_rename({ part: id, name }) {
+    const text = name.trim().slice(0, 60);
+    if (!text) throw new ModelError('A part needs a name.');
+    return { parts: this.parts.map((p) => (p.id === id ? { ...p, name: text } : p)), select: { parts: [id] } };
   }
 
   do_delete({ parts }) {

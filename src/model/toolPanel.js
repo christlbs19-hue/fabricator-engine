@@ -59,10 +59,6 @@ export class ToolPanel {
     el('tool-result').hidden = !result;
   }
 
-  setReady(ready) {
-    el('done').disabled = !ready;
-  }
-
   /** fits: a value that would work, for the tool's "limit" field. */
   fail(message, fits = null) {
     el('tool-error').textContent = message ?? '';

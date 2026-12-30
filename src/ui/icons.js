@@ -21,6 +21,9 @@ export const ICONS = {
   inset: '<path d="M4 4h16v16H4zM8.5 8.5h7v7h-7z"/>',
   slope: '<path d="M3 20h18L16 4H8z"/>',
   diameter: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',
+  hole: '<path d="M3 8l9-4 9 4-9 4zM3 8v7l9 4 9-4V8"/><ellipse class="solid" cx="12" cy="8" rx="3" ry="1.5"/>',
+  round: '<path d="M4 20V12a8 8 0 018-8h8"/><path d="M4 8V4h4" opacity="0.5"/>',
+  alike: '<path d="M5 5v14M10 5v14M15 5v14M20 5v14"/>',
   fill: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
 
   servo: '<path d="M4 9h13v11H4zM2 12h2M17 12h2M7 9V6.5h6V9M10 6.5V3.5M6 3.5h8"/>',
@@ -50,6 +53,9 @@ export const ICONS = {
   again: '<path d="M4 12a8 8 0 108-8c-3 0-5.5 1.5-7 4M4 3v5.5h5.5"/>',
   up: '<path d="M12 20V5M5 12l7-7 7 7"/>',
   tidy: '<path d="M4 6h9M4 12h16M4 18h6"/>',
+  close: '<path d="M6 6l12 12M18 6L6 18"/>',
+  back: '<path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/>',
+  several: '<path d="M4 4h9v9H4zM17 13v8M13 17h8"/>',
   check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
 };
 

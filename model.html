@@ -10,6 +10,7 @@
   <body>
     <!-- navigation -->
     <main class="modeling">
+      <div class="work">
       <div class="stage">
         <canvas id="view" aria-label="3D view of your model"></canvas>
         <div id="sizes"></div>
@@ -26,16 +27,64 @@
           <button id="undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
           <button id="redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
         </div>
-        <div class="view-buttons" id="views" role="group" aria-label="Look from">
-          <button id="view-corner" data-icon="fit">Fit</button>
-          <button id="view-top">Top</button>
-          <button id="view-front">Front</button>
-          <button id="view-right">Right</button>
-        </div>
+        <div id="cube" role="group" aria-label="Look from"></div>
+        <button id="view-corner" class="on-picture" aria-label="See everything" title="See everything" data-icon="fit"></button>
         <button id="show-all" class="on-picture" hidden>Show all parts</button>
         <button id="other-choice" class="on-picture" hidden></button>
         <p id="flash" role="status" hidden></p>
         <p id="loading">Loading CAD engine… (about 7 MB the first time)</p>
+      </div>
+      <div id="bar" role="toolbar" aria-label="What you can do now" hidden>
+        <button id="done" class="primary" data-icon="check">Done</button>
+        <button id="cancel" data-icon="close">Cancel</button>
+
+        <button id="add-box" data-icon="model">Box</button>
+        <button id="add-cylinder" data-icon="cylinder">Cylinder</button>
+        <button id="add-drawing" data-icon="pencil">Drawing</button>
+        <button id="add-real" data-icon="servo">Real part</button>
+        <button id="add-spin" data-icon="spin">Wheel</button>
+        <button id="add-path" data-icon="path">Pipe</button>
+        <button id="add-blend" data-icon="blend">Blend</button>
+        <button id="measure" data-icon="ruler">Measure</button>
+        <button id="test-strength" data-icon="strength">Strength</button>
+
+        <button id="hole" data-icon="hole">Hole</button>
+        <button id="round-edges" data-icon="round">Round it</button>
+        <button id="alike" data-icon="alike">All like it</button>
+        <button id="every-edge" data-icon="round">All edges</button>
+        <button id="draw-here" data-icon="pencil">Draw on it</button>
+        <button id="hollow" data-icon="hollow">Hollow out</button>
+        <button id="inset" data-icon="inset">Tray or rim</button>
+        <button id="slope" data-icon="slope">Slope</button>
+        <button id="resize" data-icon="diameter">Diameter</button>
+        <button id="fill" data-icon="fill"><span>Remove hole</span></button>
+        <button id="whole-part" data-icon="model">Whole part</button>
+
+        <button id="put-on" data-icon="puton">Put on</button>
+        <button id="make-room" data-icon="room">Make room</button>
+        <button id="real-size" data-icon="ruler">Other size</button>
+        <button id="rotate" data-icon="turn">Turn</button>
+        <button id="copy" data-icon="copy">Copy</button>
+        <button id="join" data-icon="join">Join</button>
+        <button id="cut" data-icon="cut">Cut</button>
+        <button id="overlap" data-icon="overlap">Overlap</button>
+        <button id="mirror" data-icon="mirror">Mirror</button>
+        <button id="repeat" data-icon="repeat">Repeat</button>
+        <button id="split" data-icon="split">Split</button>
+        <button id="several" data-icon="several">Add more</button>
+        <button id="focus" data-icon="eye">Only this</button>
+        <button id="delete" data-icon="bin">Delete</button>
+
+        <button id="draw-path" data-icon="path">Pipe or rail</button>
+        <button id="draw-done" data-icon="up">Height</button>
+        <button id="draw-finish" data-icon="up">Heights</button>
+        <button id="draw-more" data-icon="plus">Third shape</button>
+        <button id="draw-spin" data-icon="spin">Spin</button>
+        <button id="draw-blend" data-icon="blend">Blend</button>
+        <button id="draw-close" data-icon="check">Close it</button>
+        <button id="draw-undo" data-icon="back">Remove last</button>
+        <button id="draw-cancel" data-icon="close">Cancel</button>
+      </div>
       </div>
 
       <section class="panel">
@@ -48,9 +97,9 @@
           <div class="toolbar">
             <button id="tool-fits" hidden></button>
           </div>
-          <div class="toolbar">
-            <button id="done" class="primary">Done</button>
-            <button id="cancel">Cancel</button>
+          <div class="toolbar" id="tool-end">
+            <button data-press="done" class="primary">Done</button>
+            <button data-press="cancel">Cancel</button>
           </div>
         </section>
 
@@ -58,21 +107,8 @@
           <h2>Draw</h2>
           <div id="draw-tool" class="choice" role="radiogroup" aria-label="Shape to draw"></div>
           <p class="note" id="draw-note"></p>
-          <button id="draw-close">Close the outline</button>
           <div id="draw-inputs" class="inputs"></div>
           <p class="error" id="draw-error" role="alert" hidden></p>
-          <div class="toolbar">
-            <button id="draw-path">Next: pipe or rail</button>
-            <button id="draw-done">Next: height</button>
-            <button id="draw-spin">Next: spin</button>
-            <button id="draw-blend">Next: blend</button>
-            <button id="draw-finish">Next: heights</button>
-            <button id="draw-more">A third shape</button>
-          </div>
-          <div class="toolbar">
-            <button id="draw-undo">Remove last</button>
-            <button id="draw-cancel">Cancel</button>
-          </div>
         </section>
 
         <section id="library" hidden>
@@ -81,7 +117,7 @@
           <div id="library-groups" role="group" aria-label="Groups"></div>
           <div id="library-list"></div>
           <p class="note" id="library-none" hidden>Nothing found. Try a simpler word, or “All”.</p>
-          <p class="note">90 parts that you can buy, plus screws, gears, bearings and shafts in many sizes. <a href="./parts.html">Who made the 3D models?</a></p>
+          <p class="note">92 parts that you can buy, plus screws, gears, bearings and shafts in many sizes. <a href="./parts.html">Who made the 3D models?</a></p>
         </section>
 
         <section id="strength" hidden>
@@ -130,53 +166,18 @@
             <p><span class="note">Last step</span><br><b id="last-name"></b></p>
             <button id="change-last">Change</button>
           </section>
-          <button id="resize" data-icon="diameter">Change the diameter</button>
-          <button id="fill" data-icon="fill"><span>Remove this hole</span></button>
-          <div class="toolbar" id="face-actions">
-            <button id="draw-here" data-icon="pencil">Draw on this face</button>
-            <button id="hollow" data-icon="hollow">Hollow out</button>
-            <button id="inset" data-icon="inset">Tray, step or rim</button>
-            <button id="slope" data-icon="slope">Slope walls</button>
-          </div>
-
-          <section id="part-actions">
-            <h2>Chosen parts</h2>
-            <div class="tiles">
-              <button id="move" data-icon="move">Move</button>
-              <button id="copy" data-icon="copy">Copy</button>
-              <button id="rotate" data-icon="turn">Turn</button>
-              <button id="mirror" data-icon="mirror">Mirror</button>
-              <button id="repeat" data-icon="repeat">Repeat</button>
-              <button id="delete" data-icon="bin">Delete</button>
-              <button id="join" data-icon="join">Join</button>
-              <button id="cut" data-icon="cut">Cut</button>
-              <button id="overlap" data-icon="overlap">Overlap</button>
-              <button id="split" data-icon="split">Split</button>
-              <button id="focus" data-icon="eye">Only this</button>
-            </div>
-            <p class="note" id="cut-note">Cut keeps the part you tapped first and removes the shape of the others from it. Overlap keeps only what they share.</p>
+          <section id="part-info" hidden>
+            <label class="name">Name <input id="part-name" type="text" maxlength="60" autocomplete="off" /></label>
           </section>
 
           <section id="real-info" hidden>
             <h2 id="real-name"></h2>
-            <div class="toolbar">
-              <button id="put-on" data-icon="puton">Put on something</button>
-              <button id="make-room" data-icon="room">Make room for it</button>
-              <button id="real-size" data-icon="ruler">Other size</button>
-            </div>
             <p id="real-about"></p>
             <dl id="real-facts" class="facts"></dl>
             <p class="note" id="real-unsure"></p>
           </section>
 
-          <section>
-            <p class="hint" id="hint" role="status"></p>
-            <div id="pick" class="choice" role="radiogroup" aria-label="What a tap chooses"></div>
-            <div class="toolbar">
-              <button id="measure" data-icon="ruler">Measure</button>
-              <button id="test-strength" data-icon="strength">Test strength</button>
-            </div>
-          </section>
+          <p class="hint" id="hint" role="status"></p>
 
           <section id="live-mirror">
             <div class="beside"><h2>Live mirror</h2>
@@ -189,19 +190,6 @@
                 <button id="keep-low"></button>
                 <button id="keep-high"></button>
               </div>
-            </div>
-          </section>
-
-          <section id="add">
-            <h2>Add</h2>
-            <div class="tiles">
-              <button id="add-box" data-icon="model">Box</button>
-              <button id="add-cylinder" data-icon="cylinder">Cylinder</button>
-              <button id="add-drawing" data-icon="pencil">Drawing</button>
-              <button id="add-spin" data-icon="spin">Wheel</button>
-              <button id="add-path" data-icon="path">Pipe</button>
-              <button id="add-blend" data-icon="blend">Blend</button>
-              <button id="add-real" data-icon="servo">Real part</button>
             </div>
           </section>
 

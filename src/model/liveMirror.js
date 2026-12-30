@@ -7,7 +7,7 @@ import { planeAcross } from './tools.js';
 
 const el = (id) => document.getElementById(id);
 const SIDES = { x: ['Left', 'right'], y: ['Front', 'back'], z: ['Bottom', 'top'] };
-const MIRRORED = new Set(['box', 'cylinder', 'push', 'edges', 'extrude', 'revolve', 'shell', 'path', 'loft', 'slope', 'inset', 'fill', 'real']);
+const MIRRORED = new Set(['box', 'cylinder', 'push', 'edges', 'extrude', 'revolve', 'shell', 'path', 'loft', 'slope', 'inset', 'holes', 'fill', 'real']);
 
 export class LiveMirror {
   /** box(): the size of what is chosen. onChange(): the mirror moved or was switched. */

@@ -1,0 +1,57 @@
+# Plan: less between what you want and what you get
+
+**Goal:** you think “four holes in the corners” or “this arm on that servo”, and a few taps later it is there.
+A step gets its tick when it is built **and** tested. Each section is published on its own.
+
+## What gets in the way now
+Counted from the steps you have to do (a tap, a drag or one typed number is one action):
+
+| What you want | Now | Goal |
+|---|---|---|
+| Four M3 holes in the corners of a plate | 13 | 5 |
+| Move a part | 5 | 3 |
+| Round the four upright corners of a box | 7 | 4 |
+| Sink a servo into a plate, with pocket and screw holes | 7 | 4 |
+| Put your own arm on a servo horn | 8 or more, and never exact | 4 |
+| Put a wheel on a motor | 5 | 3 |
+
+Why it takes so long:
+- After a tap, the buttons for it are far down in the panel. On a phone three quarters of the panel is out of sight.
+- You must switch by hand between “Faces and edges” and “Whole parts”.
+- The software knows a lot (which wheel fits which shaft, that a sunk servo needs a pocket), but asks you anyway.
+
+## Section 1: What you can do is where you are looking (built)
+1. - [x] A row of buttons under the picture with what fits the thing you tapped: a face, an edge, a part, or nothing yet
+2. - [x] No more switching: tap = face or edge, tap it again = the whole part
+3. - [x] A chosen part can be dragged at once: with its arrows, or freely with the dot in its middle. It catches where parts line up
+4. - [x] Join, cut and overlap: press the button, tap the other part, done
+5. - [x] Turn starts with a quarter turn, because that is what you nearly always need
+6. - [x] A small cube shows how you look at the model. Tap a side to look from there
+
+(Dragging with a finger anywhere on the part was left out: on a large part you could then no longer look around.)
+
+## Section 2: The things you do most, in one go (built)
+1. - [x] Holes: M2 to M5 or your own size, through or deep, where you tapped, or in the corners. Room for screw heads
+2. - [x] The distances of a hole to the sides stand on the model, and you can type them
+3. - [x] Edges: “All like it”, “All edges”, and “Round it” for all around a face
+4. - [x] Give a part a name, because the Machine page talks about your parts by name
+5. - [x] A shorter panel: the buttons moved out of it
+
+## Section 3: Parts that find each other
+1. - [ ] “Put against”: tap a face or hole of your own part, tap where it goes. It turns and moves by itself
+2. - [ ] A real part goes straight to where you tapped, and cuts its own pocket and screw holes
+3. - [ ] “Fits on it”: choose a motor or servo, and the wheels, horns and gears for its shaft are offered
+
+## Section 4: From model to moving machine
+1. - [ ] From the Model page straight to moving, with one button
+2. - [ ] Make a whole small machine as a new user, write down every stumble, and take those away
+3. - [ ] The same for the circuit and the program
+
+## Section 5: Again from the beginning
+1. - [ ] Do all tasks of the table with real taps on tablet and phone, and count
+2. - [ ] Clumsy use: random taps and drags on every page
+3. - [ ] README, CLAUDE.md, honest report
+
+## Rules
+- Nothing is taken away: every tool that exists stays, and “What do you want to make?” still finds it.
+- What the software does by itself must be visible, and one Undo takes it back.

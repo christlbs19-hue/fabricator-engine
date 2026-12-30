@@ -200,16 +200,33 @@ button.primary svg { color: inherit; stroke-width: 2.4; }
 .corner-buttons button { width: 50px; padding: 0; }
 .corner-buttons svg { width: 22px; height: 22px; }
 .view-buttons button { padding: 0 12px; font-weight: 500; }
+/* The picture with its row of buttons below, see bar.js */
+.work { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.work .stage { flex: 1; }
+#bar { flex: none; display: flex; gap: 6px; padding: 8px; overflow-x: auto; scrollbar-width: none; background: var(--surface); border-top: 1px solid var(--line); }
+#bar[hidden] { display: none; }
+#bar button { flex: 1 0 auto; flex-direction: column; gap: 4px; min-width: 66px; max-width: 200px; min-height: 60px; padding: 6px 8px; font-size: 13px; font-weight: 500; white-space: nowrap; }
+#bar svg { width: 23px; height: 23px; }
+#bar.more-right { mask-image: linear-gradient(to left, transparent, #000 44px); }
+#bar.more-left { mask-image: linear-gradient(to right, transparent, #000 44px); }
+#bar.more-left.more-right { mask-image: linear-gradient(to right, transparent, #000 44px calc(100% - 44px), transparent); }
+
+/* The small cube that shows how you look, see viewCube.js */
+#cube { position: absolute; top: 78px; right: 26px; width: 50px; height: 50px; perspective: none; }
+#cube button { position: absolute; inset: 0; width: 50px; height: 50px; min-height: 0; padding: 0; border: 1px solid #5b7bab; border-radius: 4px; background: #38424f; font-size: 13px; font-weight: 600; backface-visibility: hidden; }
+#cube button[hidden] { display: none; }
+#view-corner { top: 154px; right: 12px; width: 50px; padding: 0; background: rgb(38 44 53 / 88%); border-color: var(--line); }
+
+.name { display: grid; grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
+.name input { min-width: 0; min-height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunken); color: var(--text); font: inherit; font-weight: 600; }
 main.modeling .panel { display: grid; gap: 16px; align-content: start; }
 main.modeling .panel > * { margin: 0; padding: 0; border: 0; }
 #tool:not([hidden]) ~ #usual { padding-top: 16px; border-top: 1px solid var(--line); }
 #usual { display: grid; gap: 16px; }
-main.modeling #part-actions, main.modeling #part-actions[hidden] + section { padding-top: 0; border-top: 0; }
 .inputs { display: grid; gap: 8px; }
 .inputs h2 { margin: 8px 0 0; }
 #draw-tool, .choice.thirds { display: grid; grid-template-columns: repeat(3, 1fr); }
 .stack { display: grid; gap: 12px; }
-#face-actions:not(:has(button:not([hidden]))) { display: none; }
 .result { margin: 0; font-size: 18px; font-weight: 600; white-space: pre-line; }
 .number { display: grid; grid-template-columns: 1fr 48px 92px 48px; gap: 4px; align-items: center; }
 .number.signed { grid-template-columns: 1fr 48px 48px 80px 48px; }
@@ -223,8 +240,8 @@ main.modeling #part-actions, main.modeling #part-actions[hidden] + section { pad
 /* Buttons and short messages on the 3D picture */
 .on-picture { position: absolute; background: rgb(38 44 53 / 94%); border-color: #5b7bab; }
 #show-all { left: 12px; top: 72px; }
-#other-choice { right: 12px; bottom: 12px; }
-#flash { position: absolute; left: 50%; bottom: 66px; transform: translateX(-50%); max-width: calc(100% - 24px); width: max-content; padding: 9px 14px; border-radius: 10px; background: rgb(15 18 21 / 92%); border: 1px solid var(--line); font-weight: 600; pointer-events: none; }
+#other-choice { left: 12px; bottom: 12px; }
+#flash { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); max-width: calc(100% - 24px); width: max-content; padding: 9px 14px; border-radius: 10px; background: rgb(15 18 21 / 92%); border: 1px solid var(--line); font-weight: 600; pointer-events: none; }
 
 /* Finding a tool by what you want to make */
 #find-tool { display: grid; gap: 8px; }
@@ -373,7 +390,8 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
 /* ---- Held upright: picture on top, controls below ---- */
 @media (orientation: portrait) {
   main, main.coding { grid-template-columns: minmax(0, 1fr); grid-template-rows: 44% minmax(0, 1fr); }
-  main.modeling { grid-template-rows: 54% minmax(0, 1fr); }
+  #tool-end { display: none; } /* the same buttons are right above, under the picture */
+  main.modeling { grid-template-rows: 60% minmax(0, 1fr); }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
 }
 @media (max-width: 560px) {
@@ -388,7 +406,10 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
   .view-buttons { left: 8px; bottom: 8px; }
   .view-buttons button { padding: 0 10px; }
   .toolbar.three button { padding: 0 6px; gap: 6px; }
-  .tooling .view-buttons :not(:first-child) { display: none; } /* they would cover the arrows */
+  #cube { top: 72px; right: 20px; }
+  #view-corner { top: 144px; right: 8px; }
+  #bar { padding: 6px; }
+  #bar button { min-width: 62px; }
   .number.signed { grid-template-columns: 48px 48px 1fr 48px; }
   .number.signed label { grid-column: 1 / -1; }
   .hud { top: 8px; left: 8px; right: 8px; gap: 4px; }

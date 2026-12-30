@@ -13,6 +13,7 @@ export function describe(cad, shape) {
   const lines = withoutSeams(shape, shape.meshEdges(FINENESS));
   const faces = new Map(shape.faces.map((f) => [f.hashCode, f]));
   const edges = new Map(shape.edges.map((e) => [e.hashCode, e]));
+  const shown = new Set(lines.edgeGroups.map((g) => g.edgeId));
   const [min, max] = shape.boundingBox.bounds;
   return {
     vertices: Float32Array.from(mesh.vertices),
@@ -21,6 +22,8 @@ export function describe(cad, shape) {
     lines: Float32Array.from(lines.lines),
     faces: mesh.faceGroups.map(({ start, count, faceId }) => ({
       id: faceId, start, count, ...describeFace(faces.get(faceId), pointsOf(mesh, start, count)),
+      edges: [...new Set(faces.get(faceId).edges.map((e) => e.hashCode))].filter((id) => shown.has(id)),
+      outline: outlineIds(faces.get(faceId)).filter((id) => shown.has(id)),
     })),
     edges: lines.edgeGroups.map(({ start, count, edgeId }) => ({
       id: edgeId, start, count, length: tidy(edges.get(edgeId).length),
@@ -49,6 +52,9 @@ function withoutSeams(shape, { lines, edgeGroups }) {
   }
   return kept;
 }
+
+/** The edges around the outside of a flat face, without the rims of its holes. */
+const outlineIds = (face) => (face.geomType === 'PLANE' ? face.clone().outerWire().edges.map((e) => e.hashCode) : []);
 
 function pointsOf({ vertices, triangles }, start, count) {
   const used = new Set(triangles.slice(start, start + count));

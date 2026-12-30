@@ -8,6 +8,8 @@
 //   limit:   the key of the field that can be too big; then the page offers what does fit
 //   sizes(): the numbers that also stand on the model, see dimensions.js
 //   quick:   ready with one size typed on the model, so ✓ there does the step
+//   idle:    opened by itself when you chose something. As long as step() is null it is only an offer
+//   catches: { box, others }: while dragging, x, y and z catch on what lines up, see align.js
 // "values" holds the numbers. The page changes them and asks for step() again.
 
 import { boxLines, diameterLines, endFaces, SIDES, sidesMoving, thicknessAt, thicknessLines } from './dimensions.js';
@@ -89,6 +91,7 @@ function thicknessSize(face, picture, mirror, distance, set) {
 export function pushTool(part, face, picture, mirror) {
   const round = face.kind === 'round';
   return {
+    idle: true,
     quick: true,
     sizes() {
       const { values } = this;
@@ -179,6 +182,7 @@ export function edgeTool(part, edges, picture) {
   const direction = length(out) > 1e-3 ? unit(out) : unit(cross(along, [0.3, 0.5, 0.8]));
   return {
     title: 'Round or bevel',
+    idle: true,
     note: 'Drag the arrow. Tap more edges of this part to do them together.',
     edges,
     part,
@@ -377,12 +381,16 @@ export function shellTool(part, face) {
   };
 }
 
-export function moveTool(parts, box, copy) {
+/** others: boxes of the parts that stay. offered: opened by itself, see idle. */
+export function moveTool(parts, box, copy, others = [], offered = false) {
   const centre = middle(box);
   return {
     title: copy ? 'Place the copy' : 'Move',
+    idle: offered,
     fit: copy,
-    note: 'Drag an arrow, or type how far.',
+    parts,
+    catches: { box, others: copy ? [...others, box] : others },
+    note: 'Drag the dot or an arrow, or type how far. It catches where parts line up.',
     values: { x: copy ? Math.ceil(box.max[0] - box.min[0]) + 10 : 0, y: 0, z: 0 },
     fields: ['x', 'y', 'z'].map((key) => ({ key, label: `${key.toUpperCase()}` })),
     arrows() {
@@ -392,7 +400,12 @@ export function moveTool(parts, box, copy) {
         color: key,
         value: () => this.values[key],
         onDrag: (mm) => ({ [key]: mm }),
-      }));
+      })).concat({
+        slide: true,
+        at: () => add(centre, [this.values.x, this.values.y, this.values.z]),
+        value: () => [this.values.x, this.values.y, this.values.z],
+        onDrag: ([x, y, z]) => ({ x, y, z }),
+      });
     },
     sizes() {
       return ['x', 'y', 'z'].map((key, i) => sizeOf(this.values, key, `Move ${key.toUpperCase()}`, { prefix: `${key.toUpperCase()} `, unit: '', arrow: i }));
@@ -410,10 +423,33 @@ export function rotateTool(parts) {
   return {
     title: 'Turn',
     note: 'Turns around the middle of what you chose. Z is the upright axis.',
-    values: { axis: 'z', angle: 0 },
+    fit: true,
+    values: { axis: 'z', angle: 90 }, // what you nearly always need
     choices: [{ key: 'axis', label: 'Around', options: AXIS_CHOICE }],
     fields: [{ key: 'angle', label: 'Angle', unit: 'degrees', step: 15 }],
     step() { return this.values.angle % 360 ? { type: 'rotate', parts, ...this.values } : null; },
+  };
+}
+
+const COMBINE = {
+  join: ['Join', 'Now tap the part it should grow together with. They must touch.'],
+  cut: ['Cut', 'Now tap the part whose shape should be cut out of it.'],
+  overlap: ['Overlap', 'Now tap the other part. Only what both share stays.'],
+};
+
+/** Join, cut or overlap one part with the next one that is tapped. */
+export function combineTool(type, part) {
+  const [title, note] = COMBINE[type];
+  return {
+    title,
+    note,
+    part,
+    values: { keep: false },
+    choices: type === 'cut' ? [{ key: 'keep', label: 'The other part', options: [[false, 'It goes away'], [true, 'It stays too']] }] : [],
+    fields: [],
+    step: () => null,
+    /** The step, now that the other part was tapped. */
+    withPart(other) { return { type, parts: [part, other], ...(type === 'cut' && { keep: this.values.keep }) }; },
   };
 }
 
