@@ -236,6 +236,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   race backwards from the start. Moving the battery helped more than all tuning.
 - **An old tab can overwrite new work.** The Circuit page saved on closing, also when nothing was changed there. Now it only
   saves what changed, and looks for news when you come back.
+- **Datasheets can break the laws of physics.** A 35 kg servo gave out more energy than its current brings in. The test
+  that compares pull and speed with voltage and current found it. Then we count with a possible current, and say so.
 - **Look at pictures of what a script built.** The lift's rib stood the wrong way round; every number was fine.
 - **A search that stops isn't a search that found it.** The strength solver's smoothing blew up some wrinkles,
   the search then stopped early, and tubes and thin sheets came out up to 20% (once 40%) too weakly loaded. All

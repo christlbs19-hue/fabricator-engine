@@ -85,9 +85,9 @@ export const MOTORS = [
   digital('servo-20kg', 'Digital servo, 20 kg (DS3218)', { stall: 18 * KG_CM, free: rpm(0.16), stallAmps: 1.8 }, '#a3262e',
     'Twice as strong as an MG996R in the same size, with metal gears. For arms, and legs of walking robots.',
     'Shops disagree: 18 to 19 kg·cm at 5 V. Current from one shop. The height of the ears is that of other servos of this size.'),
-  digital('servo-35kg', 'Digital servo, 35 kg (DS3235)', { stall: 29 * KG_CM, free: rpm(0.16), stallAmps: 1.9 }, '#2f5f9e',
+  digital('servo-35kg', 'Digital servo, 35 kg (DS3235)', { stall: 29 * KG_CM, free: rpm(0.16), stallAmps: 4.5 }, '#2f5f9e',
     'The strongest in standard size here: 35 kg·cm at 7.4 V, and 29 at 5 V, which is what our circuits give it.',
-    'The datasheet looks too good: that much strength from so little current is hardly possible. Expect less. The speed at 5 V and the height of the ears are estimates.'),
+    'The datasheet says 1.9 A, but so much strength needs more energy than that. We count with 4.5 A, as another maker gives up to 5 A. Speed at 5 V and height of the ears are estimates.'),
   {
     id: 'servo-round', name: 'Servo that keeps turning', words: 'continuous rotation servo springrc sm-s4303r wheel drive', by: 'obijuan', from: 'freecad',
     about: 'Looks like a servo, but turns on and on: the signal sets the speed. Easy for wheels.',
