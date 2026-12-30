@@ -25,15 +25,15 @@ tablet and phone size → look at screenshots → fix → publish → check the 
 5. - [x] **Patch:** only useful for open surfaces, and we work with solids. Instead: **Remove this hole**
 
 ## Section 3: circuits (the big new part)
-1. - [ ] **Research:** open-source circuit simulators, part libraries, circuit-board formats, licences
-2. - [ ] **Parts library:** power, resistor, capacitor, LED, diode, button, potentiometer, transistor,
-       motor, regulator, timer chip, logic chips, op-amp, boards like the Pico
-3. - [ ] **Node editor:** place parts, connect their pins with a finger, change values, undo, saved on the device
-4. - [ ] **Real simulation:** voltages and currents from physics laws, compared with formulas and known circuits
-5. - [ ] **See it work:** current moving in the wires, LEDs that light up or burn out, a live graph
-6. - [ ] **Ready-made examples** to start from
-7. - [ ] **Professional schematic**, drawn automatically from the nodes
-8. - [ ] **Circuit board:** parts placed and connected automatically, with checks, and files a factory can use
+1. - [x] **Research:** open-source circuit simulators, part libraries, circuit-board formats, licences
+2. - [x] **Parts library:** power, resistor, capacitor, LED, diode, button, potentiometer, transistor,
+       motor, regulator, timer chip, logic chips, op-amp. Boards like the Pico: not yet
+3. - [x] **Node editor:** place parts, connect their pins with a finger, change values, undo, saved on the device
+4. - [x] **Real simulation:** voltages and currents from physics laws, compared with formulas and known circuits
+5. - [x] **See it work:** current moving in the wires, LEDs that light up or burn out, a live graph
+6. - [x] **Ready-made examples** to start from
+7. - [x] **Professional schematic**, drawn automatically from the nodes
+8. - [x] **Circuit board:** parts placed and connected automatically, with checks, and files a factory can use
 
 ## Section 4: from the beginning, make everything better
 1. - [ ] **Research:** why Plasticity and other good tools feel effortless; touch and beginner guidelines

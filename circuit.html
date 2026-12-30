@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#14171c" />
+    <title>Circuit · Fabricator Engine</title>
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23f0913a' stroke-width='2.5'><path d='M7 4l9 7-7 9'/><circle cx='7' cy='4' r='2.5'/><circle cx='16' cy='11' r='2.5'/><circle cx='9' cy='20' r='2.5'/></svg>" />
+  </head>
+  <body>
+    <!-- navigation -->
+    <main class="modeling circuit">
+      <div class="stage">
+        <svg id="view" role="application" aria-label="Your circuit. Tap a pin, then another pin, to connect them."></svg>
+        <div id="sheet" class="sheet" aria-label="The diagram" hidden></div>
+        <div id="board" class="sheet dark" aria-label="The circuit board" hidden></div>
+        <div id="page-choice" class="choice on-stage" role="radiogroup" aria-label="View"></div>
+        <div class="corner-buttons only-build">
+          <button id="undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+          <button id="redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
+        </div>
+        <div class="corner-buttons only-board">
+          <button id="board-undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+          <button id="board-redo" aria-label="Redo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
+        </div>
+        <div class="view-buttons only-diagram"><button id="fit-sheet">Fit</button></div>
+        <div class="view-buttons only-board"><button id="fit-board">Fit</button></div>
+        <div class="view-buttons only-build" role="group" aria-label="View">
+          <button id="fit">Fit</button>
+          <button id="tidy">Tidy up</button>
+          <button id="power" aria-pressed="true"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v9M7 6.5a8 8 0 1010 0"/></svg><span>On</span></button>
+        </div>
+        <button id="alarm" class="on-picture" hidden></button>
+        <p id="flash" role="status" hidden></p>
+        <p id="loading">Loading…</p>
+      </div>
+
+      <section class="panel">
+        <section id="board-tools" class="stack only-board">
+          <h2>Circuit board</h2>
+          <p class="state" id="board-state" role="status"></p>
+          <p class="note" id="board-size"></p>
+          <div id="board-chosen" class="stack" hidden>
+            <div class="line"><b id="board-chosen-name"></b><button id="board-turn">Turn</button></div>
+            <p class="note" id="board-chosen-note"></p>
+          </div>
+          <div id="board-look" class="choice" role="radiogroup" aria-label="Look"></div>
+          <p class="note" id="copper-note" hidden><b class="copper-top">Orange</b> is the copper on top, <b class="copper-bottom">blue</b> at the bottom.</p>
+          <label class="tick"><input type="checkbox" id="screws" checked />Holes for screws (M3) in the corners</label>
+          <button id="board-again">Another layout</button>
+          <h2>Files</h2>
+          <button id="save-factory" class="primary">Files for a board factory (.zip)</button>
+          <p class="note">Gerber and drill files: what factories like JLCPCB, PCBWay, Aisler or Eurocircuits ask for.</p>
+          <button id="save-kicad-pcb">Board for KiCad</button>
+        </section>
+
+        <section id="diagram-tools" class="stack only-diagram">
+          <h2>Diagram</h2>
+          <p class="note">Drawn from your circuit, the way professionals do: plus at the top, ground at the bottom, signals from left to right. Everything marked GND is connected, and so is everything with the same red name.</p>
+          <h2>Files</h2>
+          <div class="toolbar">
+            <button id="save-png" class="primary">Picture (PNG)</button>
+            <button id="save-svg">Sharp picture (SVG)</button>
+            <button id="save-kicad-sch">For KiCad</button>
+            <button id="save-spice">For SPICE</button>
+          </div>
+          <p class="note">KiCad is the free program many professionals use. SPICE is the language of professional simulators.</p>
+        </section>
+
+        <section id="lists" class="stack not-build">
+          <h2 id="tips-title"></h2>
+          <ul id="tips" class="tips"></ul>
+          <h2>Parts to buy</h2>
+          <table class="bill"><tbody id="bill"></tbody></table>
+          <button id="save-list">Parts list for a spreadsheet</button>
+        </section>
+
+        <section id="chosen" class="only-build" hidden>
+          <div class="line"><h2 id="chosen-title"></h2><button id="chosen-close" aria-label="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+          <p class="note" id="chosen-about"></p>
+          <p class="problem" id="chosen-problem" role="status" hidden></p>
+          <button id="replace" hidden>Put in a new one</button>
+          <div id="chosen-fields" class="stack"></div>
+          <dl class="facts" id="chosen-facts"></dl>
+          <div class="toolbar three" id="part-tools">
+            <button id="turn">Turn</button>
+            <button id="copy">Copy</button>
+            <button id="delete">Delete</button>
+          </div>
+          <div id="chosen-graph" class="stack"></div>
+        </section>
+
+        <section id="add" class="stack only-build">
+          <h2 id="add-title">Add a part</h2>
+          <input id="search" type="search" placeholder="LED, resistor, timer, “dark”…" autocomplete="off" aria-label="Find a part" />
+          <div id="groups" class="chips" role="group" aria-label="Kinds of parts"></div>
+          <div id="part-list" class="part-list"></div>
+          <button id="add-cancel" hidden>Cancel</button>
+        </section>
+
+        <section id="graph-section" class="stack only-build">
+          <div class="line"><h2>Graph</h2><span class="note" id="graph-speed"></span></div>
+          <canvas id="graph" class="graph" aria-label="Voltages over time"></canvas>
+          <div id="graph-lines" class="chips"></div>
+          <div class="toolbar"><button id="graph-pause" aria-pressed="false">Pause</button><button id="restart">Start again from zero</button></div>
+          <div id="speed" class="choice" role="radiogroup" aria-label="Speed of the circuit"></div>
+          <p class="note" id="speed-note"></p>
+        </section>
+
+        <section id="circuit-section" class="stack only-build">
+          <h2>Your circuit</h2>
+          <label class="field">Name<input id="name" type="text" maxlength="60" autocomplete="off" /></label>
+          <p class="note" id="saved-note">Saved on this device by itself.</p>
+          <div class="toolbar">
+            <button id="new">New</button>
+            <button id="open">Open…</button>
+          </div>
+          <div id="open-list" class="stack" hidden></div>
+          <h2>Files</h2>
+          <div class="toolbar">
+            <button id="save-file">Save as file</button>
+            <label class="file">Open a file<input id="load-file" type="file" accept=".json,application/json" /></label>
+          </div>
+          <p class="error" id="file-error" role="alert" hidden></p>
+        </section>
+
+        <details class="about only-build">
+          <summary>How exact is this?</summary>
+          <p class="note">Voltages and currents are calculated the way professional programs (SPICE) do it, and were compared with ngspice. Not included: heat that builds up, long wires, radio noise, and small differences between real parts. Only use low voltages. Never build something that is connected to the mains from what you see here.</p>
+        </details>
+      </section>
+    </main>
+    <script type="module" src="./src/circuit/main.js"></script>
+  </body>
+</html>

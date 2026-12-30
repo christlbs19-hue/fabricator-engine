@@ -87,6 +87,35 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `../../tests/sizes.test.js` | Checks that a typed size comes out exactly |
 | `../../tests/model.test.js` | Checks every tool against volumes worked out by hand |
 
+### The circuit page
+
+`circuit.html`: connect parts, and the circuit runs while you build. Then it draws the professional
+diagram and makes a circuit board.
+
+```
+parts + wires ──► nets.js ──► simulation.js ──► solver.js (voltages and currents)
+                     ├──► schematic.js ──► picture, KiCad diagram
+                     └──► autoBoard.js ──► board.js (places) ──► router.js (tracks) ──► gerber.js, KiCad board
+```
+
+| File in `src/circuit/` | Job |
+|---|---|
+| `parts.js` | Every part: pins, values, warnings. Start here to add one |
+| `models.js`, `solver.js` | How each part behaves, and the mathematics that solves the whole circuit |
+| `simulation.js` | Connects both to the page: running, measuring, breaking |
+| `symbols.js`, `values.js` | The drawing of each part; reading and writing `4k7`, `100 nF` |
+| `examples.js` | 14 finished circuits |
+| `main.js`, `circuitView.js`, `scope.js`, `store.js` | The page: building with fingers, the graph, saving |
+| `schematic.js`, `schematicSvg.js`, `diagramPage.js`, `tidy.js` | The professional diagram, and “Tidy up” |
+| `board.js`, `router.js`, `autoBoard.js`, `boardPage.js`, `boardSvg.js` | Placing parts, drawing tracks, checking the distances |
+| `footprints.js`, `silk.js`, `strokeFont.js` | Holes and outlines of the real parts, and the print on the board |
+| `gerber.js`, `zip.js`, `kicadBoard.js`, `kicadSchematic.js`, `spice.js`, `partsList.js` | Files for factories, KiCad and SPICE; shopping list and advice |
+| `../../tests/circuit.test.js` | Checks the simulation against formulas and against ngspice |
+| `../../tests/circuitBoard.test.js` | Checks diagrams, boards and files, also with random circuits |
+
+The arrangement of the diagram comes from [elkjs](https://github.com/kieler/elkjs) (Eclipse Public
+Licence 2.0). Everything else on this page was written for this project.
+
 ### The bracket page
 
 `bracket.html` is a separate page: sliders → exact shape → mass and an STL file to 3D print.

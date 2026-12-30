@@ -151,7 +151,7 @@ main.modeling #part-actions, main.modeling #part-actions[hidden] + section { pad
 #find-tool { display: grid; gap: 8px; }
 #find { justify-content: flex-start; color: var(--muted); background: var(--sunken); border-color: var(--line); }
 #finder { display: grid; gap: 8px; }
-input[type='search'] { min-height: 48px; padding: 0 12px; border: 1px solid var(--accent); border-radius: var(--round); background: var(--sunken); color: var(--text); font: inherit; }
+input[type='search'] { min-height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunken); color: var(--text); font: inherit; }
 #find-results { display: grid; gap: 4px; max-height: 264px; overflow-y: auto; }
 #find-results button { justify-content: flex-start; flex: none; font-weight: 500; }
 .panel .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -272,7 +272,7 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
   .top { gap: 8px; padding: 0 4px 0 12px; }
   .brand b { display: none; }
   .top nav { flex: 1; justify-content: space-between; }
-  .top a { padding: 0 7px; }
+  .top a { padding: 0 4px; font-size: 14px; }
   .corner-buttons { top: 8px; right: 8px; }
   .view-buttons { left: 8px; bottom: 8px; }
   .tooling .view-buttons :not(:first-child) { display: none; } /* they would cover the arrows */

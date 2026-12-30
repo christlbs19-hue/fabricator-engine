@@ -15,6 +15,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 3. Virtual electronics running code that controls the motors
    - Part one: Pico, servo boards, Python programs (**built, online and works for me**)
    - Part two: battery, wiring, fuse, balance sensor (**built, waiting for my tablet check**)
+   - Part three: own circuits, simulated live, with diagram and circuit board (**built, waiting for my tablet check**)
 4. Stress analysis by material and thickness
    - Part one: test bench with live stress map on the bracket page (**built, online**)
    - Part two: live stress in the walking robot's legs (**built, waiting for my tablet check**)
@@ -31,7 +32,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Ideas and their ranking: `cad-research-findings.md`
    - Next: own parts on the robot (own shin or thigh on the hexapod, with real weight and forces)
    - Later: curved surfaces
-6. Export: 3D-print files, PCB files, parts list
+6. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
 Build one milestone at a time. Show a short plan and wait for approval first.
 
@@ -45,7 +46,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - SI units inside the code (m, kg, N·m, rad). Degrees only at the UI edge.
 - Part data lives in `src/parts/parts.js`, not in physics or rendering code.
 - Physics code never imports graphics, so tests can run it.
-- Few dependencies: MuJoCo, Three.js, Replicad (with its OpenCascade engine), MicroPython, Vite. Tests use Node's own runner.
+- Few dependencies: MuJoCo, Three.js, Replicad (with its OpenCascade engine), MicroPython,
+  elkjs (arranges the circuit diagram, EPL-2.0), Vite. Tests use Node's own runner.
 
 ## Commands
 `npm run dev`, `npm test`, `npm run build`. Pushing to `main` publishes the site.
@@ -128,7 +130,23 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   Patch fills gaps between open surfaces, and we only have solids. "Remove this hole" covers the
   practical use.
 
+- **Circuits have their own solver** (`src/circuit/solver.js`), because the good open-source ones are
+  GPL (CircuitJS) or a huge download (ngspice). No source is perfect: each has some resistance, so
+  a short circuit gives a large current instead of an error. Compared with ngspice: a few mV.
+- **Every diagram is read back before it is shown** (`readsRight`): what the lines and dots say must
+  equal the circuit. If not, it is drawn in another way, in the end with names instead of lines.
+- **Boards are always checked by separate code** (`check` in `board.js`), which measures every
+  distance again and doesn't trust the router.
+- **Same circuit, same board:** the placing uses fixed “random” numbers.
+- **Files of the circuit page were tested with the real programs:** KiCad 7 reads the same
+  connections from every example, its rule check finds nothing on the boards, and gerbv shows the
+  factory files. Hole positions were compared with KiCad's library. After changing these files, do that again.
+
 ## Known simplifications
+- Circuits: no heat building up over time, no resistance or noise in wires, all parts of a kind are
+  equal. Chips are simple models (logic levels and output resistance). “Broken” rules are cautious typical limits.
+- Boards: only parts with legs, two sides, no large ground area, no holes for heat. Nothing was
+  ordered from a factory yet, so the first real board should be a small, cheap one.
 - Strength of own parts: one force, spread evenly over the pushed faces; held faces don't move at
   all. Sharp inside corners have more stress than shown. One part at a time, no screws or contact.
 - Live mirror: push, round/bevel, drawings and new boxes/cylinders only. Move, turn, join, cut
@@ -152,6 +170,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The part values are plausible, not from a real datasheet.
 
 ## What I've learned
+- **Test with random circuits too.** All 14 examples were drawn right, but 1 in 50 random ones wasn't.
+- **Compare with a program you didn't write.** ngspice found a diode leaking backwards; KiCad's
+  library showed that my relay was mirrored. My own tests had missed both.
 - **A position motor always sags a little.** It acts like a spring: torque needs an
   error between target and actual. Heavier body, bigger error.
 - **A hard torque limit causes collapse.** Once the motor is at its limit, more error
