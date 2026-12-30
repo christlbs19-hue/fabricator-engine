@@ -286,7 +286,7 @@ export function together(pins, list) {
  * shaft: on the Machine page the real physics turns the shaft; then { speed } comes from there.
  */
 export function motor(p, { ohms, henry, pull, push, inertia, drag = 0, friction = 0, most }) {
-  const flow = new Memory(0, 4e-3); // A: not finer, so that fast switching stays quick to calculate
+  const flow = new Memory(0, Math.max(4e-3, most ? (0.01 * most) / pull : 0)); // A: not finer, so that fast switching stays quick to calculate
   const quick = most ? (most / pull) * ohms / push : 1000; // rad/s, about, with nothing to turn
   const speed = new Memory(0, quick * 4e-4); // rad/s
   const line = (s) => {
@@ -315,7 +315,7 @@ export function motor(p, { ohms, henry, pull, push, inertia, drag = 0, friction 
       flow.now = g * (s.v(0) - s.v(1) - back);
       speed.now = device.shaft ? speed.one : freeSpeed + (pull * flow.now) / heavy;
     },
-    after(s) { device.charge += flow.now * s.h; return false; },
+    after(s) { device.charge += ((flow.one + flow.two) / 2) * s.h; return false; }, // one: now, two: before this step
     /** The machine tells how fast its shaft turns now. */
     follow(now) { device.shaft = { speed: now }; speed.set(now); },
   };

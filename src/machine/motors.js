@@ -38,7 +38,9 @@ export function servoVolts(constants, far, speed, volts, linear = false) {
   const [full, rests] = linear ? [FULL_AT_LINE, 1e-4] : [FULL_AT, RESTS];
   if (Math.abs(far) < rests && Math.abs(speed) < 5 * rests) return 0;
   // It also brakes on its way, or it would swing around the target
-  const wish = (volts * far) / full - 0.9 * constants.push * speed;
+  // And it knows that its gearbox needs a push before anything moves.
+  const start = Math.sign(far) * (constants.friction / constants.pull) * constants.ohms;
+  const wish = (volts * far) / full + start - 0.9 * constants.push * speed;
   return Math.max(-volts, Math.min(volts, wish));
 }
 

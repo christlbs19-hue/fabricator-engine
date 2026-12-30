@@ -138,6 +138,7 @@ export const MOTORS = [
     puts: [{ name: 'Shaft through', at: [0, 0, 33], dir: UP }, { name: 'Lying', at: [0, 21.15, 16.5], dir: [0, 1, 0] }, { name: 'Standing', at: [0, 0, 0], dir: DOWN }],
     motor: { type: 'stepper', volts: 12, steps: 200, holding: 0.2, ohms: 35, amps: 0.35, inertia: 3.5e-6 },
     unsure: 'Weight and inertia are estimates.',
+    circuit: 'stepper',
   },
   {
     id: 'stepper-23', name: 'Stepper motor NEMA 23', words: 'stepper step nema23 57 cnc strong', by: 'hasecilu', from: 'freecad',
@@ -149,6 +150,7 @@ export const MOTORS = [
     puts: [{ name: 'Shaft through', at: [-3.09, 0, 50.75], dir: UP }, { name: 'Lying', at: [-3.09, 28.2, 25], dir: [0, 1, 0] }],
     motor: { type: 'stepper', volts: 24, steps: 200, holding: 1.26, ohms: 0.9, amps: 2.8, inertia: 3e-5 },
     unsure: 'Numbers of a typical motor of this size (23HS22-2804S). Inertia is an estimate.',
+    circuit: 'stepper',
   },
   {
     id: 'stepper-28', name: 'Small stepper 28BYJ-48', words: 'stepper step 28byj uln2003 slow cheap', by: 'Gafeju', from: 'freecad',
@@ -160,6 +162,7 @@ export const MOTORS = [
     puts: [{ name: 'Shaft through', at: [0, 1.5, 19], dir: UP }, { name: 'Standing', at: [0, 1.5, 0], dir: DOWN }],
     motor: { type: 'stepper', volts: 5, steps: 2048, holding: 0.0343, ohms: 50, amps: 0.1, inertia: 2e-6, most: 15, gears: 'plastic' },
     unsure: 'Weight and highest speed are estimates.',
+    circuit: 'stepper',
   },
   {
     id: 'solenoid', name: 'Push-pull solenoid', words: 'solenoid magnet push pull linear lock hammer', by: 'Adafruit', from: 'adafruit', product: 413,
@@ -169,7 +172,7 @@ export const MOTORS = [
     moves: { solid: [upright(0, 0, 57.2, 10.8, 12.1), upright(0, 0, 0, 8, 17.7)], at: [0, 0, 69.3], axis: UP, slides: [-10, 0] },
     holes: [-9.75, 9.75].flatMap((y) => [28.7, 46.7].map((z) => ({ at: [14.5, y, z], dir: [1, 0, 0], d: 2.5, length: 2.5, screw: 3, tapped: true }))),
     puts: [{ name: 'On its side', at: [14.5, 0, 37], dir: [1, 0, 0] }, { name: 'Core through', at: [0, 0, 56.2], dir: UP }],
-    motor: { type: 'solenoid', volts: 12, force: 6, ohms: 12, throw: 10 }, circuit: 'motor',
+    motor: { type: 'solenoid', volts: 12, force: 6, ohms: 12, throw: 10 }, circuit: 'solenoid',
   },
   {
     id: 'pump', name: 'Small vacuum pump', words: 'pump air vacuum suction gripper', by: 'hasecilu', from: 'freecad',

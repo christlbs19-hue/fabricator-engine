@@ -1,7 +1,8 @@
 // simulation.js — makes a drawn circuit run, and keeps an eye on every part.
 
 import { PARTS } from './parts.js';
-import { Solver, solveLinear } from './solver.js';
+import { solveLinear } from './linear.js';
+import { Solver } from './solver.js';
 import { findNets, pinsOf, splitPin } from './nets.js';
 
 const LOOKS = 5;        // how often per picture we measure

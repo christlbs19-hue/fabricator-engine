@@ -57,10 +57,11 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     const slides = j.kind === 'slides';
     const scale = slides ? MM : Math.PI / 180;
     const limits = j.range ? `limited="true" range="${text(j.range.map((v) => v * scale))}"` : '';
-    let inside = `frictionloss="${slides ? 0.05 : 1e-4}" damping="${slides ? 0.1 : 1e-6}" armature="${slides ? 1e-3 : 1e-8}"`;
+    let inside = `frictionloss="${j.own?.moves?.drag ?? (slides ? 0.05 : 1e-4)}" damping="${slides ? 0.1 : 1e-6}" armature="${slides ? 1e-3 : 1e-8}"`;
     if (motor) {
       const { friction, inertia } = motor.stall ? (info.constants = constantsOf(motor)) : { friction: motor.type === 'stepper' ? 0.04 * motor.holding : 0.2, inertia: motor.inertia ?? 0.01 };
-      inside = `frictionloss="${n(friction)}" armature="${n(inertia)}"`;
+      // WHY the solver numbers: normally friction gives way a little, and a gearbox that holds a weight would creep.
+      inside = `frictionloss="${n(friction)}" armature="${n(inertia)}" solreffriction="0.004 1" solimpfriction="0.9999 0.9999 0.001"`;
     }
     if (j.spring) inside = `stiffness="${j.spring * 1000}" damping="${n(0.4 * Math.sqrt(j.spring * 1000 * 0.05))}"`;
     const spin = j.spin && slides ? `<joint name="${name}s" type="hinge" axis="${text(axis)}" pos="${at}" frictionloss="1e-4" armature="1e-8"/>` : '';
@@ -135,7 +136,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   <worldbody>
     <geom name="floor" type="plane" size="20 20 0.1" contype="1" conaffinity="3" friction="0.6 0.003 0.0001"/>
     ${bodies}
-    ${things.map(thingText).join('\n    ')}
+    ${things.filter((t) => t.kind !== 'line').map(thingText).join('\n    ')}
   </worldbody>
   <contact>${[...never.values()].map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
   <equality>${held.join('\n')}</equality>

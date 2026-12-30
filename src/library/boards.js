@@ -79,12 +79,12 @@ export const BOARDS = [
   {
     id: 'driver-drv8871', group: 'drivers', name: 'Motor driver DRV8871', words: 'drv8871 motor driver h-bridge one motor strong', ...ada(3190), about: 'One motor, both ways, up to 3.6 A for a moment, and it hardly gets warm.', mass: 4, unsure: LIGHT,
     solid: [box([-10.2, -12.1, 2], [10.2, 12.1, 3.6]), box([-7.9, 4.5, 0], [7.7, 11.8, 12.1]), box([0.6, -4.2, 3.6], [8, 2.4, 9.2])],
-    holes: at([[-7.6, -9.5], [7.6, -9.5]], 3.6, 2.5, 2.5), puts: FLAT, circuit: 'motorDriver',
+    holes: at([[-7.6, -9.5], [7.6, -9.5]], 3.6, 2.5, 2.5), puts: FLAT, circuit: 'motorDriverOne',
   },
   {
     id: 'driver-a4988', group: 'drivers', name: 'Stepper driver A4988', words: 'a4988 stepper driver step direction', ...ada(6109), about: 'Makes a stepper motor step: one pulse, one step.', mass: 5, unsure: LIGHT,
     solid: [box([-13.3, -12.1, 1.9], [13.3, 12.1, 3.5]), box([-7.8, 5.1, 0], [7.8, 11.3, 12]), box([-12.6, -1.1, 3.5], [-7.6, 3.9, 8.6]), box([-2.2, -2.5, 3.5], [3, 2.7, 4.4])],
-    holes: at(corners(10.8, 9.5).slice(0, 2), 3.5, 2.5, 2.5), puts: FLAT,
+    holes: at(corners(10.8, 9.5).slice(0, 2), 3.5, 2.5, 2.5), puts: FLAT, circuit: 'stepperDriver',
   },
   {
     id: 'driver-esc', group: 'drivers', name: 'Brushless driver (ESC) 30 A', words: 'esc brushless driver speed controller bldc drone', from: 'own', about: 'Drives one brushless motor. Takes the same signal as a servo.', mass: 25,
@@ -108,7 +108,7 @@ export const BOARDS = [
   {
     id: 'distance-infrared', group: 'sensors', name: 'Obstacle sensor (infrared)', words: 'ir infrared obstacle distance sharp sensor', from: 'own', about: 'Says only “something is near” or “nothing there”. Cheap and quick.', mass: 5,
     solid: [block([0, 0, 0], [32, 14, 1.6], '#1f4e8c'), rod([16, -3, 4], [1, 0, 0], 5, 6, { color: '#e8edf3' }), rod([16, 3, 4], [1, 0, 0], 5, 6, { color: '#20242a' }), block([14, 0, 1.6], [4, 11, 5], '#20242a')],
-    holes: at([[2, 0]], 1.6, 3.2, 3), puts: FLAT, sensor: { type: 'distance', at: [22, 0, 4], dir: [1, 0, 0], least: 0.02, most: 0.3, cone: 10, near: 0.1 }, unsure: 'Typical for this kind, not one real product.',
+    holes: at([[2, 0]], 1.6, 3.2, 3), puts: FLAT, sensor: { type: 'distance', at: [22, 0, 4], dir: [1, 0, 0], least: 0.02, most: 0.3, cone: 10, near: 0.1 }, circuit: 'obstacle', unsure: 'Typical for this kind, not one real product.',
   },
   {
     id: 'balance-bno085', group: 'sensors', name: 'Balance sensor BNO085', words: 'imu gyro accelerometer tilt balance bno085 sensor', ...ada(4754), about: 'Feels which way is down and how fast it turns. It does the calculating itself.', mass: 2.6, unsure: LIGHT,
@@ -125,7 +125,7 @@ export const BOARDS = [
   { id: 'compass', group: 'sensors', name: 'Compass MMC5603', words: 'compass magnetometer north heading sensor', ...ada(5579), about: 'Finds north. Keep it far from motors: they are magnets too.', mass: 2, unsure: LIGHT, ...qt(17.78, 6.35, [1, 1, 1]) },
   {
     id: 'angle-as5600', group: 'sensors', name: 'Angle sensor AS5600', words: 'encoder angle magnet as5600 hall joint sensor', ...ada(6357), about: 'Feels how far a small magnet above it has turned: 4096 steps, without touching.', mass: 2, unsure: LIGHT,
-    ...qt(17.78, 6.35, [5, 4, 1.5]), sensor: { type: 'angle', at: [0, 0, 3.1], dir: UP },
+    ...qt(17.78, 6.35, [5, 4, 1.5]), sensor: { type: 'angle', at: [0, 0, 3.1], dir: UP }, circuit: 'angleSensor',
   },
   {
     id: 'knob-digital', group: 'controls', name: 'Turning knob (encoder)', words: 'rotary encoder knob turn dial input', ...ada(5880), about: 'Turns on and on, and counts the clicks.', mass: 9, unsure: LIGHT,
@@ -134,7 +134,8 @@ export const BOARDS = [
   },
   {
     id: 'potentiometer', group: 'controls', name: 'Knob (potentiometer)', words: 'potentiometer pot knob analog angle turn', ...ada(562), about: 'A knob whose position a Pico can measure. Also a cheap angle sensor for a joint.', mass: 9, unsure: LIGHT,
-    solid: [upright(0, 3.93, 0, 17, 9.2), box([-8.75, -8.1, 6], [8.75, 4, 7.7]), upright(0, 3.93, 9.2, 6.3, 6.6), upright(0, 3.93, 15.8, 6, 9)], holes: [],
+    solid: [upright(0, 3.93, 0, 17, 9.2), box([-8.75, -8.1, 6], [8.75, 4, 7.7]), upright(0, 3.93, 9.2, 6.3, 6.6)], holes: [],
+    moves: { solid: [upright(0, 3.93, 15.8, 6, 9)], at: [0, 3.93, 16.3], axis: UP, range: 300, drag: 0.003 }, sensor: { type: 'knob', range: 300 },
     puts: [{ name: 'Knob through', at: [0, 3.93, 9.2], dir: UP }, { name: 'Standing', at: [0, 3.93, 0], dir: DOWN }], passage: [upright(0, 3.93, 9, 7.2, 8)], circuit: 'potentiometer',
   },
   { id: 'current-ina219', group: 'sensors', name: 'Current sensor INA219', words: 'current voltage power measure ina219 sensor', ...ada(904), about: 'Measures how much current flows, for example to see a motor getting stuck.', mass: 2.5, unsure: LIGHT, ...qt(20.32, 7.62) },
@@ -167,7 +168,7 @@ export const BOARDS = [
   },
   {
     id: 'touch-foot', group: 'sensors', name: 'Force sensor (round)', words: 'fsr force pressure foot touch weight sensor', from: 'own', about: 'A thin sheet that feels how hard it is pressed, for example under a foot.', mass: 0.5,
-    solid: [upright(0, 0, 0, 18.3, 0.5, { color: '#2a2d33' }), box([-38, -3, 0], [-8, 3, 0.4], '#c8ccd2')], holes: [], puts: FLAT, sensor: { type: 'force', at: [0, 0, 0.5], dir: UP, size: 12.7, most: 100 }, unsure: 'Typical for this kind, not one real product.',
+    solid: [upright(0, 0, 0, 18.3, 0.5, { color: '#2a2d33' }), box([-38, -3, 0], [-8, 3, 0.4], '#c8ccd2')], holes: [], puts: FLAT, sensor: { type: 'force', at: [0, 0, 0.5], dir: UP, size: 12.7, most: 100 }, circuit: 'forceSensor', unsure: 'Typical for this kind, not one real product.',
   },
   {
     id: 'load-cell', group: 'sensors', name: 'Weighing bar 5 kg', words: 'load cell weight scale force hx711 sensor', from: 'own', about: 'An aluminium bar that bends a tiny bit, so you can weigh with it.', mass: 30,
@@ -250,7 +251,7 @@ export const BOARDS = [
   // ---- Screens, light and sound, controls ----
   {
     id: 'screen-oled', group: 'controls', name: 'Small screen (OLED)', words: 'screen display oled 128 64 ssd1306 text', ...ada(938), about: '128 × 64 dots, easy to read. For texts, numbers and small faces.', mass: 6, unsure: LIGHT,
-    solid: [box([-17.8, -16.5, 3], [17.8, 16.5, 4.5]), box([-17.2, -11.6, 4.5], [17.2, 11.4, 6.5]), box([-17.3, -3, 0], [-12.4, 3, 3]), box([12.4, -3, 0], [17.3, 3, 3])], holes: at(corners(15.24, 13.97), 4.5, 2.5, 2.5, 1.5), puts: FLAT, circuit: 'oled',
+    solid: [box([-17.8, -16.5, 3], [17.8, 16.5, 4.5]), box([-17.2, -11.6, 4.5], [17.2, 11.4, 6.5]), box([-17.3, -3, 0], [-12.4, 3, 3]), box([12.4, -3, 0], [17.3, 3, 3])], holes: at(corners(15.24, 13.97), 4.5, 2.5, 2.5, 1.5), puts: FLAT, circuit: 'screen',
   },
   {
     id: 'screen-lcd', group: 'controls', name: 'Text screen 20 × 4', words: 'screen display lcd text 2004 blue', ...free('obijuan'), about: 'Four lines of 20 letters.', mass: 75, unsure: LIGHT,

@@ -122,3 +122,28 @@ export function fourBar({ crank = 15, bar = 50, lever = 35, base = 45 } = {}) {
   const pins = [b.on('shaft-5x9', { point: [...B, 46], normal: [0, 0, 1] }, 'Standing'), b.on('shaft-5x9', { point: [...C, 46], normal: [0, 0, 1] }, 'Standing'), b.on('shaft-5x10', { point: [...D, 40], normal: [0, 0, 1] }, 'Standing')];
   return { b, plate, motor: m, one, two, three, pins, points: { A, B, C, D }, sizes: { crank, bar, lever, base } };
 }
+
+/** Lets a machine run with its circuit, waiting for the programs like the page does. each(time) every 10 ms. */
+export async function runMachine(machine, seconds, each) {
+  const { PicoRuns } = await import('../src/circuit/pico/runs.js');
+  const { makeWorker } = await import('./picoCircuitThread.js');
+  const runs = new PicoRuns(() => {}, makeWorker);
+  const { electric, sim } = machine;
+  const hasPico = machine.circuit.parts.some((p) => p.type === 'pico');
+  const SLICE = 0.005;
+  try {
+    // First the Pico has to start; the page doesn't wait for that either, but here time should be exact
+    if (hasPico) {
+      for (let i = 0; i < 4000 && ![...runs.runs.values()].some((r) => r.started); i++) { await runs.goOn(electric, electric.solver.time + SLICE); electric.solver.runTo(electric.solver.time + 1e-6); await new Promise((ok) => { setTimeout(ok, 2); }); }
+    }
+    const start = sim.time;
+    for (let n = 1; sim.time - start < seconds - 1e-9; n++) {
+      if (hasPico) await runs.goOn(electric, electric.solver.time + SLICE);
+      sim.advance(SLICE, (dt) => machine.step(dt));
+      if (n % 4 === 0) machine.look();
+      if (n % 2 === 0) each?.(sim.time - start, runs);
+    }
+    const [run] = runs.runs.values();
+    return { state: run?.state, error: run?.error, lines: run?.lines ?? [] };
+  } finally { runs.stopAll(); }
+}

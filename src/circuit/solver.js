@@ -9,10 +9,15 @@
 // WHY no perfect voltage sources: every part here has some resistance, like real ones. Then one
 // equation per connection is enough, and a short circuit gives a large current instead of an error.
 
+import { Equations } from './linear.js';
+
 const LEAK = 1e-12;       // S from every connection to 0 V, so loose ends have a voltage too
 const ROUNDS = 60;        // guesses per step
-const CLOSE = 1e-6;       // V: two guesses are the same
+// V: two guesses are the same. Each guess is off by about the square of the one before, so the
+// answer itself is then right to a millionth of a volt.
+const CLOSE = 3e-5;
 const SMALLEST = 1e-10;   // s
+const TINY = 1e-4;        // the shortest first step after a jump, as a share of the longest step
 
 /** One remembered value: the latest one and the two before. */
 export class Memory {
@@ -42,12 +47,15 @@ export class Solver {
       for (let i = 0; i < (d.inside ?? 0); i++) d.nodes.push(n++);
     }
     this.n = n;
-    this.matrix = Array.from({ length: n }, () => new Float64Array(n));
-    this.right = new Float64Array(n);
+    this.bent = devices.filter((d) => d.curved);
+    this.straight = devices.filter((d) => !d.curved);
+    this.equations = new Equations(n);
     this.volts = new Float64Array(n);
     this.guess = new Float64Array(n);
     this.time = 0;
     this.longest = longest;
+    this.start = TINY;
+    this.second = false; // is this the first step that can be checked after a jump?
     this.unsure = 0;        // 0 = every step has an answer, 1 = none has
     this.giveUp = SMALLEST; // steps shorter than this aren't tried any more
     this.jump();
@@ -56,7 +64,18 @@ export class Solver {
   /** Something changed at once (a switch, a chip): start again with tiny steps. */
   jump() {
     this.fresh = true;
-    this.step = Math.max(SMALLEST, Math.min(this.step ?? 1, this.longest * 1e-4));
+    this.step = Math.max(SMALLEST, Math.min(this.step ?? 1, this.longest * this.start));
+  }
+
+  /**
+   * How long may the first step after a jump be? For it we can't measure a mistake, but for the next
+   * one we can. So we learn it from jump to jump: carefully longer, at once shorter.
+   * WHY: a motor driver jumps 2000 times per second, and each time costs many tiny steps.
+   */
+  learn(bend) {
+    if (bend > 1) this.start = TINY;
+    else if (bend < 0.3) this.start = Math.min(100 * TINY, this.start * 1.3);
+    this.second = false;
   }
 
   // ---- What devices may use in stamp() -------------------------------------------------------
@@ -68,7 +87,15 @@ export class Solver {
   }
 
   /** A conductance (1/ohm) between two pins. */
-  g(a, b, g) { this.gm(a, b, a, b, g); }
+  g(a, b, g) {
+    if (this.meter) { this.gm(a, b, a, b, g); return; }
+    const { at, n, equations } = this;
+    const A = at[a];
+    const B = at[b];
+    if (A >= 0) equations.add(A * n + A, g);
+    if (B >= 0) equations.add(B * n + B, g);
+    if (A >= 0 && B >= 0) { equations.add(A * n + B, -g); equations.add(B * n + A, -g); }
+  }
 
   /** A current from pin a to pin b that is g × (voltage between c and d). */
   gm(a, b, c, d, g) {
@@ -78,15 +105,18 @@ export class Solver {
       this.meter[b] -= i;
       return;
     }
-    const { at, matrix } = this;
-    const [A, B, C, D] = [at[a], at[b], at[c], at[d]];
+    const { at, n, equations } = this;
+    const A = at[a] * n;
+    const B = at[b] * n;
+    const C = at[c];
+    const D = at[d];
     if (A >= 0) {
-      if (C >= 0) matrix[A][C] += g;
-      if (D >= 0) matrix[A][D] -= g;
+      if (C >= 0) equations.add(A + C, g);
+      if (D >= 0) equations.add(A + D, -g);
     }
     if (B >= 0) {
-      if (C >= 0) matrix[B][C] -= g;
-      if (D >= 0) matrix[B][D] += g;
+      if (C >= 0) equations.add(B + C, -g);
+      if (D >= 0) equations.add(B + D, g);
     }
   }
 
@@ -97,9 +127,10 @@ export class Solver {
       this.meter[b] -= i;
       return;
     }
-    const [A, B] = [this.at[a], this.at[b]];
-    if (A >= 0) this.right[A] -= i;
-    if (B >= 0) this.right[B] += i;
+    const A = this.at[a];
+    const B = this.at[b];
+    if (A >= 0) this.equations.right[A] -= i;
+    if (B >= 0) this.equations.right[B] += i;
   }
 
   /** A voltage source with its own resistance: pin a is "volts" above pin b. */
@@ -114,13 +145,21 @@ export class Solver {
 
   // ---- Solving -------------------------------------------------------------------------------
 
-  stampAll() {
-    for (let i = 0; i < this.n; i++) {
-      this.matrix[i].fill(0);
-      this.matrix[i][i] = LEAK;
-    }
-    this.right.fill(0);
-    for (const d of this.devices) {
+  /**
+   * Write down what every device does. From the second guess on only the curved ones have changed,
+   * so the others are kept.
+   */
+  stampAll(round) {
+    if (round === 0) {
+      this.equations.clear(LEAK);
+      this.stampThese(this.straight);
+      this.equations.keep();
+    } else this.equations.back();
+    this.stampThese(this.bent);
+  }
+
+  stampThese(devices) {
+    for (const d of devices) {
       this.at = d.nodes;
       d.stamp(this);
     }
@@ -142,8 +181,8 @@ export class Solver {
     for (let round = 0; round < ROUNDS; round++) {
       this.round = round;
       this.limited = false; // a device sets this when it doesn't trust the guess yet
-      this.stampAll();
-      const answer = solveLinear(this.matrix, this.right, this.n);
+      this.stampAll(round);
+      const answer = this.equations.solve();
       if (!answer) return false;
       const most = this.difference(answer);
       for (let i = 0; i < this.n; i++) {
@@ -151,8 +190,8 @@ export class Solver {
         this.guess[i] = round < 15 ? answer[i] : (answer[i] + this.guess[i]) / 2;
       }
       if (!Number.isFinite(most)) return false;
-      if (!this.curved) return true;
-      if (most < CLOSE && !this.limited && round > 0) return true;
+      if (!this.bent.length) return true;
+      if (most < CLOSE && !this.limited) return true;
     }
     return false;
   }
@@ -165,10 +204,10 @@ export class Solver {
    */
   difference(answer) {
     let most = 0;
-    for (const { nodes, curved } of this.devices) {
-      if (!curved) continue;
-      const [first] = nodes;
-      const [new0, old0] = first < 0 ? [0, 0] : [answer[first], this.guess[first]];
+    for (const { nodes } of this.bent) {
+      const first = nodes[0];
+      const new0 = first < 0 ? 0 : answer[first];
+      const old0 = first < 0 ? 0 : this.guess[first];
       for (let i = 1; i < nodes.length; i++) {
         const n = nodes[i];
         const now = (n < 0 ? 0 : answer[n]) - new0;
@@ -178,8 +217,6 @@ export class Solver {
     }
     return most;
   }
-
-  get curved() { return (this.isCurved ??= this.devices.some((d) => d.curved)); }
 
   /** How far the memories are from a straight continuation, compared with what we allow. */
   bend() {
@@ -210,6 +247,8 @@ export class Solver {
     for (const d of this.devices) if (d.soonest) soonest = Math.min(soonest, d.soonest(this.time));
     const left = Math.max(SMALLEST, soonest - this.time);
     let h = Math.min(this.step, this.longest, left);
+    let before = 9;
+    let cut = 0; // how long the step was before something had to be hit exactly
     for (let tries = 0; ; tries++) {
       const found = this.solve(h);
       const last = h <= SMALLEST * 2 || tries > 60;
@@ -220,10 +259,15 @@ export class Solver {
       this.giveUp = found ? SMALLEST : Math.min(this.longest, Math.max(this.giveUp, h) * 8);
       this.remember();
       const bend = this.bend();
+      if (this.second && !this.fresh) this.learn(bend);
       if (bend > 3 && !last) { h = Math.max(SMALLEST, h * Math.max(0.2, 0.8 / Math.sqrt(bend))); continue; }
       const early = this.crossing();
       if (early !== null && early < 0.98 && h > this.longest * 1e-4 && !last && tries < 12) {
-        h = Math.max(SMALLEST, h * early);
+        // In a shorter step it happens at the same part of it? Then it happened at once.
+        const atOnce = Math.abs(early - before) < 0.05;
+        before = early;
+        cut ||= h;
+        h = Math.max(SMALLEST, atOnce ? this.longest * 1e-4 : h * early);
         continue;
       }
       this.finish(h);
@@ -231,7 +275,7 @@ export class Solver {
       // to end at a wanted moment don't make the next ones short.
       this.step = Math.max(h, h * Math.min(2.2, bend > 0 ? 0.85 / Math.sqrt(bend) : 2.2));
       if (bend > 1) this.step = h * Math.max(0.3, 0.85 / Math.sqrt(bend));
-      if (this.jumped) this.jump();
+      if (this.jumped) { this.step = Math.max(this.step, cut); this.jump(); }
       if (!found) this.step = this.giveUp;
       return;
     }
@@ -267,6 +311,7 @@ export class Solver {
     this.time += h;
     this.volts.set(this.guess);
     this.before = h;
+    this.second = this.fresh;
     this.fresh = false;
     this.jumped = false;
     for (const d of this.devices) {
@@ -293,34 +338,4 @@ export class Solver {
   }
 
   voltage(node) { return node < 0 ? 0 : this.volts[node]; }
-}
-
-/** Gauss elimination. Changes both arguments; the answer is in "right". */
-export function solveLinear(matrix, right, n) {
-  for (let k = 0; k < n; k++) {
-    let best = k;
-    for (let r = k + 1; r < n; r++) if (Math.abs(matrix[r][k]) > Math.abs(matrix[best][k])) best = r;
-    const pivotRow = matrix[best];
-    const pivot = pivotRow[k];
-    if (!(Math.abs(pivot) > 1e-30)) return null;
-    if (best !== k) {
-      matrix[best] = matrix[k];
-      matrix[k] = pivotRow;
-      [right[best], right[k]] = [right[k], right[best]];
-    }
-    for (let r = k + 1; r < n; r++) {
-      const row = matrix[r];
-      if (row[k] === 0) continue;
-      const f = row[k] / pivot;
-      for (let c = k + 1; c < n; c++) row[c] -= f * pivotRow[c];
-      right[r] -= f * right[k];
-    }
-  }
-  for (let k = n - 1; k >= 0; k--) {
-    const row = matrix[k];
-    let sum = right[k];
-    for (let c = k + 1; c < n; c++) sum -= row[c] * right[c];
-    right[k] = sum / row[k];
-  }
-  return right;
 }

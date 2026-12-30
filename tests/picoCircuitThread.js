@@ -49,6 +49,15 @@ export class PicoThread {
   close() { return this.worker.terminate(); }
 }
 
+/** For PicoRuns, in place of the browser's workers. */
+export function makeWorker(receive) {
+  const worker = new Worker(new URL(import.meta.url));
+  worker.on('message', receive);
+  worker.on('error', (error) => receive({ type: 'crashed', text: error.message }));
+  worker.postMessage({ type: 'prepare', libraries: LIBRARIES });
+  return worker;
+}
+
 /** Runs only a program, for "ms". inputs(time) → what is on the pins. */
 export async function runPico(code, ms, { inputs = () => NO_INPUTS, step = 20 } = {}) {
   const pico = await PicoThread.start(code, inputs(0));

@@ -54,7 +54,7 @@ export class MachineSim {
     const id = (type, name) => mj.mj_name2id(model, type.value, name);
     const T = mj.mjtObj;
     this.bodies = new Map([...built.names].map(([piece, name]) => [piece, id(T.mjOBJ_BODY, name)]));
-    this.things = new Map((settings.things ?? []).map((t) => [t.id, id(T.mjOBJ_BODY, `t${t.id}`)]));
+    this.things = new Map((settings.things ?? []).filter((t) => t.kind !== 'line').map((t) => [t.id, id(T.mjOBJ_BODY, `t${t.id}`)]));
     this.joints = built.joints.map((j) => { const k = id(T.mjOBJ_JOINT, j.name); return { ...j, at: model.jnt_qposadr[k], dof: model.jnt_dofadr[k] }; });
     this.drives = this.joints.filter((j) => j.motor).map((j) => drive(j));
     this.weight = Array.from(this.bodies.values(), (b) => model.body_mass[b]).reduce((a, b) => a + b, 0) * 9.81;
@@ -136,12 +136,9 @@ export class MachineSim {
   }
 
   drag() {
-    const { data, model, pull: { body, point, goal } } = this;
+    const { data, pull: { body, point, goal } } = this;
     const p = this.pointOf(body, point);
-    const v = data.cvel.subarray(6 * body, 6 * body + 6); // turning, then moving at the centre of its tree
-    const root = data.subtree_com.subarray(3 * model.body_rootid[body], 3 * model.body_rootid[body] + 3);
-    const r = p.map((x, i) => x - root[i]);
-    const speed = [v[3] + v[1] * r[2] - v[2] * r[1], v[4] + v[2] * r[0] - v[0] * r[2], v[5] + v[0] * r[1] - v[1] * r[0]];
+    const { speed } = this.motionOf(body, p);
     const mass = this.weight / 9.81;
     let f = p.map((x, i) => mass * (FINGER ** 2 * 4 * (goal[i] - x) - 4 * FINGER * speed[i]));
     const size = Math.hypot(...f);
@@ -159,6 +156,32 @@ export class MachineSim {
     return [0, 1, 2].map((i) => xpos[3 * body + i] + xmat[9 * body + 3 * i] * x + xmat[9 * body + 3 * i + 1] * y + xmat[9 * body + 3 * i + 2] * z);
   }
 
+  /** How a body moves at a point of the room: { speed (m/s), turning (rad/s) }. */
+  motionOf(body, p) {
+    const { data, model } = this;
+    const v = data.cvel.subarray(6 * body, 6 * body + 6); // turning, then moving at the centre of its tree
+    const root = data.subtree_com.subarray(3 * model.body_rootid[body], 3 * model.body_rootid[body] + 3);
+    const r = p.map((x, i) => x - root[i]);
+    return { turning: [v[0], v[1], v[2]], speed: [v[3] + v[1] * r[2] - v[2] * r[1], v[4] + v[2] * r[0] - v[0] * r[2], v[5] + v[0] * r[1] - v[1] * r[0]] };
+  }
+
+  /** How hard other things press on a body now, in N. Parts that are fixed to it don't count. */
+  pressOn(body) {
+    const { data, model, mj } = this;
+    const { contact } = data;
+    let sum = 0;
+    for (let i = 0; i < data.ncon; i++) {
+      const c = contact.get(i);
+      if (model.geom_bodyid[c.geom1] === body || model.geom_bodyid[c.geom2] === body) {
+        this.force ??= new mj.DoubleBuffer(6);
+        mj.mj_contactForce(model, data, i, this.force);
+        sum += Math.abs(this.force.GetView()[0]);
+      }
+      c.delete?.();
+    }
+    return sum;
+  }
+
   /** Something went wrong in the sums: much too fast, or not a number. */
   get lost() {
     const { qvel } = this.data;
@@ -169,7 +192,12 @@ export class MachineSim {
 
 const buildNames = (assembled) => assembled.pieces.map((_, i) => `p${i}`);
 
-/** What makes a motor push. command: what the person or the circuit asks for. */
+/**
+ * What makes a motor push. command: what the person asks for with a slider. A circuit takes over by
+ * setting "wired" (see machineCircuit.js), with what its wires really give:
+ *   dc, round: { amps }   servo: { volts }, and "command" and "on" come from its pulses
+ *   stepper: { turned, share } of its field and current   solenoid: { share } of its current
+ */
 function drive(info) {
   const { motor, constants } = info;
   const kind = motor.type === 'servo' && motor.round ? 'round' : motor.type;
@@ -177,23 +205,34 @@ function drive(info) {
     ...info, kind, id: info.joint.b.part.id, name: info.joint.b.name,
     command: 0,     // dc, round: −1 … 1. servo: where to go, rad (gripper: m). stepper: rad/s. solenoid: 0 or 1
     volts: motor.volts, // of its supply
-    amps: 0, torque: 0, speed: 0, angle: 0, on: true,
-    /** Set by a circuit: the current that really flows, instead of the command. */
-    current: null,
-    reset() { Object.assign(d, { command: kind === 'servo' ? d.rest : 0, amps: 0, torque: 0, field: 0, current: null }); },
+    amps: 0, torque: 0, speed: 0, angle: 0, on: true, wired: null,
+    uses: 0,        // A from its supply. A servo changes the voltage for its motor, so this isn't amps
+    reset() { Object.assign(d, { command: kind === 'servo' ? d.rest : 0, amps: 0, uses: 0, torque: 0, field: 0, on: true }); },
     force(angle, speed, dt) {
       d.angle = angle; d.speed = speed;
+      const { wired } = d;
       if (kind === 'stepper') {
-        d.field += d.command * dt;
-        d.amps = d.on ? motor.amps : 0;
-        return d.torque = d.on ? stepperTorque(motor, d.field - angle, speed) : 0;
+        if (wired) d.field = wired.turned;
+        else d.field += d.command * dt;
+        const share = wired ? wired.share : Number(d.on);
+        d.amps = d.uses = share * motor.amps;
+        return d.torque = share ? stepperTorque(motor, d.field - angle, speed, share) : 0;
       }
-      if (kind === 'solenoid') { d.amps = d.command * (motor.volts / motor.ohms); return d.torque = -motor.force * d.command; }
-      if (d.current !== null) d.amps = d.current;
-      else if (!d.on) d.amps = 0;
-      else if (kind === 'servo') d.amps = currentOf(constants, servoVolts(constants, d.command - angle, speed, d.volts, motor.linear), speed);
-      else d.amps = d.command ? currentOf(constants, d.command * d.volts, speed) : 0;
-      if (kind === 'servo' && Math.abs(d.command - angle) < 0.004 && Math.abs(d.amps) < 1e-6) d.amps = 0;
+      if (kind === 'solenoid') {
+        const share = wired ? wired.share : d.command;
+        d.amps = d.uses = share * (motor.volts / motor.ohms);
+        return d.torque = -motor.force * share * share; // twice the current: four times the pull
+      }
+      if (wired?.amps !== undefined) d.amps = d.uses = wired.amps;
+      else if (!d.on) d.amps = d.uses = 0;
+      else {
+        const volts = wired?.volts ?? d.volts;
+        const inside = kind === 'servo' ? servoVolts(constants, d.command - angle, speed, volts, motor.linear) : d.command * volts;
+        d.amps = inside || kind === 'servo' ? currentOf(constants, inside, speed) : 0;
+        if (kind === 'servo' && !inside && Math.abs(d.amps) < 1e-6) d.amps = 0;
+        // Its electronics turn supply voltage into motor voltage, and the power stays the same.
+        d.uses = Math.max(0, (inside * d.amps) / volts);
+      }
       return d.torque = constants.pull * d.amps;
     },
   };

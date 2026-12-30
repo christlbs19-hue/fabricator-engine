@@ -143,7 +143,8 @@ function ownJoint(b, a) {
   const { moves, motor } = b.card;
   const axis = wayOf(b.place, unit(moves.axis)).map((v) => (b.half === 'twin' ? -v : v));
   const kind = moves.ball ? 'ball' : moves.slides ? 'slides' : 'turns';
-  const range = moves.slides ?? (motor?.range ? [-motor.range / 2, motor.range / 2] : null);
+  const turns = motor?.range ?? moves.range;
+  const range = moves.slides ?? (turns ? [-turns / 2, turns / 2] : null);
   return { id: b.key, a, b, kind, axis, at: spotOf(b.place, moves.at), range, own: b.card, spring: moves.spring, rank: 0 };
 }
 
