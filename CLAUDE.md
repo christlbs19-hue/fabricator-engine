@@ -30,7 +30,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Undo with names, change the last step, “Edge or face?”, find a tool by goal, show one part only (**built, waiting for my tablet check**)
    - Tray/step/rim, split, remove a hole, bent sides in outlines (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
-   - Next: own parts on the robot. Plan: `own-parts-plan.md` (waiting for approval)
+   - Next: library of real parts (servos, sensors, boards). Plan: `parts-library-plan.md` (waiting for approval)
+   - Then: own parts on the robot. Plan: `own-parts-plan.md` (waiting for approval)
    - Later: curved surfaces
 6. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
