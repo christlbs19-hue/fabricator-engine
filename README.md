@@ -71,6 +71,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `modeler.js` | The modelling itself: parts, steps, undo, files. No screen, so tests can use it |
 | `combine.js`, `symmetry.js` | Safe join and cut; mirror planes and comparing two sides |
 | `shapes.js`, `pattern.js` | The flat shapes you can draw, and where repeated copies go |
+| `dimensions.js`, `sizeLabels.js` | The sizes that stand on the model, and typing new ones there |
 | `largest.js` | Finds the largest size that fits, for helpful messages |
 | `unround.js` | Takes rounded edges off and puts them back, for slopes |
 | `strengthTest.js`, `strengthView.js` | “Test strength”: steps, numbers and the stress map |
@@ -82,6 +83,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `tools.js`, `toolPanel.js` | What each tool asks for, and how that is shown |
 | `modelScene.js`, `handles.js`, `sketchPad.js` | The 3D view, the arrows and drawing |
 | `storage.js` | Keeps your model on this device |
+| `../../tests/sizes.test.js` | Checks that a typed size comes out exactly |
 | `../../tests/model.test.js` | Checks every tool against volumes worked out by hand |
 
 ### The bracket page

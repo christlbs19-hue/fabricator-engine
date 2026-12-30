@@ -13,7 +13,7 @@ export class Handles {
     this.group = new THREE.Group();
     scene.extras.add(this.group);
     const { canvas, controls } = scene;
-    scene.beforeDraw = () => this.place();
+    scene.beforeDraw.push(() => this.place());
 
     // "capture": we must hear about a touch before the camera controls do.
     canvas.addEventListener('pointerdown', (e) => {
@@ -70,13 +70,17 @@ export class Handles {
 
   /** Before every picture: keep the arrows the same size on the screen. */
   place() {
-    const { camera, canvas } = this.scene;
     for (const { mesh, at } of this.arrows) {
       mesh.position.set(...at());
-      const depth = mesh.position.distanceTo(camera.position);
-      const mmPerPixel = (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2))) / canvas.clientHeight;
-      mesh.scale.setScalar(LENGTH * mmPerPixel);
+      mesh.scale.setScalar(LENGTH * this.scene.mmPerPixel(at()));
     }
+  }
+
+  /** Where the arrows are in the picture, in pixels. */
+  onScreen() {
+    return this.arrows.map((arrow) => ({
+      from: this.scene.toScreen(arrow.mesh.position.toArray()), to: this.scene.toScreen(this.tip(arrow).toArray()),
+    }));
   }
 
   tip({ mesh, direction }) {

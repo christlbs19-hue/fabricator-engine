@@ -6,13 +6,18 @@
 //   fields:  [{ key, label, unit, min, step }]   numbers you can type
 //   step():  the step to do, or null while there is nothing to do yet
 //   limit:   the key of the field that can be too big; then the page offers what does fit
+//   sizes(): the numbers that also stand on the model, see dimensions.js
+//   quick:   ready with one size typed on the model, so ✓ there does the step
 // "values" holds the numbers. The page changes them and asks for step() again.
 
+import { boxLines, diameterLines, endFaces, SIDES, sidesMoving, thicknessAt, thicknessLines } from './dimensions.js';
 import { centreOf } from './shapes.js';
 import { add, cross, dot, fromFrame, length, sub, unit } from './vec.js';
 
 const middle = ({ min, max }) => min.map((v, i) => (v + max[i]) / 2);
 const signed = (v) => Math.abs(v) > 1e-6;
+/** A size that is simply one of the tool's values. rest: see dimensions.js */
+const sizeOf = (values, key, label, rest) => ({ label, value: () => values[key], set: (v) => ({ [key]: v }), ...rest });
 
 export function boxTool(place) {
   return {
@@ -23,6 +28,15 @@ export function boxTool(place) {
       { key: 'width', label: 'Width', min: 0.1 }, { key: 'depth', label: 'Depth', min: 0.1 },
       { key: 'height', label: 'Height', min: 0.1 }, { key: 'x', label: 'Middle, X' }, { key: 'y', label: 'Middle, Y' },
     ],
+    sizes() {
+      const { values } = this;
+      const box = () => {
+        const { width: w, depth: d, height, x, y } = values;
+        return { min: [x - w / 2, y - d / 2, 0], max: [x + w / 2, y + d / 2, height] };
+      };
+      return ['width', 'depth', 'height'].map((key, i) =>
+        sizeOf(values, key, SIDES[i].label, { min: 0.1, lines: () => boxLines(box(), i) }));
+    },
     step() { return { type: 'box', ...this.values }; },
   };
 }
@@ -36,13 +50,53 @@ export function cylinderTool(place) {
       { key: 'diameter', label: 'Diameter', min: 0.1 }, { key: 'height', label: 'Height', min: 0.1 },
       { key: 'x', label: 'Middle, X' }, { key: 'y', label: 'Middle, Y' },
     ],
+    sizes() {
+      const { values } = this;
+      const upright = () => {
+        const { diameter, height, x, y } = values;
+        return [[1, 0], [-1, 0], [0, 1], [0, -1]].map(([a, b]) => {
+          const [px, py] = [x + (a * diameter) / 2, y + (b * diameter) / 2];
+          return { from: [px, py, 0], to: [px, py, height], out: [a, b, 0] };
+        });
+      };
+      return [
+        sizeOf(values, 'diameter', 'Diameter', {
+          min: 0.1, prefix: '⌀ ', lines: () => diameterLines([values.x, values.y, 0], [0, 0, 1], values.height, values.diameter),
+        }),
+        sizeOf(values, 'height', 'Height', { min: 0.1, lines: upright }),
+      ];
+    },
     step() { return { type: 'cylinder', ...this.values }; },
   };
 }
 
-export function pushTool(part, face) {
+/**
+ * How thick the part is behind a flat face: typing a size moves the face.
+ * mirror(): the live mirror, or null.
+ */
+function thicknessSize(face, picture, mirror, distance, set) {
+  const before = thicknessAt(face, picture);
+  const sides = () => sidesMoving(face, before, mirror());
+  return {
+    min: 0.1,
+    value: () => before + sides() * distance(),
+    set: (v) => set((v - before) / sides()),
+    lines: () => thicknessLines(face, distance(), before + sides() * distance()),
+  };
+}
+
+/** picture: the description of the part. mirror(): the live mirror, or null. */
+export function pushTool(part, face, picture, mirror) {
   const round = face.kind === 'round';
   return {
+    quick: true,
+    sizes() {
+      const { values } = this;
+      if (!round) return [{ label: 'Size', ...thicknessSize(face, picture, mirror, () => values.distance, (distance) => ({ distance })) }];
+      return [sizeOf(values, 'diameter', 'Diameter', {
+        min: 0.2, prefix: '⌀ ', lines: () => diameterLines(face.base, face.axis, face.height, values.diameter),
+      })];
+    },
     title: round ? (face.hole ? 'Hole size' : 'Post size') : 'Push or pull',
     note: round ? 'Drag the arrow, or type the diameter.' : 'Drag the arrow. Out adds material, in removes it.',
     // For round faces people think in diameters, not in how far the surface moves.
@@ -65,6 +119,48 @@ export function pushTool(part, face) {
     },
     step() {
       return signed(this.distance) ? { type: 'push', part, face: face.id, distance: this.distance } : null;
+    },
+  };
+}
+
+/** Width, depth and height of a whole part. choose(tool): one was tapped. */
+export function partSizes(part, picture, mirror, choose) {
+  return SIDES.map(({ label }, i) => ({
+    label,
+    value: () => picture.max[i] - picture.min[i],
+    lines: () => boxLines(picture, i),
+    tap: () => choose(sideTool(part, picture, i, mirror)),
+  }));
+}
+
+/** Change the width, depth or height of a part, by moving one of its two sides. Or null. */
+export function sideTool(part, picture, i, mirror) {
+  const ends = endFaces(picture, i);
+  const sides = ['high', 'low'].filter((side) => ends[side]);
+  if (!sides.length) return null;
+  const name = SIDES[i];
+  return {
+    title: `Change the ${name.label.toLowerCase()}`,
+    note: 'The other side stays where it is. Tap the size on the model to type a new one.',
+    quick: true,
+    part,
+    limit: 'distance',
+    values: { side: sides[0], distance: 0 },
+    choices: [{ key: 'side', label: 'Which side moves', options: sides.map((side) => [side, `${name[side]} moves`]) }],
+    fields: [{ key: 'distance', label: 'Move it by' }],
+    changed(key) { if (key === 'side') this.values.distance = 0; },
+    get face() { return ends[this.values.side]; },
+    sizes() {
+      const { values } = this;
+      return [{ label: name.label, ...thicknessSize(this.face, picture, mirror, () => values.distance, (distance) => ({ distance })) }];
+    },
+    arrows() {
+      const { face, values } = this;
+      return [{ at: () => add(face.centre, face.normal, values.distance), direction: face.normal, value: () => values.distance, onDrag: (distance) => ({ distance }) }];
+    },
+    step() {
+      const { distance } = this.values;
+      return signed(distance) ? { type: 'push', part, face: this.face.id, distance } : null;
     },
   };
 }
@@ -93,6 +189,7 @@ export function edgeTool(part, edges, picture) {
     arrows() {
       return [{ at: () => at, direction, value: () => this.values.size, onDrag: (mm) => ({ size: Math.max(0, mm) }) }];
     },
+    sizes() { return [sizeOf(this.values, 'size', 'Size', { min: 0, arrow: 0 })]; },
     step() {
       const { style, size } = this.values;
       return size > 0 && this.edges.length ? { type: 'edges', part, edges: [...this.edges], style, size } : null;
@@ -122,6 +219,7 @@ export function extrudeTool(frame, part, shapes) {
         onDrag: (mm) => (onPart ? { mode: mm < 0 ? 'cut' : 'add', distance: Math.abs(mm) } : { distance: mm }),
       }];
     },
+    sizes() { return this.fields.map(({ key, label, min }) => sizeOf(this.values, key, label, { min, arrow: 0 })); },
     step() {
       const through = this.values.mode === 'through';
       if (!through && !signed(this.values.distance)) return null;
@@ -215,6 +313,7 @@ export function loftTool(frame, part, shapes) {
         onDrag: (mm) => ({ [last]: Math.max(0.1, way() * mm) }),
       }];
     },
+    sizes() { return [sizeOf(this.values, last, 'Height', { min: 0.1, arrow: 0 })]; },
     step() {
       const layers = shapes.map((shape, i) => ({ shape, height: i ? this.values[`height${i}`] : 0 }));
       return { type: 'loft', frame, part, layers, smooth: this.values.sides === 'smooth', cuts: this.values.mode === 'cut' };
@@ -269,6 +368,9 @@ export function moveTool(parts, box, copy) {
         value: () => this.values[key],
         onDrag: (mm) => ({ [key]: mm }),
       }));
+    },
+    sizes() {
+      return ['x', 'y', 'z'].map((key, i) => sizeOf(this.values, key, `Move ${key.toUpperCase()}`, { prefix: `${key.toUpperCase()} `, unit: '', arrow: i }));
     },
     step() {
       const { x, y, z } = this.values;

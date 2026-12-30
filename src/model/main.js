@@ -14,6 +14,8 @@ import { LiveMirror } from './liveMirror.js';
 import { saveModel, loadModel } from './storage.js';
 import { add, flatFrame } from './vec.js';
 import { DRAW_NOTES, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
+import { drawingSizes } from './dimensions.js';
+import { SizeLabels } from './sizeLabels.js';
 import { StrengthTest } from './strengthTest.js';
 import { inWords, measureTool } from './measureTool.js';
 import * as tools from './tools.js';
@@ -53,11 +55,38 @@ const round = (mm) => Math.round(Math.round(mm / snap) * snap * 1000) / 1000;
 
 const panel = new ToolPanel({ onChange: (key, value) => changeTool({ [key]: value }, key), snap: () => snap });
 const handles = new Handles(scene);
+const labels = new SizeLabels(scene, handles, {
+  snap: () => snap,
+  onChange: (size, value) => {
+    if (drawingOn) return changeDrawing(size.set(value));
+    changeTool(size.set(value), null);
+    panel.refresh(tool);
+  },
+  onDone: () => (tool?.quick && tool.step() ? finishTool() : true),
+});
+
+/** The sizes that stand on the model right now. */
+function showSizes() {
+  const one = choice?.parts?.length === 1 && !tool ? choice.parts[0] : null;
+  if (strength.active) labels.show([]);
+  else if (drawingOn) labels.show(pad.newest ? drawingSizes(drawingOn.frame, () => pad.newest ?? { kind: 'outline', points: [[0, 0]] }) : []);
+  else if (one !== null) {
+    labels.show(tools.partSizes(one, picture(one), () => live.plane, (next) => {
+      if (next) openTool(next);
+      else say('This part has no flat side there. Tap its round wall under “Faces and edges” to change the diameter.');
+    }), allParts().filter((id) => id !== one).map(picture));
+  } else labels.show(tool?.sizes?.() ?? []);
+}
+
+function fail(message, fits) {
+  panel.fail(message, fits);
+  labels.fail(message);
+}
 
 function openTool(next) {
   tool = next;
   panel.show(tool);
-  panel.fail(null);
+  fail(null);
   scene.highlight.visible = !tool?.hidesChoice;
   if (tool) document.querySelector('.panel').scrollTop = 0;
   showArrows();
@@ -82,7 +111,11 @@ function changeTool(values, key) {
   Object.assign(tool.values, values);
   tool.changed?.(key);
   // Some choices change which numbers belong to the tool.
-  if (tool.choices?.some((c) => c.key === key)) panel.show(tool);
+  if (tool.choices?.some((c) => c.key === key)) {
+    panel.show(tool);
+    showArrows();
+    showSizes();
+  }
   if (choice?.face !== undefined && tool.distance !== undefined) moveHighlight();
   scene.redraw();
   showGuides();
@@ -113,7 +146,7 @@ async function tryTool() {
   panel.setReady(step !== null || Boolean(tool?.passive));
   link.dropPreviews();
   if (!step) {
-    panel.fail(null);
+    fail(null);
     scene.clearPreview();
     return;
   }
@@ -124,12 +157,12 @@ async function tryTool() {
     panel.setReady(true);
     if (tool.fit) scene.keepInView(result.pictures);
     tool.fit = false; // only once: later it would pull the picture away from your finger
-    panel.fail(null);
+    fail(null);
   } catch (error) {
     if (tool !== mine) return;
     scene.clearPreview();
     panel.setReady(false);
-    panel.fail(error.message, error.fits);
+    fail(error.message, error.fits);
   }
 }
 
@@ -142,7 +175,10 @@ async function finishTool() {
     else openTool(null);
     return true;
   }
-  return change('commit', { step }, (message, fits) => panel.fail(message, fits));
+  const { part, face } = tool;
+  if (!await change('commit', { step }, fail)) return false;
+  if (face && pick === 'parts' && picture(part)) choose({ parts: [part] }); // on with the next size
+  return true;
 }
 
 /** Everything that changes the model comes through here. */
@@ -188,7 +224,7 @@ function choose(next) {
   choice = next;
   scene.showChoice(choice);
   const face = chosenFace();
-  if (face && face.kind !== 'other') openTool(tools.pushTool(choice.part, face));
+  if (face && face.kind !== 'other') openTool(tools.pushTool(choice.part, face, picture(choice.part), () => live.plane));
   else if (choice?.edges) openTool(tools.edgeTool(choice.part, choice.edges, picture(choice.part)));
   else openTool(null);
 }
@@ -338,7 +374,16 @@ function showDrawing(from, newShape) {
     el(id).disabled = !ready || Boolean(problem);
     el(id).classList.toggle('primary', id === Object.keys(next).find((key) => next[key]));
   }
-  if (newShape) el('draw-inputs').replaceChildren(...(isPath ? pointInputs : shapeInputs)(from, () => snap));
+  if (newShape) showDrawInputs();
+  if (newShape || from.draft) showSizes();
+}
+
+const showDrawInputs = () => el('draw-inputs').replaceChildren(...(pad.tool === 'path' ? pointInputs : shapeInputs)(pad, () => snap));
+
+/** A size on the drawing was typed: the panel must show it too. */
+function changeDrawing(values) {
+  pad.adjust(values);
+  showDrawInputs();
 }
 
 function stopDrawing() {
@@ -377,6 +422,7 @@ function describeChoice() {
 
 function showPanel() {
   showGuides();
+  showSizes();
   const [name, size] = describeChoice();
   el('chosen-name').textContent = name;
   el('chosen-size').textContent = size;

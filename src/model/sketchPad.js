@@ -76,6 +76,11 @@ export class SketchPad {
     this.changed();
   }
 
+  /** The shape whose sizes can be changed. While a finger draws: that one. */
+  get newest() {
+    return this.draft ?? this.shapes?.at(-1);
+  }
+
   /** Change the numbers of the newest shape. rebuild: other numbers belong to it now. */
   adjust(values, rebuild = false) {
     Object.assign(this.shapes.at(-1), values);
@@ -134,6 +139,7 @@ export class SketchPad {
         this.changed(false);
         return;
       }
+      canvas.setPointerCapture(e.pointerId); // or a mouse would get stuck behind a size label
       from = { spot: { x: e.offsetX, y: e.offsetY }, point: this.pointAt(e) };
     });
     canvas.addEventListener('pointermove', (e) => {

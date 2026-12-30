@@ -62,6 +62,7 @@ export class ModelScene {
     this.line = new THREE.Group();
     this.guideMaterial = new LineMaterial({ color: 0x5aa2ff, linewidth: 3, depthTest: false, transparent: true });
     this.scene.add(this.highlight, this.previews, this.extras, this.mirror, this.line);
+    this.beforeDraw = []; // things to do before every picture
     this.look('corner', { min: [-40, -40, 0], max: [40, 40, 30] });
   }
 
@@ -70,7 +71,7 @@ export class ModelScene {
     this.waiting = true;
     requestAnimationFrame(() => {
       this.waiting = false;
-      this.beforeDraw?.();
+      for (const prepare of this.beforeDraw) prepare();
       this.renderer.render(this.scene, this.camera);
     });
   }
@@ -208,6 +209,12 @@ export class ModelScene {
     p.project(this.camera);
     const { clientWidth: w, clientHeight: h } = this.canvas;
     return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, distance, behind: p.z > 1 };
+  }
+
+  /** How many mm one pixel is, at this point of the model. */
+  mmPerPixel(point) {
+    const depth = this.camera.position.distanceTo(new THREE.Vector3(...point));
+    return (2 * depth * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.canvas.clientHeight;
   }
 
   rayAt({ x, y }) {

@@ -24,7 +24,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Robot parts: repeat, hollow out, spin, overlap, measure, slots, polygons (done)
    - Curved shapes: path (pipe, rail), blend, sloped walls (done)
    - Strength test for own parts, and slopes next to rounded or bevelled edges (**built, waiting for my tablet check**)
-   - Sizes that break a shape are refused, and the page offers the largest that fits (**built, waiting for my tablet check**)
+   - Sizes that break a shape are refused, and the page offers the largest that fits (works for me)
+   - Sizes on the model: tap one, type a new size or a sum like `50-8` (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
    - Next: own parts on the robot (own shin or thigh on the hexapod, with real weight and forces)
    - Later: curved surfaces
@@ -109,6 +110,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Words on the page:** path = sweep, blend = loft, slope = draft, hollow out = shell, spin = revolve.
 - **Chili3D is only an example of how to work, never a source of code.** It is AGPL: copying
   code would put this whole project under that licence.
+
+- **Sizes on the model** (`dimensions.js`, `sizeLabels.js`): a size of a face runs to the far side
+  of the part, which stays put. They are HTML buttons over the 3D view and must never cover an
+  arrow or another part you may want to tap.
 
 ## Known simplifications
 - Strength of own parts: one force, spread evenly over the pushed faces; held faces don't move at
