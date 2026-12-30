@@ -38,8 +38,9 @@ export class FirstSteps {
 
   /** Tell what the person just did. */
   did(event) {
-    if (this.over || this.done.has(event) || !this.steps.some((s) => s.when === event)) return;
-    this.done.add(event);
+    const n = this.steps.findIndex((s) => s.when === event);
+    if (this.over || n < 0 || this.done.has(event)) return;
+    for (const { when } of this.steps.slice(0, n + 1)) this.done.add(when); // whoever skips ahead knows the rest
     this.show();
   }
 
@@ -57,6 +58,7 @@ export class FirstSteps {
   }
 
   finish() {
+    if (this.over) return;
     this.remember();
     this.over = true;
     this.box.remove();

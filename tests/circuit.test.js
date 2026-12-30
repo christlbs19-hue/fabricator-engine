@@ -226,3 +226,18 @@ test('connected pins form one net, also over ground symbols', () => {
   assert.equal(of.get('BT1.−'), of.get('R1.2'));
   assert.equal(of.get('BT1.−'), zero);
 });
+
+test('a second circuit with its own battery works beside the first one', () => {
+  const both = circuit({
+    BT1: ['battery'], R1: ['resistor', { ohms: 470 }], D1: ['led'],
+    PS1: ['supply', { volts: 12 }], R2: ['resistor'], D2: ['led'],
+  }, 'BT1.+-R1.1 R1.2-D1.+ D1.−-BT1.− PS1.+-R2.1 R2.2-D2.+ D2.−-PS1.−');
+  const sim = new Simulation();
+  sim.build(both);
+  for (let i = 0; i < 60; i++) sim.advance(1 / 60, { millis: 1000 });
+  assert.ok(sim.solver.time > 0.99, `only ${sim.solver.time} s passed`);
+  const amps = (id) => Math.abs(sim.reading(both.parts.find((p) => p.id === id)).amps('+')) * 1000;
+  assert.ok(Math.abs(amps('D1') - 15) < 1.5, `${amps('D1')} mA`);
+  assert.ok(Math.abs(amps('D2') - 10) < 1, `${amps('D2')} mA`);
+  assert.equal(sim.solver.unsure, 0);
+});

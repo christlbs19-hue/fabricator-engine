@@ -5,6 +5,10 @@
 // at once, and from the saved copy only when offline.
 
 const STORE = 'fabricator-files';
+const NOT_YET = `<!doctype html><meta name="viewport" content="width=device-width"><title>No internet</title>
+<body style="font:17px/1.5 system-ui;background:#14171c;color:#eceff3;padding:32px">
+<h1 style="font-size:24px">No internet</h1><p>This page has to be opened once with internet. After that it works without.</p>
+<p><a href="./index.html" style="color:#f0913a">To the start page</a></p>`;
 
 self.addEventListener('install', () => self.skipWaiting());
 self.addEventListener('activate', (event) => event.waitUntil(self.clients.claim()));
@@ -32,9 +36,11 @@ async function internetFirst(request) {
     const fresh = await fetch(request);
     if (fresh.ok) await store.put(request.url, fresh.clone());
     return fresh;
-  } catch (error) {
-    const saved = await store.match(request.url);
-    if (saved) return saved;
-    throw error;
+  } catch {
+    // "…/" and "…/index.html" are the same page; a "?" at the end doesn't matter either.
+    const plain = request.url.split(/[?#]/)[0];
+    const other = plain.endsWith('/') ? `${plain}index.html` : plain.replace(/index\.html$/, '');
+    const saved = (await store.match(plain, { ignoreSearch: true })) ?? (await store.match(other, { ignoreSearch: true }));
+    return saved ?? new Response(NOT_YET, { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
   }
 }

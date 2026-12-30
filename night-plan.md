@@ -38,9 +38,30 @@ tablet and phone size → look at screenshots → fix → publish → check the 
 ## Section 4: from the beginning, make everything better
 1. - [x] **Research:** why Plasticity and other good tools feel effortless; touch and beginner guidelines
 2. - [x] **Use every page as a new user would**, and write down every problem
-3. - [ ] **Fix the problems**, and rework the parts of the interface that need it
-4. - [ ] **Look for bugs again**, in rounds, until a round finds nothing new
-5. - [ ] **Report:** what is new, what isn't finished, what I couldn't check without your tablet
+3. - [x] **Fix the problems**, and rework the parts of the interface that need it
+4. - [x] **Look for bugs again**, in rounds, until a round finds nothing new
+5. - [x] **Report:** what is new, what isn't finished, what I couldn't check without your tablet
+
+### What I found as a new user, and what changed
+| Problem | Now |
+|---|---|
+| The site opened on the leg experiment and didn't say what it is for | Start page: “What do you want to make?” and “Go on with…” |
+| Six page names, hardly fitting on a phone | Four, with pictures, in order of use |
+| The Model page was a long list of similar buttons | Every tool has its own picture; short rows |
+| Nobody told you how to begin | “Try it”: five real actions, one after another, only on a fresh start |
+| Thin drawing lines on a bright part | Thick lines on a darkened part |
+| Flat 3D pictures | Soft light, shadows, a floor that fades out |
+| `time.sleep()` worked in circuits, but not on the robot | Works everywhere |
+| Robot page began with measurements | Begins with walking |
+
+### Bug rounds
+1. All old exercises again: found that drawing was broken by the new floor. Fixed.
+2. A “clumsy user”, about 250 random actions a time, 18 times, on every page with a tool: no errors, no hangs.
+   It showed that “Try it” didn't notice when you skip ahead. Fixed.
+3. Random circuits: a second battery with its own circuit could nearly stop the simulation. Fixed, with a test.
+   Impossible wirings now go on, and the page says that the numbers may be wrong.
+4. Offline: the bare address wasn't recognised. Fixed.
+5. Everything again: found that fix 2 hid “Try it” on the Circuit page. Fixed. After that nothing new.
 
 ## Rules for tonight
 - Only code we may use: our own, or open source with a licence that allows it. Sources get named.

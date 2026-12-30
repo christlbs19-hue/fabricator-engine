@@ -155,6 +155,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 ## Known simplifications
 - Circuits: no heat building up over time, no resistance or noise in wires, all parts of a kind are
   equal. Chips are simple models (logic levels and output resistance). “Broken” rules are cautious typical limits.
+- Impossible wirings (48 V into a chip's output) can have no answer. The simulation then goes on with rough
+  numbers and says so. A 100,000 per second signal can't run at real speed: choose a slower one.
 - Pico in a circuit: a pin that a program reads is up to 0.06 s old, so very fast conversations between
   pins (reading a keypad row by row) don't work. Signals faster than 1000 per second are shown as
   1000 per second. No I2C, SPI, UART. A function that sleeps can't be called inside `[… for … in …]`.
@@ -183,6 +185,11 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The part values are plausible, not from a real datasheet.
 
 ## What I've learned
+- **Test again after the last small fix.** Twice in one night a small change broke something else, and only
+  repeating all exercises showed it.
+- **Random use finds other mistakes than planned use.** Press and drag anywhere, with a fixed random seed.
+- **Compare only what matters.** The circuit solver compared voltages against 0 V. A circuit that isn't
+  connected to 0 V then never settled. Now it compares the voltage across each part.
 - **`device.pins` already means something in the simulation** (the number of pins). A second use of
   that name was silently overwritten. Look for a name before using it.
 - **Test with random circuits too.** All 14 examples were drawn right, but 1 in 50 random ones wasn't.

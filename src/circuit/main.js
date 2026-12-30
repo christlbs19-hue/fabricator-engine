@@ -28,7 +28,8 @@ const SPEEDS = [[1, 'Real'], [0.1, '10× slower'], [0.01, '100×'], [0.001, '100
 
 putIcons();
 const kept = lastCircuit();
-let circuit = kept ?? openExample('light');
+const first = kept ?? openExample('light');
+let circuit = first;
 // The steps are about the LED and resistor of this first example
 const firstSteps = new FirstSteps('circuit', [
   { when: 'led', text: 'This circuit is running: the dots are the current. Tap the red LED to see how much it gets.' },
@@ -90,6 +91,7 @@ function store() {
 
 /** Show another circuit. Its parts are new, so everything starts from zero. */
 function open(next, message) {
+  if (next !== first) firstSteps.finish(); // they were about the first example
   circuit = next;
   chosen = null;
   waiting = null;
@@ -635,7 +637,9 @@ function frame(now) {
   if (chosen) showFacts();
   notePeaks();
   showAlarm();
-  el('graph-speed').textContent = sim.behind < 0.85 ? `This circuit is a lot of work: ${Math.round(sim.behind * 100)}% of the speed` : '';
+  el('graph-speed').textContent = sim.solver?.unsure > 0.4
+    ? 'I find no clear answer for this wiring, so the numbers may be wrong. Look for a supply or two outputs connected to the same place.'
+    : sim.behind < 0.85 ? `This circuit is a lot of work: it runs at ${Math.max(1, Math.round(sim.behind * 100))}% of the speed.${sim.speed === 1 && sim.behind < 0.3 ? ' To see fast signals, choose a slower speed above.' : ''}` : '';
 }
 
 setupButtons();

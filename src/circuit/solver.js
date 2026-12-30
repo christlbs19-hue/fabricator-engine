@@ -48,6 +48,8 @@ export class Solver {
     this.guess = new Float64Array(n);
     this.time = 0;
     this.longest = longest;
+    this.unsure = 0;        // 0 = every step has an answer, 1 = none has
+    this.giveUp = SMALLEST; // steps shorter than this aren't tried any more
     this.jump();
   }
 
@@ -143,9 +145,8 @@ export class Solver {
       this.stampAll();
       const answer = solveLinear(this.matrix, this.right, this.n);
       if (!answer) return false;
-      let most = 0;
+      const most = this.difference(answer);
       for (let i = 0; i < this.n; i++) {
-        most = Math.max(most, Math.abs(answer[i] - this.guess[i]) / (1 + 10 * Math.abs(answer[i])));
         // Still jumping to and fro after many guesses? Then take the middle.
         this.guess[i] = round < 15 ? answer[i] : (answer[i] + this.guess[i]) / 2;
       }
@@ -154,6 +155,28 @@ export class Solver {
       if (most < CLOSE && !this.limited && round > 0) return true;
     }
     return false;
+  }
+
+  /**
+   * How far the new answer is from the guess.
+   * WHY only across each curved part, not against 0 V: a second battery with a circuit of its own
+   * isn't connected to 0 V. All its voltages can drift together, which changes nothing, but
+   * then the guesses would never settle.
+   */
+  difference(answer) {
+    let most = 0;
+    for (const { nodes, curved } of this.devices) {
+      if (!curved) continue;
+      const [first] = nodes;
+      const [new0, old0] = first < 0 ? [0, 0] : [answer[first], this.guess[first]];
+      for (let i = 1; i < nodes.length; i++) {
+        const n = nodes[i];
+        const now = (n < 0 ? 0 : answer[n]) - new0;
+        const was = (n < 0 ? 0 : this.guess[n]) - old0;
+        most = Math.max(most, Math.abs(now - was) / (1 + 10 * Math.abs(now)));
+      }
+    }
+    return most;
   }
 
   get curved() { return (this.isCurved ??= this.devices.some((d) => d.curved)); }
@@ -190,8 +213,11 @@ export class Solver {
     for (let tries = 0; ; tries++) {
       const found = this.solve(h);
       const last = h <= SMALLEST * 2 || tries > 60;
-      if (!found && !last) { h = Math.max(SMALLEST, h / 6); continue; }
-      if (!found) this.trouble = true;
+      if (!found && !last && h > this.giveUp) { h = Math.max(SMALLEST, h / 6); continue; }
+      // No answer, even for the smallest step: some impossible wirings have none. Go on with
+      // larger and larger steps, rather than stand still. The page says that it isn't exact.
+      this.unsure = found ? this.unsure * 0.98 : Math.min(1, this.unsure + 0.05);
+      this.giveUp = found ? SMALLEST : Math.min(this.longest, Math.max(this.giveUp, h) * 8);
       this.remember();
       const bend = this.bend();
       if (bend > 3 && !last) { h = Math.max(SMALLEST, h * Math.max(0.2, 0.8 / Math.sqrt(bend))); continue; }
@@ -206,8 +232,7 @@ export class Solver {
       this.step = Math.max(h, h * Math.min(2.2, bend > 0 ? 0.85 / Math.sqrt(bend) : 2.2));
       if (bend > 1) this.step = h * Math.max(0.3, 0.85 / Math.sqrt(bend));
       if (this.jumped) this.jump();
-      // No answer, even for the smallest step: go on, rather than stand still.
-      if (!found) this.step = this.longest * 1e-2;
+      if (!found) this.step = this.giveUp;
       return;
     }
   }
