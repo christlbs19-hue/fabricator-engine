@@ -53,13 +53,13 @@ export function advice(circuit) {
     if (kind.pins.length === 2 && alone.length) { say(part, `${part.id} is not connected on ${alone.length === 2 ? 'both sides' : 'one side'}, so it does nothing.`); continue; }
     const open = (kind.inputs ?? []).filter((pin) => alone.includes(pin));
     if (open.length) say(part, `${part.id}: connect the unused input${open.length > 1 ? 's' : ''} ${open.join(', ')} to plus or minus. Loose inputs catch noise and make a real chip act strangely.`);
-    if (kind.pins.includes('VCC') && kind.pins.includes('GND')) {
+    if (kind.pins.includes('VCC') && kind.pins.includes('GND')) { // boards have their own capacitors
       const [plus, zero] = [net(part, 'VCC'), net(part, 'GND')];
       if (alone.includes('VCC') || alone.includes('GND')) say(part, `${part.id} needs power: connect VCC to plus and GND to minus.`);
-      else if (!has('capacitor').some((c) => [net(c, '1'), net(c, '2')].includes(plus) && [net(c, '1'), net(c, '2')].includes(zero))) say(part, `Put a 100 nF capacitor between VCC and GND of ${part.id}, close to the chip. It isn’t needed in the simulation, but real chips need it.`);
+      else if (!kind.board && !has('capacitor').some((c) => [net(c, '1'), net(c, '2')].includes(plus) && [net(c, '1'), net(c, '2')].includes(zero))) say(part, `Put a 100 nF capacitor between VCC and GND of ${part.id}, close to the chip. It isn’t needed in the simulation, but real chips need it.`);
     }
     // A coil that is switched off keeps pushing: that kills transistors
-    if (['motor', 'relay', 'inductor'].includes(part.type)) {
+    if (['motor', 'relay', 'inductor', 'solenoid'].includes(part.type)) {
       const ends = kind.pins.slice(0, 2).map((p) => net(part, p)); // of a relay: only the coil
       const switched = ends.some((n) => crowd(n).some((pin) => { const [id, name] = splitPin(pin); const t = circuit.parts.find((p) => p.id === id)?.type; return (['npn', 'pnp'].includes(t) && name === 'C') || (['nmos', 'pmos'].includes(t) && name === 'D'); }));
       const saved = has('diode', 'zener').some((d) => PARTS[d.type].pins.every((p) => ends.includes(net(d, p))));

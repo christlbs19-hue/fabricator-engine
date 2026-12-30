@@ -84,10 +84,58 @@ test('the Pico examples do what their texts say', { timeout: 90_000 }, async () 
 });
 
 test('all programs to choose from run without an error', { timeout: 60_000 }, async () => {
+  // Programs with boards need them, so they run in the example they were made for.
+  const inExample = { distance: 'picoDistance', level: 'picoLevel', wave: 'picoWave' };
   await Promise.all(Object.entries(PROGRAMS).map(async ([name, { code }]) => {
+    if (inExample[name]) {
+      const { pico } = await runTogether(openExample(inExample[name]), 0.5);
+      assert.equal(pico.state, 'running', `${name}: ${pico.error?.text}`);
+      return;
+    }
     const { state, error } = await runPico(code, 500);
     assert.equal(state, 'running', `${name}: ${error?.text}`);
   }));
+});
+
+test('the examples with boards do what their texts say', { timeout: 90_000 }, async () => {
+  const quiet = (c, sim) => { for (const part of c.parts) assert.equal(sim.problem(part), null, `${part.id}: ${sim.problem(part)?.text}`); };
+  const jobs = [
+    async () => {
+      const c = openExample('picoDistance');
+      const sensor = c.parts.find((p) => p.id === 'U2');
+      sensor.values.far = 60;
+      let beeped = false;
+      const { sim } = await runTogether(c, 1.4, (t, s) => { if (t < 0.6 && s.voltageAt('U1.GP15') > 2) beeped = true; if (t > 0.7) sensor.values.far = 12; });
+      assert.equal(beeped, false, 'no beep far away');
+      assert.ok(sim.voltageAt('U1.GP15') > 2.5, 'beeps when it is close');
+      assert.equal(sim.devices.get('DS1').shown.on, true);
+      quiet(c, sim);
+    },
+    async () => {
+      const c = openExample('picoLevel');
+      const { sim } = await runTogether(c, 1.8);
+      near(sim.devices.get('SV1').angle, -20, 1.5, 'servo against the tilt');
+      quiet(c, sim);
+    },
+    async () => {
+      const c = openExample('picoWave');
+      const seen = [[], [], []];
+      const { sim } = await runTogether(c, 3.6, (t, s) => { if (t > 0.4) seen.forEach((list, n) => list.push(s.devices.get(`SV${n + 1}`).angle)); });
+      for (const list of seen) near(Math.max(...list), 50, 4, 'highest angle');
+      quiet(c, sim);
+    },
+    async () => {
+      const c = openExample('picoDrive');
+      const speeds = {};
+      await runTogether(c, 5.4, (t, s) => { for (const at of [1.4, 2.9, 4.4, 5.3]) if (Math.abs(t - at) < 0.011) { speeds[at] = ['M1', 'M2'].map((id) => Math.round(s.devices.get(id).speed.now)); quiet(c, s); } });
+      const [forward, turning, back, stopped] = Object.values(speeds);
+      assert.ok(forward[0] > 5 && forward[1] > 5, `forward: ${forward}`);
+      assert.ok(turning[0] > 5 && turning[1] < -5, `turning: ${turning}`);
+      assert.ok(back[0] < -3 && back[1] < -3, `back: ${back}`);
+      assert.ok(Math.abs(stopped[0]) < 1, `stopped: ${stopped}`);
+    },
+  ];
+  await Promise.all(jobs.map((job) => job()));
 });
 
 test('it warns when a real Pico would suffer', { timeout: 30_000 }, async () => {

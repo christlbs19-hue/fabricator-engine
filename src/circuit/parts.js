@@ -9,21 +9,24 @@
 //   model(p)   how it behaves; p is the part's own list of values
 //   label(p)   the value as written in the diagram
 //   check(m)   is it happy? Returns null or { state: 'careful' | 'bad', text, breaks }
+//   named      its label says more than its drawing, so always show it
+//   facts(m)   more numbers for the panel, [[name, text]]
+//   gives      the pins that give power to other parts
 //   foot, pads what it looks like on a circuit board, see footprints.js. pads: pin → hole number(s)
 // m has the measured numbers: m.volts(pin, pin), m.amps(pin), m.watts, m.device.
 
 import * as M from './models.js';
+import { endSwitch } from './moduleModels.js';
+import { MODULES } from './modules.js';
+import { MOVERS } from './movers.js';
+import { choice, hot, listOf, ohms, slider, supplyCheck } from './partHelp.js';
 import { GPIO, PICO_PINS, picoCheck, picoDevice } from './pico/device.js';
 import { PROGRAMS } from './pico/programs.js';
 import { SYMBOLS, box } from './symbols.js';
 import { write } from './values.js';
 
-const ohms = (key = 'ohms', label = 'Resistance') => ({ key, label, kind: 'value', unit: 'Ω', sold: true, min: 0.1, max: 1e8 });
 const farad = { key: 'farad', label: 'Capacitance', kind: 'value', unit: 'F', sold: true, min: 1e-12, max: 0.1 };
-const choice = (key, label, options) => ({ key, label, kind: 'choice', options });
-const slider = (key, label, unit = '%', min = 0, max = 100, step = 1) => ({ key, label, kind: 'slider', unit, min, max, step });
 const twoPads = { foot: 'axial', pads: [1, 2] };
-const list = (o) => Object.entries(o).map(([k, v]) => [k, v.name]);
 
 const BATTERIES = {
   aa1: { name: '1 × AA, 1.5 V', volts: 1.5, ohms: 0.15, most: 2, mah: 2000 },
@@ -55,11 +58,6 @@ const REGULATORS = {
 };
 export { BATTERIES, COLORS, DIODES, REGULATORS };
 
-const hot = (watts, rated, what) => {
-  if (watts > rated * 3) return { state: 'bad', text: `${write(watts, 'W', 2)} makes ${what} far too hot. It can take ${write(rated, 'W')}.` };
-  if (watts > rated) return { state: 'careful', text: `Gets too hot: ${write(watts, 'W', 2)}, and it can take ${write(rated, 'W')}.` };
-  return null;
-};
 const heatOhms = (celsius) => 10e3 * Math.exp(3950 * (1 / (celsius + 273.15) - 1 / 298.15));
 const lightOhms = (percent) => 10 ** (5.3 - 0.031 * percent); // 200 kΩ in the dark, about 160 Ω in the sun
 
@@ -76,15 +74,6 @@ function chip({ order, sides, wide = 80, title, ...rest }) {
     symbol: box(title, { ...sides, wide }, numbers), fields: [], values: {}, label: () => title, ...rest,
   };
 }
-
-const supplyCheck = (least, most) => (m) => {
-  const volts = m.volts('VCC', 'GND');
-  if (volts > most * 1.15) return { state: 'bad', breaks: true, text: `${write(volts, 'V')} is too much. This chip takes at most ${most} V.` };
-  if (volts < -1) return { state: 'bad', breaks: true, text: 'Plus and minus are swapped.' };
-  if (volts > most) return { state: 'careful', text: `${write(volts, 'V')} is more than the ${most} V it is made for.` };
-  if (volts < least) return { state: 'careful', text: `Needs at least ${least} V between VCC and GND. It gets ${write(volts, 'V')}.` };
-  return null;
-};
 
 /** Four gates with two inputs. */
 function gates({ title, name, words, about, rule, leftFirst = true }) {
@@ -126,9 +115,9 @@ const PICO_LEGS = [1, 2, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 19, 20, 21, 
 export const PARTS = {
   // ---- Power ---------------------------------------------------------------------------------
   battery: {
-    name: 'Battery', group: 'Power', words: 'cell aa lipo 9v usb source accu', letter: 'BT', symbol: SYMBOLS.battery, pins: ['+', '−'],
+    gives: ['+'], name: 'Battery', group: 'Power', words: 'cell aa lipo 9v usb source accu', letter: 'BT', symbol: SYMBOLS.battery, pins: ['+', '−'],
     about: 'Gives the circuit its power. Current flows from + through the circuit back to −.',
-    fields: [choice('kind', 'Kind', list(BATTERIES))], values: { kind: 'block' },
+    fields: [choice('kind', 'Kind', listOf(BATTERIES))], values: { kind: 'block' },
     model: (p) => M.source(() => BATTERIES[p.kind].volts, () => BATTERIES[p.kind].ohms),
     label: (p) => BATTERIES[p.kind].name.split(', ')[1], order: (p) => BATTERIES[p.kind].name,
     check(m) {
@@ -141,7 +130,7 @@ export const PARTS = {
     foot: 'terminal2', pads: [1, 2],
   },
   supply: {
-    name: 'Adjustable supply', group: 'Power', words: 'voltage source lab bench power', letter: 'PS', symbol: SYMBOLS.supply, pins: ['+', '−'],
+    gives: ['+'], name: 'Adjustable supply', group: 'Power', words: 'voltage source lab bench power', letter: 'PS', symbol: SYMBOLS.supply, pins: ['+', '−'],
     about: 'A power supply of which you choose the voltage. It gives at most about 5 A.',
     fields: [{ key: 'volts', label: 'Voltage', kind: 'value', unit: 'V', step: 0.5, min: 0, max: 48 }], values: { volts: 5 },
     model: (p) => M.source(() => p.volts, () => 0.02), label: (p) => write(p.volts, 'V'),
@@ -210,7 +199,7 @@ export const PARTS = {
   led: {
     name: 'LED', group: 'Light, motion', words: 'light lamp diode indicator', letter: 'D', symbol: SYMBOLS.led, pins: ['+', '−'],
     about: 'A light. It needs a resistor in line, or it burns out. The long leg is the +.',
-    fields: [choice('color', 'Colour', list(COLORS))], values: { color: 'red' }, model: (p) => M.led(COLORS[p.color]), label: (p) => COLORS[p.color].name,
+    fields: [choice('color', 'Colour', listOf(COLORS))], values: { color: 'red' }, model: (p) => M.led(COLORS[p.color]), label: (p) => COLORS[p.color].name,
     check(m) {
       const amps = m.amps('+');
       if (amps > 0.06) return { state: 'bad', breaks: true, text: `Burned out: ${write(amps, 'A')} is too much. An LED takes at most about 20 mA. Put a resistor in line.` };
@@ -231,20 +220,12 @@ export const PARTS = {
     about: 'Beeps when it gets 3 to 12 V.', fields: [], values: {}, model: () => M.resistor(() => 400), label: () => '3–12 V',
     check: (m) => (m.volts('+', '−') > 15 ? { state: 'careful', text: 'Made for at most 12 V.' } : null), foot: 'buzzer', pads: [1, 2],
   },
-  motor: {
-    name: 'Motor', group: 'Light, motion', words: 'dc turn fan wheel drive', letter: 'M', symbol: SYMBOLS.motor, pins: ['1', '2'],
-    about: 'A small 3 to 6 V motor. Swap the wires and it turns the other way. Starting takes much more current than running.',
-    fields: [slider('load', 'How heavy it works')], values: { load: 20, most: 0.012 },
-    model: (p) => M.motor(p, { ohms: 3.5, henry: 1.5e-3, perVolt: 215, inertia: 8e-7, friction: 4e-7 }), label: () => '3–6 V',
-    check: (m) => (Math.abs(m.volts('1', '2')) > 9 ? { state: 'careful', text: 'Made for at most 6 V. It gets hot and wears out.' } : null),
-    foot: 'terminal2', pads: [1, 2],
+  speaker: {
+    name: 'Speaker', group: 'Light, motion', words: 'sound music voice loudspeaker', letter: 'LS', symbol: SYMBOLS.speaker, pins: ['1', '2'],
+    about: '8 Ω, half a watt. Far too little resistance for a pin of a chip: use a transistor, and a resistor of 100 Ω.', fields: [], values: {}, model: () => M.resistor(() => 8), label: () => '8 Ω',
+    check: (m) => hot(m.watts, 0.5, 'this speaker'), foot: 'header2', pads: [1, 2],
   },
-  servo: {
-    name: 'Servo', group: 'Light, motion', words: 'sg90 robot arm angle pwm', letter: 'SV', symbol: box('Servo', { left: ['Signal', '+', '−'], wide: 60 }), pins: ['Signal', '+', '−'],
-    about: 'Turns to an angle. 50 times per second it looks how long the signal is high: 1.5 ms is the middle.',
-    fields: [], values: {}, model: () => M.servo(), label: () => 'SG90',
-    check: (m) => (m.volts('+', '−') > 7 ? { state: 'bad', text: 'Made for 5 V. It takes at most 6 V.' } : null), foot: 'header3', pads: [1, 2, 3],
-  },
+  ...MOVERS,
   relay: {
     name: 'Relay', group: 'Light, motion', words: 'switch coil contact electromagnet', letter: 'K', symbol: SYMBOLS.relay, pins: ['C1', 'C2', 'COM', 'NC', 'NO'],
     about: 'A switch worked by a coil, 5 V. Without current COM touches NC, with current COM touches NO.',
@@ -260,7 +241,7 @@ export const PARTS = {
   },
   button: {
     name: 'Push button', group: 'Switches', words: 'press momentary key', letter: 'SW', symbol: SYMBOLS.button, pins: ['1', '2'],
-    about: 'Connects only while you press it.', fields: [], values: { on: false }, model: (p) => M.contact(() => p.on), label: () => '', foot: 'button', pads: [1, 2],
+    about: 'Connects only while you press it.', fields: [], values: { on: false }, model: (p) => endSwitch(p), senses: 'touch', label: () => '', foot: 'button', pads: [1, 2],
   },
   changeover: {
     name: 'Two-way switch', group: 'Switches', words: 'spdt changeover choose', letter: 'SW', symbol: SYMBOLS.changeover, pins: ['COM', 'A', 'B'],
@@ -285,7 +266,7 @@ export const PARTS = {
   diode: {
     name: 'Diode', group: 'Transistors', words: 'one way rectifier flyback protection schottky', letter: 'D', symbol: SYMBOLS.diode, pins: ['+', '−'],
     about: 'Lets current through one way only, from + to −. The ring on the part is the −.',
-    fields: [choice('kind', 'Kind', list(DIODES))], values: { kind: '1N4148' },
+    fields: [choice('kind', 'Kind', listOf(DIODES))], values: { kind: '1N4148' },
     model: (p) => { const { leak, slope, ohms: r, back } = DIODES[p.kind]; return M.diode({ leak: () => leak, slope, ohms: r, breakdown: back }); },
     label: (p) => p.kind, order: (p) => p.kind,
     check(m) {
@@ -329,10 +310,10 @@ export const PARTS = {
 
   // ---- Chips ---------------------------------------------------------------------------------
   regulator: {
-    name: 'Voltage regulator', group: 'Chips', words: '7805 3.3v 5v 12v ldo steady power', letter: 'U',
+    named: true, gives: ['OUT'], name: 'Voltage regulator', group: 'Chips', words: '7805 3.3v 5v 12v ldo steady power', letter: 'U',
     symbol: box('', { left: ['IN'], right: ['OUT'], bottom: ['GND'], wide: 80 }), pins: ['IN', 'GND', 'OUT'],
     about: 'Makes a steady voltage out of a higher one. What is too much becomes heat.',
-    fields: [choice('kind', 'Kind', list(REGULATORS))], values: { kind: 'L7805' }, model: (p) => M.regulator(REGULATORS[p.kind]), label: (p) => p.kind,
+    fields: [choice('kind', 'Kind', listOf(REGULATORS))], values: { kind: 'L7805' }, model: (p) => M.regulator(REGULATORS[p.kind]), label: (p) => p.kind,
     check(m) {
       const { volts, drop, in: most } = REGULATORS[m.values.kind];
       const vin = m.volts('IN', 'GND');
@@ -452,7 +433,7 @@ export const PARTS = {
     check: supplyCheck(3, 15), inputs: ['CLK', 'STOP', 'SHOW', 'RESET'],
   }),
   pico: {
-    name: 'Raspberry Pi Pico', group: 'Chips', words: 'microcontroller arduino computer program python code rp2040 board', letter: 'U',
+    gives: ['3V3', 'VSYS', 'VBUS'], name: 'Raspberry Pi Pico', group: 'Chips', words: 'microcontroller arduino computer program python code rp2040 board', letter: 'U',
     about: 'A small computer that runs your own Python program. Its pins work with 3.3 V and give at most 12 mA each.',
     symbol: box('Pico', { left: PICO_PINS.slice(0, 13), right: PICO_PINS.slice(13, 26), top: ['VBUS', null, 'VSYS', null, '3V3'], bottom: ['GND'], wide: 100 }, Object.fromEntries(PICO_PINS.map((pin, i) => [pin, pin === 'GND' ? '3,8…' : PICO_LEGS[i]]))),
     pins: PICO_PINS, fields: [choice('power', 'Power', [['usb', 'USB cable'], ['pins', 'From VSYS']])], values: { power: 'usb', code: PROGRAMS.blink.code },
@@ -471,6 +452,8 @@ export const PARTS = {
     letter: 'DS', label: () => 'Red', foot: 'digit',
   },
 
+  ...MODULES,
+
   // ---- Measuring -----------------------------------------------------------------------------
   voltmeter: {
     name: 'Voltmeter', group: 'Meters', words: 'volt meter measure', letter: 'V', symbol: SYMBOLS.voltmeter, pins: ['+', '−'],
@@ -484,7 +467,7 @@ export const PARTS = {
   },
 };
 
-export const GROUPS = ['Power', 'Basics', 'Light, motion', 'Switches', 'Transistors', 'Chips', 'Logic', 'Meters'];
+export const GROUPS = ['Power', 'Basics', 'Light, motion', 'Switches', 'Transistors', 'Chips', 'Boards, sensors', 'Logic', 'Meters'];
 
 /** The pads of a part's pins; a few parts differ by kind. */
 export const padsOf = (part) => {

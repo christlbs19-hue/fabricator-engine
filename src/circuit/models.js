@@ -280,21 +280,31 @@ export function together(pins, list) {
 
 // ---- Things that move ------------------------------------------------------------------------
 
-/** DC motor: a coil, plus a voltage of its own that grows with the speed. */
-export function motor(p, { ohms, henry, perVolt, inertia, friction }) {
+/**
+ * DC motor: a coil, plus a voltage of its own that grows with the speed.
+ *   pull: N·m per A. push: V per rad/s. drag: N·m per rad/s, friction: N·m always, most: its strongest
+ * shaft: on the Machine page the real physics turns the shaft; then { speed } comes from there.
+ */
+export function motor(p, { ohms, henry, pull, push, inertia, drag = 0, friction = 0, most }) {
   const flow = new Memory(0, 4e-3); // A: not finer, so that fast switching stays quick to calculate
-  const speed = new Memory(0, 0.5); // rad/s
-  const push = 1 / perVolt; // V per rad/s, and N·m per A: for a motor these are the same number
+  const quick = most ? (most / pull) * ohms / push : 1000; // rad/s, about, with nothing to turn
+  const speed = new Memory(0, quick * 4e-4); // rad/s
   const line = (s) => {
-    const heavy = inertia * s.first + friction;
-    // Load only brakes; it never drives the motor backwards.
-    const load = (p.load / 100) * p.most * Math.tanh(speed.one / 2);
-    const freeSpeed = (-load - inertia * s.rest(speed)) / heavy;
-    const r = ohms + henry * s.first + (push * push) / heavy;
+    if (device.shaft) {
+      const r = ohms + henry * s.first;
+      return { g: 1 / r, back: henry * s.rest(flow) + push * device.shaft.speed };
+    }
+    // Load only brakes, with the same torque at every speed. WHY divided by the speed and not just
+    // subtracted: subtracted, it would push a standing motor backwards and forwards in every step.
+    const load = ((p.load / 100) * most + friction) / (Math.abs(speed.one) + quick * 1e-4);
+    const heavy = inertia * s.first + drag + load;
+    const freeSpeed = (-inertia * s.rest(speed)) / heavy;
+    const r = ohms + henry * s.first + (push * pull) / heavy;
     return { g: 1 / r, back: henry * s.rest(flow) + push * freeSpeed, heavy, freeSpeed };
   };
-  return {
-    memories: [flow, speed], speed,
+  const device = {
+    memories: [flow, speed], speed, flow, shaft: null,
+    charge: 0, // A·s that went through: for the mean current of a longer time
     stamp(s) {
       const { g, back } = line(s);
       s.g(0, 1, g + 1 / 5000); // and losses, as in the relay
@@ -303,9 +313,13 @@ export function motor(p, { ohms, henry, perVolt, inertia, friction }) {
     remember(s) {
       const { g, back, heavy, freeSpeed } = line(s);
       flow.now = g * (s.v(0) - s.v(1) - back);
-      speed.now = freeSpeed + (push * flow.now) / heavy;
+      speed.now = device.shaft ? speed.one : freeSpeed + (pull * flow.now) / heavy;
     },
+    after(s) { device.charge += flow.now * s.h; return false; },
+    /** The machine tells how fast its shaft turns now. */
+    follow(now) { device.shaft = { speed: now }; speed.set(now); },
   };
+  return device;
 }
 
 /** Relay. Pins: coil, coil, common, normally closed, normally open. */
@@ -332,17 +346,28 @@ export function relay({ ohms, henry, pulls }) {
   return relayDevice;
 }
 
-/** Hobby servo. Pins: signal, plus, minus. It measures how long the signal is high. */
-export function servo() {
+const SILENT = 0.1; // s without a pulse: then a servo lets go
+
+/**
+ * Hobby servo. Pins: signal, plus, minus. It measures how long the signal is high.
+ *   fast: ° per second, draws: A while it moves; round: it keeps turning, and the pulse is its speed
+ * shaft: on the Machine page the real physics moves it; then { angle, amps } come from there.
+ */
+export function servo({ fast = 600, draws = 0.2, round = false } = {}) {
   let rose = null;
   let was = false;
+  let heard = -1;
   const device = {
-    angle: 0, target: null,
+    angle: 0, target: null, volts: 0, shaft: null,
+    /** What the signal asks for: −1 to 1, or null if there is none. */
+    get wish() { return device.target === null ? null : device.target / 90; },
+    get powered() { return device.volts > 3.5; },
     stamp(s) {
       s.g(0, 2, 1e-5);
       const powered = s.v(1) - s.v(2) > 3.5;
-      const moving = device.target !== null && Math.abs(device.target - device.angle) > 1;
-      s.g(1, 2, powered ? (moving ? 0.04 : 0.002) : 1e-4);
+      const moving = device.target !== null && (round ? Math.abs(device.target) > 1 : Math.abs(device.target - device.angle) > 1);
+      if (device.shaft) s.g(1, 2, 0.002 + device.shaft.amps / Math.max(1, device.volts));
+      else s.g(1, 2, powered ? (moving ? draws / 5 : 0.002) : 1e-4);
     },
     watch: (s) => [s.v(0) - s.v(2) - 1.5],
     after(s) {
@@ -350,14 +375,17 @@ export function servo() {
       if (high && !was) rose = s.time;
       if (!high && was && rose !== null) {
         const wide = (s.time - rose) * 1e6;
-        if (wide > 400 && wide < 2600) device.target = Math.max(-90, Math.min(90, ((wide - 1500) / 1000) * 90));
+        const [middle, side] = round ? [1500, 500] : [1500, 1000];
+        if (wide > 400 && wide < 2600) { device.target = Math.max(-90, Math.min(90, ((wide - middle) / side) * 90)); heard = s.time; }
       }
       was = high;
-      // About 0.1 s for 60 degrees
-      if (device.target !== null && s.v(1) - s.v(2) > 3.5) {
-        const far = device.target - device.angle;
-        device.angle += Math.sign(far) * Math.min(Math.abs(far), 600 * s.h);
-      }
+      if (device.target !== null && s.time - heard > SILENT) device.target = null;
+      device.volts = s.v(1) - s.v(2);
+      if (device.shaft) { device.angle = device.shaft.angle; return false; }
+      if (device.target === null || !device.powered) return false;
+      if (round) { device.angle = (device.angle + (device.target / 90) * fast * s.h) % 360; return false; }
+      const far = device.target - device.angle;
+      device.angle += Math.sign(far) * Math.min(Math.abs(far), fast * s.h);
       return false;
     },
   };
@@ -494,14 +522,16 @@ export function timer555() {
  *   inputs, outputs: pin numbers; high, low: the supply pins
  *   logic(levels, rose): levels[i] is true if input i is high, rose[i] if it just became high.
  *     Returns the new outputs (true, false, or null for "not connected").
+ *   switches: V at which an input counts as high; 0 means the middle of the supply
  *   steady: inputs with a clear gap between "becomes high" and "becomes low" (Schmitt trigger)
  */
-export function logicChip({ inputs, outputs, high, low, logic, ohms = 40, least = 2, most = 7, steady = false, pull = 0 }) {
+export function logicChip({ inputs, outputs, high, low, logic, ohms = 40, least = 2, most = 7, steady = false, pull = 0, switches = 0 }) {
   const levels = inputs.map(() => false);
   let state = outputs.map(() => false);
   let started = false;
   const gap = steady ? 0.18 : 0.02; // part of the supply voltage
-  const edge = (s, k) => s.v(low) + (s.v(high) - s.v(low)) * (0.5 + (levels[k] ? -gap : gap));
+  const edge = (s, k) => (switches ? s.v(low) + switches + (levels[k] ? -0.2 : 0.2) : middle(s, k));
+  const middle = (s, k) => s.v(low) + (s.v(high) - s.v(low)) * (0.5 + (levels[k] ? -gap : gap));
   const device = {
     powered: false, most,
     get state() { return state; },

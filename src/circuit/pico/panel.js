@@ -1,6 +1,9 @@
 // panel.js — the program of the chosen Pico: editor, Run, Stop and messages.
 
 import { setupEditor } from '../../electronics/editor.js';
+import { saveFile } from '../../ui/saveFile.js';
+import { zip } from '../zip.js';
+import { filesFor } from './libraries.js';
 import { PROGRAMS } from './programs.js';
 
 const el = (id) => document.getElementById(id);
@@ -8,6 +11,13 @@ const STATES = {
   off: ['careful', 'No power'], starting: ['', 'Starting…'], running: ['good', 'Running'], finished: ['', 'Finished: the program reached its last line'],
   stopped: ['', 'Stopped'], error: ['bad', 'Error'], stuck: ['bad', 'Stuck: it calculates without a break. Press Stop.'],
 };
+
+/** An error of MicroPython, with a hint for the ones that say little. */
+function explain({ line, text }) {
+  const last = text.split('\n').at(-1);
+  const hint = /Errno 5|EIO/.test(last) ? ' No board answered: check its VCC, GND, SDA and SCL.' : /bad (SCL|SDA) pin/.test(last) ? ' This pin can’t do that on a Pico. I2C(0): SDA on 0, 4, 8, 12, 16 or 20, SCL on the next one.' : '';
+  return `Error${line ? ` in line ${line}` : ''}: ${last}.${hint}`.replace(/\.\.$/, '.');
+}
 
 /** page: { change(part, code), runner, power() } */
 export function setupPicoPanel(page) {
@@ -27,13 +37,19 @@ export function setupPicoPanel(page) {
   el('pico-run').addEventListener('click', run);
   el('pico-stop').addEventListener('click', () => page.runner.halt(part.id));
 
+  el('pico-files').addEventListener('click', () => {
+    const files = filesFor(part.values.code);
+    if (Object.keys(files).length === 1) saveFile(new Blob([files['main.py']], { type: 'text/x-python' }), 'main.py');
+    else saveFile(new Blob([zip(files)], { type: 'application/zip' }), 'pico-files.zip');
+  });
+
   /** Status and messages. */
   function show() {
     if (!part) return;
     const { state, error, lines, code } = page.runner.of(part.id);
     const [tone, text] = STATES[state];
     const changed = code !== undefined && code !== part.values.code;
-    el('pico-state').textContent = changed ? 'You changed the program. Press Run to try it.' : error && state === 'error' ? `Error${error.line ? ` in line ${error.line}` : ''}: ${error.text.split('\n').at(-1)}` : text;
+    el('pico-state').textContent = changed ? 'You changed the program. Press Run to try it.' : error && state === 'error' ? explain(error) : text;
     el('pico-state').dataset.state = changed ? 'careful' : tone;
     el('pico-stop').disabled = !['starting', 'running', 'stuck'].includes(state);
     pick.value = Object.keys(PROGRAMS).find((key) => PROGRAMS[key].code === part.values.code) ?? '';

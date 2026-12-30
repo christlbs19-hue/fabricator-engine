@@ -1,0 +1,85 @@
+// movers.js — motors and servos: the same real ones as in the library of the Model page, with the
+// same numbers, so that a circuit and a machine always agree.
+
+import { MOTORS } from '../library/motors.js';
+import { constantsOf } from '../machine/motors.js';
+import * as M from './models.js';
+import * as B from './moduleModels.js';
+import { choice, hot, slider } from './partHelp.js';
+import { SYMBOLS, box } from './symbols.js';
+import { write } from './values.js';
+
+const kinds = (fits) => Object.fromEntries(MOTORS.filter((c) => c.motor && fits(c.motor)).map((c) => [c.id, { name: c.name, ...c.motor }]));
+
+/** The toy motor without a gearbox isn't in the library: it can't move a machine. */
+const TOY = { name: 'Toy motor, no gears', volts: 6, model: { ohms: 3.5, henry: 1.5e-3, push: 1 / 215, pull: 1 / 215, inertia: 8e-7, drag: 4e-7, most: 0.012 } };
+export const DC = { toy: TOY, ...kinds((m) => m.type === 'dc' && !m.brushless) };
+export const SERVOS = kinds((m) => m.type === 'servo');
+export const STEPPERS = kinds((m) => m.type === 'stepper');
+const SOLENOIDS = kinds((m) => m.type === 'solenoid');
+
+// How long the current of a coil needs to follow, in s per Ω. Datasheets don't say it; this is
+// usual for small motors.
+const SLOW = 0.4e-3;
+
+/** What models.js needs to know about a dc motor of the library. */
+function modelOf(kind) {
+  if (kind.model) return kind.model;
+  const c = constantsOf(kind);
+  return { ohms: c.ohms, henry: SLOW * c.ohms, push: c.push, pull: c.pull, inertia: c.inertia, friction: c.friction, drag: c.brake * 0.01, most: kind.stall };
+}
+
+const names = (all) => Object.entries(all).map(([id, k]) => [id, k.name]);
+const perMinute = (m) => `${Math.round((m.device.speed.now * 60) / 2 / Math.PI)} turns/min`;
+
+export const MOVERS = {
+  motor: {
+    name: 'Motor', group: 'Light, motion', words: 'dc turn fan wheel drive gear tt n20 yellow', letter: 'M', symbol: SYMBOLS.motor, pins: ['1', '2'],
+    about: 'Swap the wires and it turns the other way. Starting takes much more current than running.',
+    fields: [choice('kind', 'Which one', names(DC)), slider('load', 'How heavy it works')], values: { kind: 'toy', load: 20 },
+    model: (p) => M.motor(p, modelOf(DC[p.kind])), label: (p) => `${DC[p.kind].volts} V`, order: (p) => DC[p.kind].name,
+    facts: (m) => [['Speed', perMinute(m)]],
+    check(m) {
+      const { volts } = DC[m.values.kind];
+      return Math.abs(m.volts('1', '2')) > volts * 1.5 ? { state: 'careful', text: `Made for ${volts} V. With ${write(Math.abs(m.volts('1', '2')), 'V')} it gets hot and wears out.` } : null;
+    },
+    foot: 'terminal2', pads: [1, 2],
+  },
+  servo: {
+    named: true, name: 'Servo', group: 'Light, motion', words: 'sg90 mg90s mg996r robot arm angle pwm gripper', letter: 'SV', symbol: box('Servo', { left: ['Signal', '+', '−'], wide: 60 }), pins: ['Signal', '+', '−'],
+    about: 'Turns to an angle. 50 times per second it looks how long the signal is high: 1.5 ms is the middle.',
+    fields: [choice('kind', 'Which one', names(SERVOS))], values: { kind: 'servo-sg90' },
+    model(p) {
+      const { free, freeAmps, round, linear } = SERVOS[p.kind];
+      return M.servo({ fast: linear ? 600 : free * 6, draws: 2.2 * freeAmps, round: Boolean(round) });
+    },
+    label: (p) => SERVOS[p.kind].name.replace(/^.*servo /i, '').replace(/^Gripper.*/, 'Gripper'), order: (p) => SERVOS[p.kind].name,
+    facts: (m) => [SERVOS[m.values.kind].round ? ['Wants', m.device.wish === null ? 'no signal' : `${Math.round(m.device.wish * 100)}% speed`] : ['Angle', `${Math.round(m.device.angle)}°`]],
+    check(m) {
+      const volts = m.volts('+', '−');
+      if (volts > 7.2) return { state: 'bad', text: `Made for 5 to 6 V. It gets ${write(volts, 'V')}.` };
+      return volts > 0.5 && volts < 4 ? { state: 'careful', text: `Too weak: it gets ${write(volts, 'V')}, and needs at least 4 V.` } : null;
+    },
+    foot: 'header3', pads: [1, 2, 3],
+  },
+  solenoid: {
+    name: 'Solenoid', group: 'Light, motion', words: 'magnet coil push pull lock hammer', letter: 'L', symbol: box('Solenoid', { left: ['1'], right: ['2'], wide: 60 }), pins: ['1', '2'],
+    about: 'A coil that pulls its core in. It takes a lot of current: switch it with a MOSFET.', fields: [], values: {},
+    model: () => B.solenoid(SOLENOIDS.solenoid), label: () => '12 V', check: (m) => hot(m.watts, 14, 'this coil'), coil: true, foot: 'terminal2', pads: [1, 2],
+  },
+  stepper: {
+    named: true, name: 'Stepper motor', group: 'Light, motion', words: 'step nema17 nema23 28byj exact 3d printer', letter: 'M', symbol: box('Stepper', { left: ['A1', 'A2', 'B1', 'B2'], wide: 60 }), pins: ['A1', 'A2', 'B1', 'B2'],
+    about: 'Two coils. Changing their currents in the right order makes the shaft go from step to step. It needs a stepper driver.',
+    fields: [choice('kind', 'Which one', names(STEPPERS))], values: { kind: 'stepper-17' },
+    // Hold these three in the current: the coil reaches it in about 2 ms, usual for this kind
+    model: (p) => { const k = STEPPERS[p.kind]; return B.stepper({ ...k, henry: 1.5e-3 * k.ohms }); },
+    label: (p) => STEPPERS[p.kind].name.replace(/^.*(NEMA \d+|28BYJ-48).*$/, '$1'), order: (p) => STEPPERS[p.kind].name,
+    facts: (m) => [['Its field turned', `${Math.round((m.device.turned * 180) / Math.PI)}°`]],
+    check(m) {
+      const { amps } = STEPPERS[m.values.kind];
+      const most = Math.max(Math.abs(m.amps('A1')), Math.abs(m.amps('B1')));
+      return most > amps * 1.3 ? { state: 'bad', text: `${write(most, 'A')} in one coil. It is made for ${write(amps, 'A')}: set the driver lower.` } : null;
+    },
+    foot: 'header4', pads: [1, 2, 3, 4],
+  },
+};

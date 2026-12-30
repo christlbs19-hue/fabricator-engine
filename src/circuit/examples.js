@@ -116,6 +116,26 @@ export const EXAMPLES = {
     parts: { U1: ['pico', -60, 0, 0, { code: PROGRAMS.motor.code }], R1: ['resistor', 70, -40, 0, R(220)], R2: ['resistor', 110, 40, 1, R(10000)], Q1: ['nmos', 170, -40], M1: ['motor', 180, -120, 1], D1: ['diode', 240, -120, 3, { kind: '1N5819' }], BT1: ['battery', 320, -60], GND1: ['ground', -60, 190], GND2: ['ground', 110, 100], GND3: ['ground', 180, 40], GND4: ['ground', 320, 20] },
     wires: 'U1.GP17-R1.1 R1.2-Q1.G R1.2-R2.1 R2.2-GND2.0V Q1.S-GND3.0V M1.2-Q1.D M1.1-BT1.+ D1.+-M1.2 D1.−-M1.1 BT1.−-GND4.0V U1.GND-GND1.0V', graph: ['U1.GP17', 'Q1.D'],
   },
+  picoDistance: {
+    name: 'Pico: distance on a screen', about: 'A sensor sends a click and waits for its echo. Tap the sensor and move the slider. Closer than 20 cm, it beeps.',
+    parts: { U1: ['pico', -60, 0, 0, { code: PROGRAMS.distance.code }], U2: ['distanceSound', -240, -30], DS1: ['screen', 170, -40], BZ1: ['buzzer', 120, 110, 1], GND1: ['ground', -60, 190], GND2: ['ground', -240, 80], GND3: ['ground', 170, 70], GND4: ['ground', 120, 170] },
+    wires: 'U1.3V3-U2.VCC U2.GND-GND2.0V U1.GP3-U2.TRIG U1.GP2-U2.ECHO U1.3V3-DS1.VCC DS1.GND-GND3.0V U1.GP4-DS1.SDA U1.GP5-DS1.SCL U1.GP15-BZ1.+ BZ1.−-GND4.0V U1.GND-GND1.0V', graph: ['U1.GP3', 'U2.ECHO'],
+  },
+  picoLevel: {
+    name: 'Pico: keep level', about: 'The balance sensor feels the tilt and the servo turns against it. Tap the sensor and lean it forward.',
+    parts: { U1: ['pico', -40, 0, 0, { code: PROGRAMS.level.code }], U2: ['balance', -230, -50, 0, { pitch: 20 }], SV1: ['servo', 180, -60], GND1: ['ground', -40, 190], GND2: ['ground', -230, 60], GND3: ['ground', 100, 40] },
+    wires: 'U1.3V3-U2.VCC U2.GND-GND2.0V U1.GP4-U2.SDA U1.GP5-U2.SCL U1.GP16-SV1.Signal U1.VBUS-SV1.+ SV1.−-GND3.0V U1.GND-GND1.0V', graph: ['U1.GP16'],
+  },
+  picoWave: {
+    name: 'Pico: many servos', about: 'Two wires are enough for 16 servos. The servos get their current from the battery, not from the Pico.',
+    parts: { U1: ['pico', -260, 0, 0, { code: PROGRAMS.wave.code }], U2: ['servoBoard', -40, 0], SV1: ['servo', 150, -140], SV2: ['servo', 150, -30], SV3: ['servo', 150, 80], BT1: ['battery', 270, 170, 0, { kind: 'aa4' }], GND1: ['ground', -260, 190], GND2: ['ground', -40, 230], GND3: ['ground', 270, 230] },
+    wires: 'U1.3V3-U2.VCC U1.GP4-U2.SDA U1.GP5-U2.SCL U2.GND-GND2.0V U1.GND-GND1.0V BT1.+-U2.V+ BT1.−-GND3.0V U2.0-SV1.Signal U2.1-SV2.Signal U2.2-SV3.Signal BT1.+-SV1.+ BT1.+-SV2.+ BT1.+-SV3.+ SV1.−-GND3.0V SV2.−-GND3.0V SV3.−-GND3.0V', graph: ['U2.0', 'U2.1'],
+  },
+  picoDrive: {
+    name: 'Pico: two motors', about: 'The two gear motors of a small car. The driver lets them run both ways, and the converter makes 5 V for the Pico from the same battery.',
+    parts: { BT1: ['battery', -400, 0, 0, { kind: 'lipo2' }], U3: ['converter', -300, -110, 0, { volts: '5' }], U1: ['pico', -130, 0, 0, { code: PROGRAMS.drive.code, power: 'pins' }], U2: ['motorDriver', 90, 0], M1: ['motor', 230, -60, 1, { kind: 'motor-tt', load: 15 }], M2: ['motor', 230, 60, 1, { kind: 'motor-tt', load: 15 }], GND1: ['ground', -400, 80], GND2: ['ground', -300, -20], GND3: ['ground', -130, 190], GND4: ['ground', 90, 130] },
+    wires: 'BT1.+-U3.IN U3.GND-GND2.0V U3.OUT-U1.VSYS BT1.−-GND1.0V U1.GND-GND3.0V BT1.+-U2.VM U2.GND-GND4.0V U1.GP10-U2.ENA U1.GP11-U2.IN1 U1.GP12-U2.IN2 U1.GP13-U2.ENB U1.GP14-U2.IN3 U1.GP15-U2.IN4 U2.OUT1-M1.1 U2.OUT2-M1.2 U2.OUT3-M2.1 U2.OUT4-M2.2', graph: ['U2.OUT1', 'BT1.+'],
+  },
 };
 EXAMPLES.relay.parts.R1[4] = { ohms: 33, watts: '1' };
 

@@ -1,6 +1,7 @@
 // picoCircuitThread.js — runs a circuit's Pico in its own thread for the tests, like the page's worker.
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { Worker, isMainThread, parentPort } from 'node:worker_threads';
+import { attachedTo } from '../src/circuit/pico/bus.js';
 import { Simulation } from '../src/circuit/simulation.js';
 
 if (!isMainThread) {
@@ -9,7 +10,8 @@ if (!isMainThread) {
 }
 
 const file = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');
-export const LIBRARIES = { '_setup.py': file('electronics/python/_setup.py'), 'machine.py': file('circuit/pico/machine.py'), '_simple.py': file('electronics/python/_simple.py') };
+const names = readdirSync(new URL('../src/electronics/python/', import.meta.url)).filter((n) => n.endsWith('.py') && n !== 'robot.py');
+export const LIBRARIES = { ...Object.fromEntries(names.map((n) => [n, file(`electronics/python/${n}`)])), 'machine.py': file('circuit/pico/machine.py') };
 export const NO_INPUTS = { levels: new Array(29).fill(0), adc: {} };
 
 export class PicoThread {
@@ -62,14 +64,14 @@ export async function runTogether(circuit, seconds, each) {
   const sim = new Simulation();
   sim.build(circuit);
   sim.solver.runTo(0.01);
-  const { device } = sim.active.find((a) => a.part.type === 'pico');
-  const inputs = () => ({ levels: [...device.levels], adc: { ...device.adc } });
+  const { part, device } = sim.active.find((a) => a.part.type === 'pico');
+  const inputs = () => ({ levels: [...device.levels], adc: { ...device.adc }, bus: attachedTo(sim, part) });
   const pico = await PicoThread.start(circuit.parts.find((p) => p.type === 'pico').values.code, inputs());
   const began = sim.solver.time;
   try {
     while (sim.solver.time < seconds) {
       const changes = await pico.advance((sim.solver.time - began + 0.04) * 1000, { ...inputs(), time: (sim.solver.time - began) * 1000 });
-      device.queue.push(...changes.map((c) => ({ ...c, at: began + c.time / 1000 })));
+      for (const c of changes) (c.device ? sim.devices.get(c.device) : device).queue.push({ ...c, at: began + c.time / 1000 });
       sim.advance(0.02, { millis: Infinity });
       each?.(sim.solver.time, sim, pico);
     }

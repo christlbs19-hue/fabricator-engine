@@ -61,9 +61,7 @@ export function listParts(circuit, amps = new Map()) {
   });
   const plus = new Set();
   for (const p of circuit.parts) {
-    if (p.type === 'battery' || p.type === 'supply') plus.add(nets.of.get(`${p.id}.+`));
-    if (p.type === 'pico') for (const pin of ['3V3', 'VSYS', 'VBUS']) plus.add(nets.of.get(`${p.id}.${pin}`));
-    if (p.type === 'regulator') plus.add(nets.of.get(`${p.id}.OUT`));
+    for (const pin of PARTS[p.type].gives ?? []) plus.add(nets.of.get(`${p.id}.${pin}`));
   }
   const width = (net) => ((amps.get(net) ?? 0) > 1 ? RULES.strong : net === nets.zero || plus.has(net) ? RULES.power : RULES.signal);
   return { parts, nets, widths: new Map(nets.list.map((_, n) => [n, width(n)])) };

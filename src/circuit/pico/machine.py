@@ -172,7 +172,74 @@ def _missing(name):
     return make
 
 
-I2C = SoftI2C = _missing("I2C")
+class SoftI2C:
+    """Two wires, many chips. Each chip has an address."""
+
+    def __init__(self, scl, sda, *, freq=400_000, timeout=50_000):
+        self.scl = Pin(scl)
+        self.sda = Pin(sda)
+        self._bit = 9_000_000 / freq  # us per byte: 8 bits and an answer
+
+    def _none(self):
+        raise OSError(5, "EIO: nothing answers at this I2C address")
+
+    def _send(self, address, data):
+        _board.skip_us(int((len(data) + 1) * self._bit))
+        if not _board.i2c_write(self.sda.id, self.scl.id, address, bytes(data).hex()):
+            self._none()
+        return len(data)
+
+    def scan(self):
+        return [a for a in range(8, 120) if _board.i2c_write(self.sda.id, self.scl.id, a, "")]
+
+    def writeto(self, address, data, stop=True):
+        return self._send(address, data)
+
+    def writevto(self, address, vector, stop=True):
+        return self._send(address, b"".join(bytes(v) for v in vector))
+
+    def readfrom(self, address, count, stop=True):
+        _board.skip_us(int((count + 1) * self._bit))
+        answer = _board.i2c_read(self.sda.id, self.scl.id, address, count)
+        if answer is None:
+            self._none()
+        return bytes.fromhex(answer)
+
+    def readfrom_into(self, address, buf, stop=True):
+        buf[:] = self.readfrom(address, len(buf))
+
+    def writeto_mem(self, address, register, data, *, addrsize=8):
+        self._send(address, register.to_bytes(addrsize // 8, "big") + bytes(data))
+
+    def readfrom_mem(self, address, register, count, *, addrsize=8):
+        self._send(address, register.to_bytes(addrsize // 8, "big"))
+        return self.readfrom(address, count)
+
+    def readfrom_mem_into(self, address, register, buf, *, addrsize=8):
+        buf[:] = self.readfrom_mem(address, register, len(buf), addrsize=addrsize)
+
+
+class I2C(SoftI2C):
+    """The two I2C blocks of the Pico. Each can only use certain pins, like the real ones."""
+
+    def __init__(self, id=0, *, scl=None, sda=None, freq=400_000, timeout=50_000):
+        if id not in (0, 1):
+            raise ValueError("I2C(%s) doesn't exist" % id)
+        scl = Pin((5, 7)[id] if scl is None else scl)
+        sda = Pin((4, 6)[id] if sda is None else sda)
+        if scl.id % 4 != 1 + 2 * id:
+            raise ValueError("bad SCL pin")
+        if sda.id % 4 != 2 * id:
+            raise ValueError("bad SDA pin")
+        super().__init__(scl, sda, freq=freq)
+
+
+def time_pulse_us(pin, level, timeout_us=1_000_000):
+    """How long the pin gets this level. Only for distance sensors with sound.
+    -2: it never got it. -1: it took too long."""
+    return _board.pulse(pin.id, level, timeout_us)
+
+
 SPI = SoftSPI = _missing("SPI")
 UART = _missing("UART")
 

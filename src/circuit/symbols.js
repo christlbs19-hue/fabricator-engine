@@ -116,6 +116,7 @@ export const SYMBOLS = {
   motor: { pins: twoPins('1', '2'), draw: [...wires(15), ['circle', 0, 0, 15], ['text', 0, 5, 'M', 'middle', 'title']] },
   lamp: { pins: twoPins('1', '2'), draw: [...wires(13), ['circle', 0, 0, 13], ['line', -9, -9, 9, 9], ['line', -9, 9, 9, -9]] },
   buzzer: { pins: twoPins('+', '−'), draw: [['line', -30, 0, -8, 0, -8, 8], ['line', 30, 0, 8, 0, 8, 8], ['line', -14, 8, 14, 8], ['arc', -14, 8, 0, 20, 14, 8]] },
+  speaker: { pins: twoPins('1', '2'), draw: [['line', -30, 0, -14, 0, -14, 6], ['line', 30, 0, 14, 0, 14, 6], ['box', -18, 6, 36, 8], ['line', -18, 6, -28, -10, 28, -10, 18, 6]] },
   relay: {
     pins: { C1: [-30, -20], C2: [-30, 20], COM: [30, 20], NC: [30, -20], NO: [30, 0] },
     draw: [['line', -30, -20, -20, -20, -20, -10], ['line', -30, 20, -20, 20, -20, 10], ['box', -27, -10, 14, 20], ['line', -27, 6, -13, -6],

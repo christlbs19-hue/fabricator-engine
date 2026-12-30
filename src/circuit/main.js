@@ -358,11 +358,10 @@ function showFacts() {
         const hours = batteryHours(part, amps);
         if (hours) facts.push(['Lasts about', hours]);
       }
-      if (part.type === 'motor' && m.device?.speed) facts.push(['Speed', `${Math.round((m.device.speed.now * 60) / 2 / Math.PI)} turns/min`]);
     } else if (m && part.type !== 'ground') {
-      if (part.type === 'servo') facts.push(['Angle', `${Math.round(m.device?.angle ?? 0)}°`]);
       for (const pin of interesting(part)) facts.push([pin.replace('~', 'not '), `${write(tidyVolts(m.volts(pin)), 'V')} · ${write(tiny(m.amps(pin)), 'A', 2)}`]);
     }
+    if (m?.device && !part.broken) facts.unshift(...PARTS[part.type].facts?.(m) ?? []);
   } else if (chosen?.wire) {
     const amps = sim.wireCurrents().get(chosen.wire) ?? 0;
     facts.push(['Voltage', write(tidyVolts(sim.voltageAt(chosen.wire.a)), 'V')], ['Current', write(Math.abs(tiny(amps)), 'A')]);

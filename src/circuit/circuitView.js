@@ -9,6 +9,7 @@
 import { PARTS, COLORS, labelOf } from './parts.js';
 import { sizeOf, toSvg, turned } from './symbols.js';
 import { splitPin } from './nets.js';
+import { showScreen } from './screenPicture.js';
 import { shapeOf as measure } from './shape.js';
 
 const SVG = 'http://www.w3.org/2000/svg';
@@ -99,7 +100,7 @@ export class CircuitView {
     const label = labelOf(part);
     // Where the name goes: to the right of a part whose wires go up and down, above a chip
     const upright = !kind.symbol.tall && Object.values(shape.ways).every(([dx]) => !dx);
-    const [tx, ty, anchor] = kind.symbol.tall ? [size.left + 20, size.top + (shape.pins.VCC || ['regulator', 'pico'].includes(part.type) ? 14 : -5), 'start']
+    const [tx, ty, anchor] = kind.symbol.tall ? [size.left + 20, size.top + (Object.values(shape.ways).some(([, dy]) => dy < 0) ? 14 : -5), 'start']
       : upright ? [Math.max(20, part.type === 'led' ? 24 : 20), 2, 'start'] : [0, size.bottom + EDGE + 5, 'middle'];
     // Pins stick out of the card, so that a finger finds them
     const inner = { x: size.left + 11, y: size.top + 11, w: w - 22, h: h - 22 };
@@ -110,14 +111,15 @@ export class CircuitView {
       const glow = part.type === 'led' ? `<circle class="glow" r="34" fill="url(#glow-${part.values.color})" opacity="0"/>`
         : part.type === 'lamp' ? '<circle class="glow" r="44" fill="url(#glow-lamp)" opacity="0"/>' : '';
       const moving = part.type === 'motor' ? '<g class="spin"><path d="M0-22C6-16 6-8 0 0C-6-8-6-16 0-22M0 22C6 16 6 8 0 0C-6 8-6 16 0 22"/></g>'
+        : part.type === 'screen' ? '<rect class="glass" x="-36" y="-34" width="104" height="54" rx="3"/><image x="-34" y="-32" width="100" height="50" preserveAspectRatio="none"/>'
         : part.type === 'servo' ? '<g class="horn"><path d="M0 0V-24"/><circle r="4"/></g>' : '';
       let drawing = toSvg(shape);
       if (part.type === 'digit') drawing += digitSvg();
       if (part.type === 'pico') drawing += '<circle class="board-led" cx="-28" cy="-128" r="3.5" opacity="0.15"/>';
       card.innerHTML = `${glow}${back}<g class="${kind.symbol.tall ? 'symbol chip' : 'symbol'}">${drawing}</g>${contactSvg(part)}${moving}
         ${Object.entries(shape.pins).map(([name, [x, y]]) => `<circle class="pin${wired.has(`${part.id}.${name}`) ? '' : ' loose'}" data-pin="${name}" cx="${x}" cy="${y}" r="4.2"/>`).join('')}
-        ${part.type === 'ground' ? '' : `<text class="name" x="${tx}" y="${ty}" style="text-anchor:${anchor}">${part.id}${label && (!kind.symbol.tall || part.type === 'regulator') ? ` · ${label}` : ''}</text>`}
-        <text class="live" x="${tx}" y="${ty + 12}" style="text-anchor:${anchor}"></text>
+        ${part.type === 'ground' ? '' : `<text class="name" x="${tx}" y="${ty}" style="text-anchor:${anchor}">${part.id}${label && (!kind.symbol.tall || kind.named) ? ` · ${label}` : ''}</text>`}
+        <text class="live" x="${tx}" y="${ty === size.top + 14 ? size.bottom - 4 : ty + 12}" style="text-anchor:${anchor}"></text>
         <g class="alarm" transform="translate(${Math.min(size.right, 26)} ${Math.max(size.top, -26)})" visibility="hidden"><circle r="8"/><path d="M0-4V1M0 4V4.2"/></g>`;
     }
     card.classList.toggle('broken', Boolean(part.broken));
@@ -199,6 +201,7 @@ export class CircuitView {
         part.angle = ((part.angle ?? 0) + Math.sign(turns) * Math.min(900, Math.abs(turns) * 1.2) * seconds) % 360;
         card.querySelector('.spin').setAttribute('transform', `rotate(${part.angle.toFixed(1)})`);
       }
+      if (part.type === 'screen') showScreen(card, m.device?.shown);
       if (part.type === 'servo') card.querySelector('.horn').setAttribute('transform', `translate(18 0) rotate(${(m.device?.angle ?? 0).toFixed(1)})`);
       const text = PARTS[part.type].show?.(m) ?? '';
       const live = card.querySelector('.live');

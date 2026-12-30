@@ -41,8 +41,10 @@ function shape([kind, ...v]) {
 function pinType(part, pin) {
   const kind = PARTS[part.type];
   if (part.type === 'battery' || part.type === 'supply') return 'power_out';
-  if (part.type === 'regulator') return pin === 'OUT' ? 'power_out' : 'power_in';
-  if (['VCC', 'GND', 'VM'].includes(pin) && kind.symbol.tall) return 'power_in';
+  if (part.type === 'pico') return pin === '3V3' || (pin === 'VBUS' && part.values.power === 'usb') ? 'power_out' : 'passive';
+  if (kind.gives?.includes(pin)) return 'power_out';
+  if (part.type === 'regulator') return 'power_in';
+  if (['VCC', 'VDD', 'GND', 'VM'].includes(pin) && kind.symbol.tall) return 'power_in';
   return 'passive';
 }
 

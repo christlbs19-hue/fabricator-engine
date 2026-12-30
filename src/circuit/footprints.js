@@ -19,6 +19,15 @@ function dip(legs, apart = 7.62) {
   };
 }
 
+/** A row of pins, for wires or to put a small board on. */
+function pinRow(n) {
+  const end = (n - 1) * 2.54;
+  return {
+    name: `Pins, ${n}`, holes: Array.from({ length: n }, (_, i) => [i + 1, 0, i * 2.54]), drill: 1, ring: 1.7, square: true,
+    outline: [frame(-1.33, -1.33, 1.33, end + 1.33)], body: [-1.5, -1.5, 1.5, end + 1.5], tall: 9, edge: true, kicad: `Connector_PinHeader_2.54mm:PinHeader_1x${String(n).padStart(2, '0')}_P2.54mm_Vertical`,
+  };
+}
+
 export const FOOTPRINTS = {
   axial: {
     name: 'Resistor, lying', holes: [[1, 0, 0], [2, 10.16, 0]], drill: 0.8, ring: 1.6,
@@ -72,8 +81,11 @@ export const FOOTPRINTS = {
     outline: [frame(-2.6, -5.3, 7.68, 4.7), ['line', -2.6, 2.6, 7.68, 2.6], ['circle', 0, 0, 1.7], ['circle', 5.08, 0, 1.7]], body: [-2.8, -5.5, 7.9, 4.9], tall: 10, edge: true,
     kicad: 'TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal',
   },
-  header2: { name: 'Pins, 2', holes: row(2, 2.54, 0).map(([n], i) => [n, 0, i * 2.54]), drill: 1, ring: 1.7, square: true, outline: [frame(-1.33, -1.33, 1.33, 3.87)], body: [-1.5, -1.5, 1.5, 4.04], tall: 9, edge: true, kicad: 'Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical' },
-  header3: { name: 'Pins, 3', holes: [[1, 0, 0], [2, 0, 2.54], [3, 0, 5.08]], drill: 1, ring: 1.7, square: true, outline: [frame(-1.33, -1.33, 1.33, 6.41)], body: [-1.5, -1.5, 1.5, 6.58], tall: 9, edge: true, kicad: 'Connector_PinHeader_2.54mm:PinHeader_1x03_P2.54mm_Vertical' },
+  ...Object.fromEntries([2, 3, 4, 6, 10, 13].map((n) => [`header${n}`, pinRow(n)])),
+  cable22: {
+    name: 'Pins, 2 × 11', holes: Array.from({ length: 22 }, (_, i) => [i + 1, (i % 2) * 2.54, Math.floor(i / 2) * 2.54]), drill: 1, ring: 1.7, square: true,
+    outline: [frame(-1.33, -1.33, 3.87, 26.73)], body: [-1.5, -1.5, 4.04, 26.9], tall: 9, edge: true, kicad: 'Connector_PinHeader_2.54mm:PinHeader_2x11_P2.54mm_Vertical',
+  },
   digit: {
     name: 'Digit, 14 mm', holes: Array.from({ length: 10 }, (_, i) => (i < 5 ? [i + 1, 0, i * 2.54] : [i + 1, 15.24, (9 - i) * 2.54])), drill: 0.8, ring: 1.6, square: true,
     outline: [frame(-1.96, -1.22, 17.2, 11.38), ['line', 13, 2, 13, 8, 2, 7.4, 2, 1.4, 13, 2], ['line', 7.6, 1.7, 7.6, 7.7]], body: [-2.1, -1.4, 17.4, 11.56], tall: 8, kicad: 'Display_7Segment:7SegmentLED_LTS6760_LTS6780',
