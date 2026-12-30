@@ -51,8 +51,14 @@
           <div id="draw-inputs" class="inputs"></div>
           <p class="error" id="draw-error" role="alert" hidden></p>
           <div class="toolbar">
-            <button id="draw-done" class="primary">Next: height</button>
+            <button id="draw-path">Next: pipe or rail</button>
+            <button id="draw-done">Next: height</button>
             <button id="draw-spin">Next: spin</button>
+            <button id="draw-blend">Next: blend</button>
+            <button id="draw-finish">Next: heights</button>
+            <button id="draw-more">A third shape</button>
+          </div>
+          <div class="toolbar">
             <button id="draw-undo">Remove last</button>
             <button id="draw-cancel">Cancel</button>
           </div>
@@ -63,6 +69,7 @@
           <div class="toolbar" id="face-actions">
             <button id="draw-here">Draw on this face</button>
             <button id="hollow">Hollow out</button>
+            <button id="slope">Slope walls</button>
           </div>
 
           <section id="part-actions">
@@ -108,6 +115,8 @@
               <button id="add-cylinder">Cylinder</button>
               <button id="add-drawing">Drawing</button>
               <button id="add-spin">Spin (wheel)</button>
+              <button id="add-path">Path (pipe)</button>
+              <button id="add-blend">Blend</button>
             </div>
           </section>
 

@@ -21,8 +21,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 5. Modelling tool in the style of Plasticity, modelled on how Chili3D works
    - First version: push/pull, round/bevel, draw on faces, move/join/cut, STL and STEP (done)
    - Mirroring: mirror on any flat face or in the middle, and live mirror (done)
-   - Robot parts: repeat, hollow out, spin, overlap, measure, slots, polygons (**built, waiting for my tablet check**)
-   - Next: pipe, sweep, loft, draft
+   - Robot parts: repeat, hollow out, spin, overlap, measure, slots, polygons (done)
+   - Curved shapes: path (pipe, rail), blend, sloped walls (**built, waiting for my tablet check**)
    - Later: curved surfaces, stress tests on own shapes, own parts on the robot
 6. Export: 3D-print files, PCB files, parts list
 
@@ -98,6 +98,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   can draw on both sides at once. It refuses parts whose sides differ (`symmetry.js`).
 - **A repeat belongs to a drawn shape** (`shape.repeat`), so it can still be changed while drawing.
   Repeating a hole that is already cut is not possible.
+- **Words on the page:** path = sweep, blend = loft, slope = draft, hollow out = shell, spin = revolve.
 - **Chili3D is only an example of how to work, never a source of code.** It is AGPL: copying
   code would put this whole project under that licence.
 
@@ -150,3 +151,6 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   for a good solid. Cut it into blocks and add those up instead.
 - **The engine's hollow-out never says when walls don't fit:** it returns the old shape or nonsense.
   `hollow()` in `modeler.js` checks volume, outside size and soundness.
+- **A pipe that folds into itself looks fine to the engine** (sound, expected volume). Only the
+  geometry checks in `src/model/path.js` find it.
+- **Sloping a wall together with a hole in it can fail.** Holes and pockets are left out (`walls.js`).

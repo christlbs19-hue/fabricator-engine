@@ -16,6 +16,7 @@ export class ToolPanel {
   show(tool) {
     el('tool').hidden = !tool;
     this.fields.clear();
+    el('tool-inputs').replaceChildren(); // two fields with the same name would mix up their labels
     if (!tool) return;
     el('tool-title').textContent = tool.title;
     el('tool-note').textContent = tool.note ?? '';

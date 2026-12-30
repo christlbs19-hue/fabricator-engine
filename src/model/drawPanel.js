@@ -4,7 +4,7 @@ import { fillChoice } from '../ui/choice.js';
 import { numberField } from '../ui/numberField.js';
 import { outlineOf } from './shapes.js';
 
-export const SHAPES = [['rectangle', 'Rectangle'], ['circle', 'Circle'], ['slot', 'Slot'], ['polygon', 'Polygon'], ['outline', 'Outline']];
+export const SHAPES = [['rectangle', 'Rectangle'], ['circle', 'Circle'], ['slot', 'Slot'], ['polygon', 'Polygon'], ['outline', 'Outline'], ['path', 'Path']];
 
 export const DRAW_NOTES = {
   rectangle: 'Drag from corner to corner. Two fingers move and zoom.',
@@ -12,6 +12,7 @@ export const DRAW_NOTES = {
   slot: 'Drag from one round end to the other. Two fingers move and zoom.',
   polygon: 'Drag from the middle outward. 6 sides fit a nut: its size is from flat to flat.',
   outline: 'Tap the corners one by one. Tap the first one again to close it.',
+  path: 'Tap the points where a pipe or rail should pass. The bends get round later.',
 };
 
 const size = (key, label) => ({ key, label, min: 0.1 });
@@ -40,6 +41,16 @@ function startRepeat(kind, shape) {
     grid: { kind, across: 2, up: 2, apartAcross: w, apartUp: h },
     circle: { kind, count: 6, x: 0, y: 0 },
   }[kind];
+}
+
+/** The numbers of the newest point of a path. */
+export function pointInputs(pad, snap) {
+  const point = pad.path.at(-1);
+  if (!point) return [];
+  return ['across', 'up'].map((name, i) => numberField({
+    label: `Point ${pad.path.length}, ${name}`, value: point[i], step: snap,
+    onChange: (value) => pad.adjustPoint(i ? [undefined, value] : [value]),
+  }).element);
 }
 
 /** Returns the elements for the newest shape. pad: see sketchPad.js */

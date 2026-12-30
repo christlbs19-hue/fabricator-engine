@@ -151,6 +151,92 @@ export function revolveTool(frame, part, shapes) {
   };
 }
 
+/** A pipe, or another shape, that follows a path. */
+export function pathTool(frame, part, points) {
+  const onPart = part !== null;
+  const number = (key, label, min = 0.1) => ({ key, label, min });
+  const FIELDS = {
+    circle: [number('diameter', 'Diameter'), number('wall', 'Wall, 0 is solid', 0)],
+    rectangle: [number('width', 'Width'), number('height', 'Height')],
+    slot: [number('width', 'Width'), number('height', 'Height')],
+    polygon: [{ key: 'sides', label: 'Sides', min: 3, unit: '', step: 1 }, number('size', 'Flat to flat')],
+  };
+  return {
+    title: 'Follow the path',
+    fit: true,
+    note: 'The bend is measured to the middle of the pipe. 0 makes sharp corners.',
+    values: { kind: 'circle', diameter: 8, wall: 0, width: 10, height: 4, sides: 6, size: 8, bend: 8, mode: 'add' },
+    choices: [
+      ...(onPart ? [{ key: 'mode', label: 'What to do', options: [['add', 'Add'], ['cut', 'Cut']] }] : []),
+      { key: 'kind', label: 'What follows the path', options: [['circle', 'Pipe'], ['rectangle', 'Bar'], ['slot', 'Slot'], ['polygon', 'Polygon']] },
+    ],
+    get fields() { return [...FIELDS[this.values.kind], number('bend', 'Bend', 0)]; },
+    get profile() {
+      const { kind, diameter, width, height, sides, size } = this.values;
+      const at = { kind, x: 0, y: 0 };
+      if (kind === 'circle') return { ...at, diameter };
+      if (kind === 'rectangle') return { ...at, width, height };
+      if (kind === 'polygon') return { ...at, sides, size };
+      // A slot is always longer than wide, so an upright one is a turned one.
+      return width >= height ? { ...at, length: width, width: height } : { ...at, length: height, width, angle: 90 };
+    },
+    step() {
+      const { kind, wall, bend, mode } = this.values;
+      return { type: 'path', frame, part, points, profile: this.profile, bend, wall: kind === 'circle' ? wall : 0, cuts: mode === 'cut' };
+    },
+  };
+}
+
+/** Blend two or three drawn shapes into each other. */
+export function loftTool(frame, part, shapes) {
+  const onPart = part !== null;
+  const last = `height${shapes.length - 1}`;
+  const spot = fromFrame(frame, centreOf(shapes.at(-1)));
+  return {
+    title: 'Blend',
+    fit: true,
+    note: 'Set how high each shape stands above the first one. Or drag the arrow.',
+    values: { height1: 20, height2: 40, sides: 'straight', mode: 'add' },
+    choices: [
+      ...(onPart ? [{ key: 'mode', label: 'What to do', options: [['add', 'Add'], ['cut', 'Cut']] }] : []),
+      // Between two shapes there is nothing to smooth.
+      ...(shapes.length > 2 ? [{ key: 'sides', label: 'Sides', options: [['straight', 'Straight sides'], ['smooth', 'Smooth sides']] }] : []),
+    ],
+    fields: shapes.slice(1).map((_, i) => ({ key: `height${i + 1}`, label: `Height of shape ${i + 2}`, min: 0.1 })),
+    arrows() {
+      const way = () => (this.values.mode === 'cut' ? -1 : 1);
+      return [{
+        at: () => add(spot, frame.normal, way() * this.values[last]),
+        direction: frame.normal,
+        value: () => way() * this.values[last],
+        onDrag: (mm) => ({ [last]: Math.max(0.1, way() * mm) }),
+      }];
+    },
+    step() {
+      const layers = shapes.map((shape, i) => ({ shape, height: i ? this.values[`height${i}`] : 0 }));
+      return { type: 'loft', frame, part, layers, smooth: this.values.sides === 'smooth', cuts: this.values.mode === 'cut' };
+    },
+  };
+}
+
+export function slopeTool(part, face) {
+  return {
+    title: 'Slope walls',
+    note: 'Tilts upright walls inward towards the top. Holes stay straight. ± tilts the other way.',
+    hidesChoice: true,
+    values: { which: 'one', stays: 'bottom', angle: 3 },
+    choices: [
+      { key: 'which', label: 'Which walls', options: [['one', 'This wall'], ['all', 'All outer walls']] },
+      { key: 'stays', label: 'What keeps its size', options: [['bottom', 'Bottom stays'], ['top', 'Top stays']] },
+    ],
+    fields: [{ key: 'angle', label: 'Angle', unit: 'degrees', step: 1 }],
+    step() {
+      const { which, stays, angle } = this.values;
+      return angle ? { type: 'slope', part, face: which === 'one' ? face : null, stays, angle } : null;
+    },
+  };
+}
+
 export function shellTool(part, face) {
   return {
     title: 'Hollow out',

@@ -14,10 +14,12 @@
 
 import { cut, isSound, join, joinHalves, overlap } from './combine.js';
 import { describe, describeFace } from './describe.js';
+import { PathError, roundedPath } from './path.js';
+import { outerWalls } from './walls.js';
 import { partPlaces, PatternError } from './pattern.js';
 import { corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
 import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
-import { add, dot, flatFrame, fromFrame, length, sub } from './vec.js';
+import { add, cross, dot, flatFrame, fromFrame, length, sub } from './vec.js';
 
 const MOST_UNDO = 40;
 const SMALLEST = 0.01; // mm
@@ -28,6 +30,9 @@ const PLAIN_ERRORS = {
   push: 'This face can’t move that far.',
   extrude: 'This drawing can’t become a solid. Do its lines cross?',
   revolve: 'This drawing can’t be spun. Try another drawing or line.',
+  path: 'This shape can’t follow this path. Try a wider bend or a smaller shape.',
+  loft: 'These shapes can’t be blended. Try simpler ones.',
+  slope: 'This slope isn’t possible here. Try a smaller angle or a single wall.',
   shell: 'These walls don’t fit. Try thinner ones.',
 };
 
@@ -103,7 +108,7 @@ export class Modeler {
       return { parts, select };
     } catch (error) {
       if (error instanceof ModelError) throw error;
-      if (error instanceof PatternError) throw new ModelError(error.message);
+      if (error instanceof PatternError || error instanceof PathError) throw new ModelError(error.message);
       throw new ModelError(PLAIN_ERRORS[step.type] ?? 'That didn’t work. Try other values.', { cause: error });
     }
   }
@@ -312,6 +317,83 @@ export class Modeler {
   sketch(shape, { origin, x, normal }) {
     const plane = new this.cad.Plane(origin, x, normal);
     return drawing(this.cad, shape).sketchOnPlane(plane);
+  }
+
+  /**
+   * A shape that follows a path, for example a pipe. points: on the flat place of the drawing.
+   * profile: a shape around (0, 0), its "up" points away from that flat place.
+   * wall: for a hollow pipe, else 0. bend: radius of the corners, 0 is sharp.
+   */
+  do_path({ frame, part: id = null, points, profile, bend, wall = 0, cuts = false, mirror }) {
+    if (bend < 0) throw new ModelError('The bend can’t be negative.');
+    const half = Math.max(...outlineOf(profile).map(([x]) => Math.abs(x)));
+    const path = roundedPath(points, bend, half);
+    const along = (shape) => {
+      const solid = this.follow(frame, points, path, shape);
+      // The volume must be the area of the shape times the length of the path.
+      const area = this.cad.measureVolume(drawing(this.cad, shape).sketchOnPlane('XY').extrude(1));
+      const wanted = area * path.length;
+      if (Math.abs(this.cad.measureVolume(solid) - wanted) > 0.005 * wanted || !isSound(this.cad, solid)) throw new Error('nonsense result');
+      return solid;
+    };
+    let tool = along(profile);
+    if (wall > 0 && !cuts) {
+      const inside = profile.diameter - 2 * wall;
+      if (!(inside >= 0.2)) throw new ModelError('The wall is too thick for this pipe.');
+      tool = cut(this.cad, tool, along({ ...profile, diameter: inside }));
+    }
+    return this.useTool(id === null ? null : this.part(id), tool, !cuts, mirror);
+  }
+
+  follow(frame, points, { pieces }, shape) {
+    const pen = pieces.reduce((p, { to, through }) => (through ? p.threePointsArcTo(to, through) : p.lineTo(to)), this.cad.draw(points[0]));
+    const spine = pen.done().sketchOnPlane(new this.cad.Plane(frame.origin, frame.x, frame.normal));
+    const start = fromFrame(frame, points[0]);
+    const forward = sub(fromFrame(frame, pieces[0].to), start);
+    const plane = new this.cad.Plane(start, cross(frame.normal, forward), forward);
+    return spine.sweepSketch(() => drawing(this.cad, shape).sketchOnPlane(plane));
+  }
+
+  /** Blend shapes into each other. layers: [{ height, shape }] from the drawing outward. */
+  do_loft({ frame, part: id = null, layers, smooth = false, cuts = false, mirror }) {
+    if (layers.length < 2) throw new ModelError('A blend needs two shapes.');
+    const way = Math.sign(layers[1].height);
+    if (!layers.every(({ height }, i) => i === 0 || (height - layers[i - 1].height) * way >= 0.1)) {
+      throw new ModelError('Each shape must be higher than the one before.');
+    }
+    const [first, ...others] = layers.map(({ height, shape }) =>
+      this.sketch(shape, { ...frame, origin: add(frame.origin, frame.normal, cuts ? -height : height) }));
+    const tool = first.loftWith(others, { ruled: !smooth });
+    if (!(this.cad.measureVolume(tool) > 1e-6) || !isSound(this.cad, tool)) throw new Error('nonsense result');
+    return this.useTool(id === null ? null : this.part(id), tool, !cuts, mirror);
+  }
+
+  /** Tilt upright walls. face: one wall, or null for all outer ones. stays: 'bottom' | 'top'. */
+  do_slope({ part: id, face: faceId = null, angle, stays, mirror }) {
+    if (Math.abs(angle) < 0.01) return { parts: this.parts };
+    if (Math.abs(angle) > 45) throw new ModelError('The angle can be at most 45 degrees.');
+    if (mirror && Math.abs(mirror.normal[2]) > 1e-6) throw new ModelError('A slope can’t be mirrored from top to bottom. Use X or Y for the live mirror.');
+    const part = this.part(id);
+    const walls = faceId === null ? outerWalls(part.shape) : [this.faceOf(part, faceId).face];
+    if (!walls.length) throw new ModelError('This part has no upright outer walls.');
+    if (!mirror) return { parts: this.swap(part, this.sloped(part, walls, angle, stays)) };
+    const other = this.otherSide(part, mirror);
+    const twins = other && walls.map((w) => twinFace(this.cad, other.shape.faces, w, mirror));
+    if (!twins?.every(Boolean)) throw new ModelError(NOT_THE_SAME);
+    if (other !== part) {
+      return { parts: this.swap(other, this.sloped(other, twins, angle, stays), this.swap(part, this.sloped(part, walls, angle, stays))) };
+    }
+    const all = new Map([...walls, ...twins].map((f) => [f.hashCode, f]));
+    return { parts: this.swap(part, this.sloped(part, [...all.values()], angle, stays)) };
+  }
+
+  sloped({ shape }, walls, angle, stays) {
+    const [min, max] = shape.boundingBox.bounds;
+    const level = new this.cad.Plane([0, 0, stays === 'top' ? max[2] : min[2]], [1, 0, 0], [0, 0, 1]);
+    const result = shape.draft(angle, (f) => f.inList(walls), level);
+    const [was, now] = [shape, result].map((s) => this.cad.measureVolume(s));
+    if (!(now > 0.02 * was && now < 10 * was) || !isSound(this.cad, result)) throw new Error('nonsense result');
+    return result;
   }
 
   /** Hollow out a part: the chosen face becomes the opening, the outside stays as it is. */

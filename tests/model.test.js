@@ -460,3 +460,95 @@ test('live mirror also works for patterns, slots and spinning', () => {
   near(volume(m), before + 2 * Math.PI * 16 * 8 / 2, 'half a drum above the plate, on both sides');
   assertSymmetric(m, mirror, 'spin');
 });
+
+const UPRIGHT = flatFrame([0, 0, 0], [0, -1, 0]);
+const pipe = (more) => ({ type: 'path', frame: UPRIGHT, points: [[0, 0], [0, 40], [40, 40]], profile: { kind: 'circle', x: 0, y: 0, diameter: 6 }, bend: 10, ...more });
+
+test('path: pipes, hollow pipes, other shapes and sharp corners have area × length', () => {
+  const long = 60 + 5 * Math.PI; // two straight pieces of 30 and a quarter circle
+  const make = (more) => { const m = new Modeler(cad); m.commit(pipe(more)); return m; };
+  near(volume(make({})), Math.PI * 9 * long, 'pipe');
+  near(volume(make({ wall: 1 })), Math.PI * (9 - 4) * long, 'hollow pipe');
+  near(volume(make({ bend: 0 })), Math.PI * 9 * 80, 'sharp corner');
+  near(volume(make({ points: [[0, 0], [30, 0]] })), Math.PI * 9 * 30, 'straight');
+  near(volume(make({ points: [[0, 0], [10, 0], [30, 0]] })), Math.PI * 9 * 30, 'a point on the way');
+  // Lying on the ground, wide and flat: the shape's "up" is up in the room.
+  const rail = make({ frame: GROUND, profile: { kind: 'rectangle', x: 0, y: 0, width: 10, height: 2 } });
+  near(volume(rail), 20 * long, 'rail');
+  assert.deepEqual([rail.describe(rail.part(1)).min, rail.describe(rail.part(1)).max], [[-5, 0, -1], [40, 45, 1]]);
+  near(volume(make({ profile: { kind: 'polygon', x: 0, y: 0, sides: 6, size: 6, angle: 15 } })), 6 * 9 * Math.tan(Math.PI / 6) * long, 'hexagon');
+});
+
+test('path: refuses what would fold into itself, and says what fits', () => {
+  const m = new Modeler(cad);
+  const refused = (more, message) => assert.throws(() => m.commit(pipe(more)), message);
+  refused({ bend: 2 }, /at least 3\.1 mm/);
+  refused({ bend: 60 }, /at most 40 mm/);
+  refused({ points: [[0, 0], [0, 40], [4, 40], [4, 0]], bend: 0 }, /too close/);
+  refused({ points: [[0, 0], [40, 0], [40, 30], [20, 30], [20, -20]], bend: 5 }, /close to itself/);
+  refused({ points: [[0, 0], [40, 0], [0, 0.1]] }, /straight back/);
+  refused({ points: [[0, 0]] }, /two points/);
+  refused({ wall: 3 }, /too thick/);
+  assert.equal(m.parts.length, 0);
+});
+
+test('path: a cable guide with two bends on a base, in one piece and hollow', async () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 30, depth: 20, height: 4 });
+  m.commit(pipe({ points: [[0, 4], [0, 30], [40, 30], [40, 60]], wall: 1.5, profile: { kind: 'circle', x: 0, y: 0, diameter: 8 } }));
+  m.commit({ type: 'join', parts: [1, 2] });
+  const long = 26 + 40 + 30 - 4 * 10 + Math.PI * 10;
+  near(volume(m), 2400 + Math.PI * (16 - 6.25) * long);
+  assert.deepEqual(m.describe(m.part(1)).max, [44, 10, 60]);
+  // A groove along a face, on both sides
+  const g = plate();
+  g.commit({ type: 'path', part: 1, frame: frameOf(face(g, 1, looks(0, 0, 1))), points: [[10, -25], [10, 25]], bend: 5, cuts: true, profile: { kind: 'rectangle', x: 0, y: 0, width: 4, height: 6 }, mirror: across('x') });
+  near(volume(g), 24000 - 2 * 4 * 3 * 40, 'grooves');
+  assertSymmetric(g, across('x'), 'grooves');
+});
+
+test('loft: blends of two and three shapes', () => {
+  const circle = (diameter) => ({ kind: 'circle', x: 0, y: 0, diameter });
+  const square = { kind: 'rectangle', x: 0, y: 0, width: 20, height: 20 };
+  const make = (layers, more) => { const m = new Modeler(cad); m.commit({ type: 'loft', frame: GROUND, layers, ...more }); return m; };
+  near(volume(make([{ height: 0, shape: circle(20) }, { height: 20, shape: circle(10) }])), Math.PI * 20 / 3 * 175, 'cone');
+  near(volume(make([{ height: 0, shape: circle(20) }, { height: 20, shape: circle(10) }, { height: 40, shape: circle(20) }])), 2 * Math.PI * 20 / 3 * 175, 'waist');
+  const adapter = make([{ height: 0, shape: square }, { height: 20, shape: circle(12) }]);
+  // No formula, but it can't be larger than the hull of both, nor smaller than the pyramid part.
+  assert.ok(volume(adapter) > 4700 && volume(adapter) < 5020, `${volume(adapter)}`);
+  for (const axis of ['x', 'y']) assertSymmetric(adapter, across(axis), 'the blend is not twisted');
+  assert.deepEqual(adapter.describe(adapter.part(1)).max, [10, 10, 20]);
+  const smooth = make([0, 20, 40].map((height, i) => ({ height, shape: circle([20, 10, 20][i]) })), { smooth: true });
+  assert.ok(volume(smooth) < volume(make([0, 20, 40].map((height, i) => ({ height, shape: circle([20, 10, 20][i]) })))) * 1.2);
+  assert.throws(() => make([{ height: 0, shape: square }, { height: 0, shape: circle(5) }]), /higher/);
+  const m = plate();
+  m.commit({ type: 'loft', part: 1, cuts: true, frame: frameOf(face(m, 1, looks(0, 0, 1))), layers: [{ height: 0, shape: circle(10) }, { height: 5, shape: circle(4) }] });
+  near(volume(m), 24000 - Math.PI * 5 / 3 * (25 + 10 + 4), 'cut into a face');
+});
+
+test('slope: outer walls tilt, holes and the inside stay straight', () => {
+  const k = Math.tan((3 * Math.PI) / 180) * 10; // how far a wall of 10 mm leans
+  const frustum = (a, b, sign) => 10 / 6 * (a * b + 4 * (a - sign * k) * (b - sign * k) + (a - 2 * sign * k) * (b - 2 * sign * k));
+  const all = { type: 'slope', part: 1, angle: 3, stays: 'bottom' };
+  const m = plate();
+  pull(m, [{ kind: 'circle', x: 0, y: 0, diameter: 8 }]);
+  m.commit(all);
+  near(volume(m), frustum(60, 40, 1) - Math.PI * 16 * 10, 'with a straight hole');
+  near(face(m, 1, (f) => f.kind === 'round').diameter, 8);
+  assert.deepEqual(m.describe(m.part(1)).max, [30, 20, 10], 'the bottom stays');
+  const top = plate();
+  top.commit({ ...all, stays: 'top' });
+  near(volume(top), frustum(60, 40, -1), 'the top stays');
+  const one = plate();
+  one.commit({ ...all, face: face(one, 1, looks(1, 0, 0)).id });
+  near(volume(one), 24000 - k * 10 / 2 * 40, 'one wall');
+  const two = plate();
+  two.commit({ ...all, face: face(two, 1, looks(1, 0, 0)).id, mirror: across('x') });
+  near(volume(two), 24000 - k * 10 * 40, 'one wall and its twin');
+  const open = plate();
+  open.commit({ type: 'shell', part: 1, face: face(open, 1, looks(0, 0, 1)).id, thickness: 2 });
+  open.commit(all);
+  near(volume(open), frustum(60, 40, 1) - 56 * 36 * 8, 'an open box keeps its inside');
+  assert.throws(() => plate().commit({ ...all, angle: 60 }), /45/);
+  assert.throws(() => m.commit({ ...all, mirror: across('z', 5) }), /top to bottom/);
+});

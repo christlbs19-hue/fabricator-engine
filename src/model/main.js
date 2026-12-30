@@ -13,7 +13,7 @@ import { ToolPanel } from './toolPanel.js';
 import { LiveMirror } from './liveMirror.js';
 import { saveModel, loadModel } from './storage.js';
 import { add, flatFrame } from './vec.js';
-import { DRAW_NOTES, SHAPES, shapeInputs } from './drawPanel.js';
+import { DRAW_NOTES, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
 import { inWords, measureTool } from './measureTool.js';
 import * as tools from './tools.js';
 import { setupChoice } from '../ui/choice.js';
@@ -35,7 +35,7 @@ let snap = 1;            // mm
 let pick = 'faces';      // or 'parts'
 let choice = null;       // see ModelScene.showChoice
 let tool = null;         // the open tool, see tools.js
-let drawingOn = null;    // { frame, part, spin } while drawing
+let drawingOn = null;    // { frame, part, size, plan, layers } while drawing, see startDrawing
 let live = null;          // the live mirror, see liveMirror.js
 let working = false;     // a step is being done
 
@@ -90,8 +90,8 @@ function changeTool(values, key) {
 /** Blue helpers: the mirror of the open tool or else the live one, and a line to spin around. */
 function showGuides() {
   scene.showMirror(tool?.title === 'Mirror' ? tool.plane : live.plane);
-  const { frame, spin } = drawingOn ?? {};
-  const upright = spin && [-150, 150].map((v) => add(frame.origin, frame.y, v));
+  const { frame, plan } = drawingOn ?? {};
+  const upright = plan === 'spin' && [-150, 150].map((v) => add(frame.origin, frame.y, v));
   scene.showLine(tool?.line ?? upright ?? null);
 }
 
@@ -281,36 +281,63 @@ function listenForTaps() {
 
 const pad = new SketchPad(scene, { snap: () => snap, onChange: showDrawing });
 
-function startDrawing(frame, part, size, spin = false) {
+/**
+ * plan: what the drawing is for: 'any', 'spin', 'path' or 'blend'.
+ * layers: the shapes of a blend that are drawn already.
+ */
+function startDrawing(frame, part, size, plan = 'any', layers = []) {
   openTool(null);
   scene.showChoice(null);
-  drawingOn = { frame, part, spin };
-  el('draw-done').hidden = spin;
-  el('draw-spin').classList.toggle('primary', spin);
+  drawingOn = { frame, part, size, plan, layers };
+  const tool = plan === 'path' ? 'path' : 'rectangle';
   el('draw-tool').replaceChildren();
-  setupChoice('draw-tool', SHAPES, 'rectangle', (kind) => pad.setTool(kind));
-  pad.start(frame, size);
+  const shapes = SHAPES.filter(([kind]) => plan !== 'blend' || kind !== 'path');
+  setupChoice('draw-tool', shapes, tool, (kind) => pad.setTool(kind));
+  pad.start(frame, size, layers);
+  pad.setTool(tool);
   showPanel();
   document.querySelector('.panel').scrollTop = 0;
 }
 
+const PLAN_NOTES = {
+  spin: () => 'Draw half of the side view, next to the blue line. ',
+  blend: ({ layers }) => ['Draw the first shape. ', 'Now draw the second shape. The blue one is the first. ', 'Draw the third shape. '][layers.length],
+};
+
 /** newShape is false while only the numbers change, so typing isn't interrupted. */
 function showDrawing(from, newShape) {
-  const { shapes, outline, tool: kind, problem } = from;
-  const spinNote = drawingOn?.spin ? 'Draw half of the side view, next to the blue line. ' : '';
-  el('draw-note').textContent = spinNote + DRAW_NOTES[kind];
-  el('draw-error').textContent = problem ?? '';
-  el('draw-error').hidden = !problem;
+  const { shapes, outline, path, tool: kind, problem } = from;
+  const { plan, layers } = drawingOn;
+  const isPath = kind === 'path';
+  el('draw-note').textContent = (isPath ? '' : PLAN_NOTES[plan]?.(drawingOn) ?? '') + DRAW_NOTES[kind];
+  const blendProblem = plan === 'blend' && (shapes.length > 1 || shapes[0]?.repeat) ? 'A blend needs just one shape here, not repeated.' : null;
+  el('draw-error').textContent = problem ?? blendProblem ?? '';
+  el('draw-error').hidden = !(problem ?? blendProblem);
   el('draw-close').hidden = outline.length < 3;
-  el('draw-undo').disabled = !shapes.length && !outline.length;
-  el('draw-done').disabled = el('draw-spin').disabled = !shapes.length || Boolean(problem);
-  if (newShape) el('draw-inputs').replaceChildren(...shapeInputs(from, () => snap));
+  el('draw-undo').disabled = isPath ? !path.length : !shapes.length && !outline.length;
+  // Only the next steps that make sense for this drawing, the most likely one in orange.
+  const next = {
+    'draw-path': isPath,
+    'draw-done': !isPath && plan === 'any',
+    'draw-spin': !isPath && (plan === 'any' || plan === 'spin' || plan === 'path'),
+    'draw-blend': !isPath && (plan === 'any' || (plan === 'blend' && layers.length === 0)),
+    'draw-finish': plan === 'blend' && layers.length > 0,
+    'draw-more': plan === 'blend' && layers.length === 1,
+  };
+  const single = shapes.length === 1 && !shapes[0].repeat;
+  for (const [id, shown] of Object.entries(next)) {
+    el(id).hidden = !shown;
+    const ready = { 'draw-path': path.length > 1, 'draw-done': shapes.length > 0, 'draw-spin': shapes.length > 0 }[id] ?? single;
+    el(id).disabled = !ready || Boolean(problem);
+    el(id).classList.toggle('primary', id === Object.keys(next).find((key) => next[key]));
+  }
+  if (newShape) el('draw-inputs').replaceChildren(...(isPath ? pointInputs : shapeInputs)(from, () => snap));
 }
 
 function stopDrawing() {
   pad.stop();
+  el('draw-inputs').replaceChildren();
   drawingOn = null;
-  el('draw-done').hidden = false;
   showPanel();
 }
 
@@ -360,7 +387,9 @@ function showPanel() {
   el('part-actions').hidden = !choice?.parts || Boolean(tool);
   el('join').hidden = el('cut').hidden = el('overlap').hidden = !several;
   el('cut-note').hidden = !several;
-  el('draw-here').hidden = el('hollow').hidden = chosenFace()?.kind !== 'flat' || tool?.title === 'Hollow out';
+  el('draw-here').hidden = el('hollow').hidden = chosenFace()?.kind !== 'flat' || Boolean(tool?.hidesChoice);
+  const face = chosenFace();
+  el('slope').hidden = el('draw-here').hidden || Math.abs(face.normal[2]) > 0.99;
   el('measure').hidden = Boolean(tool);
   el('resize').hidden = !roundAtRim();
   el('add').hidden = Boolean(tool);
@@ -384,7 +413,16 @@ function setupButtons() {
   button('add-cylinder', () => { choose(null); openTool(tools.cylinderTool(place)); });
   button('add-drawing', () => { choose(null); startDrawing(GROUND, null, 60); });
   // Upright, seen from the front, so that a wheel lies flat on the ground.
-  button('add-spin', () => { choose(null); startDrawing(flatFrame([place(60), 0, 0], [0, -1, 0]), null, 70, true); });
+  button('add-spin', () => { choose(null); startDrawing(flatFrame([place(60), 0, 0], [0, -1, 0]), null, 70, 'spin'); });
+  // Upright too, straight above what is there: a pipe often starts on a base.
+  button('add-path', () => {
+    const { min, max } = scene.bounds();
+    const middle = scene.parts.size ? [0, 1].map((i) => (min[i] + max[i]) / 2) : [0, 0];
+    choose(null);
+    startDrawing(flatFrame([...middle, 0], [0, -1, 0]), null, 90, 'path');
+  });
+  button('add-blend', () => { choose(null); startDrawing(GROUND, null, 60, 'blend'); });
+  button('slope', () => { if (chosenFace()) openTool(tools.slopeTool(choice.part, choice.face)); });
   button('measure', () => { choose(null); openTool(measureTool()); });
   button('hollow', () => { if (chosenFace()) openTool(tools.shellTool(choice.part, choice.face)); });
   button('draw-here', () => {
@@ -415,15 +453,25 @@ function setupButtons() {
   el('draw-undo').addEventListener('click', () => pad.removeLast());
   el('draw-close').addEventListener('click', () => pad.closeOutline());
   el('draw-cancel').addEventListener('click', () => { stopDrawing(); choose(null); });
-  const drawn = (makeTool) => () => {
+  const drawn = (makeTool, what = () => pad.shapes) => () => {
     const { frame, part } = drawingOn;
-    const { shapes } = pad;
+    const shapes = what();
     stopDrawing();
     choose(null);
     openTool(makeTool(frame, part, shapes));
   };
   el('draw-done').addEventListener('click', drawn(tools.extrudeTool));
   el('draw-spin').addEventListener('click', drawn(tools.revolveTool));
+  el('draw-path').addEventListener('click', drawn(tools.pathTool, () => pad.path));
+  el('draw-finish').addEventListener('click', drawn(tools.loftTool, () => [...drawingOn.layers, ...pad.shapes]));
+  const nextLayer = () => {
+    const { frame, part, size, layers } = drawingOn;
+    const all = [...layers, ...pad.shapes];
+    stopDrawing();
+    startDrawing(frame, part, size, 'blend', all);
+  };
+  el('draw-blend').addEventListener('click', nextLayer);
+  el('draw-more').addEventListener('click', nextLayer);
 
   for (const view of ['corner', 'top', 'front', 'right']) el(`view-${view}`).addEventListener('click', () => scene.look(view));
 

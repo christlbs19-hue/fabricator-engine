@@ -128,9 +128,7 @@ main.modeling .panel > * { margin: 0; padding: 0; border: 0; }
 main.modeling #part-actions, main.modeling #part-actions[hidden] + section { padding-top: 0; border-top: 0; }
 .inputs { display: grid; gap: 8px; }
 .inputs h2 { margin: 8px 0 0; }
-#draw-tool { display: grid; grid-template-columns: repeat(6, 1fr); }
-#draw-tool label { grid-column: span 2; }
-#draw-tool label:nth-child(n + 4) { grid-column: span 3; }
+#draw-tool { display: grid; grid-template-columns: repeat(3, 1fr); }
 #face-actions:not(:has(button:not([hidden]))) { display: none; }
 .result { margin: 0; font-size: 18px; font-weight: 600; white-space: pre-line; }
 .number { display: grid; grid-template-columns: 1fr 48px 92px 48px; gap: 4px; align-items: center; }

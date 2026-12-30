@@ -71,6 +71,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `modeler.js` | The modelling itself: parts, steps, undo, files. No screen, so tests can use it |
 | `combine.js`, `symmetry.js` | Safe join and cut; mirror planes and comparing two sides |
 | `shapes.js`, `pattern.js` | The flat shapes you can draw, and where repeated copies go |
+| `path.js`, `walls.js` | Rounded paths and whether a pipe fits; finding outer walls |
 | `drawPanel.js`, `measureTool.js` | Numbers while drawing; measuring |
 | `liveMirror.js` | The live mirror switch in the panel |
 | `describe.js` | Turns a shape into triangles, and says what each face and edge is |

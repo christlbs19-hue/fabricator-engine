@@ -17,17 +17,21 @@ export class SketchPad {
     this.group = new THREE.Group();
     scene.extras.add(this.group);
     this.material = new THREE.LineBasicMaterial({ color: 0xf0913a, depthTest: false, transparent: true /* or the grid would cover it */ });
+    this.ghostMaterial = new THREE.LineBasicMaterial({ color: 0x5aa2ff, depthTest: false, transparent: true });
     this.dots = new THREE.PointsMaterial({ color: 0xf0913a, size: 9, sizeAttenuation: false, depthTest: false, transparent: true });
     this.listen();
   }
 
-  start(frame, size) {
+  /** ghosts: shapes drawn before, shown in blue to line up with. */
+  start(frame, size, ghosts = []) {
     const { controls, camera, grid } = this.scene;
     this.frame = frame;
     this.active = true;
     this.tool = 'rectangle';
     this.shapes = [];
     this.outline = [];
+    this.path = [];
+    this.ghosts = ghosts;
     this.before = { position: camera.position.clone(), target: controls.target.clone(), touches: controls.touches, mouse: controls.mouseButtons };
     controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
     controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
@@ -61,6 +65,8 @@ export class SketchPad {
     grid.position.set(0, 0, 0);
     Object.assign(grid.material, { depthTest: true, transparent: false, opacity: 1 });
     grid.renderOrder = -1;
+    this.ghosts = [];
+    this.path = [];
     this.show([]);
   }
 
@@ -76,7 +82,18 @@ export class SketchPad {
     this.changed(rebuild);
   }
 
+  /** Change the numbers of the newest point of the path. */
+  adjustPoint([x = this.path.at(-1)[0], y = this.path.at(-1)[1]]) {
+    this.path[this.path.length - 1] = [x, y];
+    this.changed(false);
+  }
+
   removeLast() {
+    if (this.tool === 'path') {
+      this.path.pop();
+      this.changed();
+      return;
+    }
     if (this.outline.length) this.outline.pop();
     else this.shapes.pop();
     this.changed();
@@ -120,7 +137,7 @@ export class SketchPad {
       from = { spot: { x: e.offsetX, y: e.offsetY }, point: this.pointAt(e) };
     });
     canvas.addEventListener('pointermove', (e) => {
-      if (!this.active || !from?.point || this.tool === 'outline') return;
+      if (!this.active || !from?.point || ['outline', 'path'].includes(this.tool)) return;
       if (Math.hypot(e.offsetX - from.spot.x, e.offsetY - from.spot.y) < 6) return;
       this.draft = this.shapeBetween(from.point, this.pointAt(e));
       this.changed(false);
@@ -131,7 +148,7 @@ export class SketchPad {
       const { draft } = this;
       this.draft = null;
       if (e.type === 'pointerup') {
-        if (this.tool === 'outline') this.addPoint(e);
+        if (['outline', 'path'].includes(this.tool)) this.addPoint(e);
         else if (draft) this.shapes.push(draft);
       }
       from = null;
@@ -177,6 +194,11 @@ export class SketchPad {
   addPoint(e) {
     const point = this.pointAt(e);
     if (!point) return;
+    if (this.tool === 'path') {
+      const last = this.path.at(-1);
+      if (!last || last[0] !== point[0] || last[1] !== point[1]) this.path.push(point);
+      return;
+    }
     if (this.outline.length >= 3) {
       const first = this.scene.toScreen(fromFrame(this.frame, this.outline[0]));
       if (Math.hypot(first.x - e.offsetX, first.y - e.offsetY) < CLOSE) return void this.closeOutline();
@@ -190,18 +212,19 @@ export class SketchPad {
 
   show(shapes) {
     for (const child of [...this.group.children]) this.scene.remove(child);
-    const line = (points, closed) => {
+    const line = (points, closed, material = this.material) => {
       const shape = new THREE.BufferGeometry().setFromPoints(
         points.map((p) => new THREE.Vector3(...fromFrame(this.frame, p))));
-      const mesh = closed ? new THREE.LineLoop(shape, this.material) : new THREE.Line(shape, this.material);
+      const mesh = closed ? new THREE.LineLoop(shape, material) : new THREE.Line(shape, material);
       mesh.renderOrder = 8;
       this.group.add(mesh);
       return shape;
     };
     for (const shape of shapes) line(outlineOf(shape), true);
-    if (this.active && this.outline.length) {
-      const shape = line(this.outline, false);
-      const dots = new THREE.Points(shape, this.dots);
+    for (const shape of this.active ? this.ghosts : []) line(outlineOf(shape), true, this.ghostMaterial);
+    for (const points of this.active ? [this.outline, this.path] : []) {
+      if (!points.length) continue;
+      const dots = new THREE.Points(line(points, false), this.dots);
       dots.renderOrder = 9;
       this.group.add(dots);
     }
