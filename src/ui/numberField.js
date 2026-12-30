@@ -13,7 +13,7 @@ const tidy = (v) => Math.round(v * 1000) / 1000;
  * Returns { element, input, value, ok, set(v) }. ok: what is typed there can be used. onChange(value) only fires for valid numbers.
  * id: only needed if the same label is on the page twice.
  */
-export function numberField({ label, id = label, unit = 'mm', value, step = 1, min = -Infinity, onChange }) {
+export function numberField({ label, id = label, unit = 'mm', value, step = 1, min = -Infinity, max = MOST, onChange }) {
   const element = document.createElement('div');
   element.className = 'number';
   const name = document.createElement('label');
@@ -26,7 +26,7 @@ export function numberField({ label, id = label, unit = 'mm', value, step = 1, m
   let current = value;
   const show = () => { input.value = String(tidy(current)); };
   const change = (v) => {
-    current = Math.min(MOST, Math.max(min, -MOST, tidy(v)));
+    current = Math.min(max, Math.max(min, -max, tidy(v)));
     say('');
     show();
     onChange(current);
@@ -64,7 +64,7 @@ export function numberField({ label, id = label, unit = 'mm', value, step = 1, m
     const typed = calculate(input.value);
     if (typed === null) say(input.value.trim() ? 'Can’t read this yet' : '', true);
     else if (typed < min) say(`Must be at least ${min}`, true);
-    else if (Math.abs(typed) > MOST) say(`Must be at most ${MOST}`, true);
+    else if (Math.abs(typed) > max) say(`Must be at most ${max}`, true);
     else {
       current = tidy(typed);
       say(isSum(input.value) ? `= ${current}` : '');

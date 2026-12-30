@@ -1,8 +1,10 @@
 // movers.js — motors and servos: the same real ones as in the library of the Model page, with the
 // same numbers, so that a circuit and a machine always agree.
 
+import { partOf } from '../library/catalogue.js';
 import { MOTORS } from '../library/motors.js';
-import { constantsOf } from '../machine/motors.js';
+import { whenOwn } from '../library/own.js';
+import { constantsOf, strongest } from '../machine/motors.js';
 import * as M from './models.js';
 import * as B from './moduleModels.js';
 import { choice, hot, slider } from './partHelp.js';
@@ -14,6 +16,8 @@ const kinds = (fits) => Object.fromEntries(MOTORS.filter((c) => c.motor && fits(
 /** The toy motor without a gearbox isn't in the library: it can't move a machine. */
 const TOY = { name: 'Toy motor, no gears', volts: 6, model: { ohms: 3.5, henry: 1.5e-3, push: 1 / 215, pull: 1 / 215, inertia: 8e-7, drag: 4e-7, most: 0.012 } };
 export const DC = { toy: TOY, ...kinds((m) => m.type === 'dc' && !m.brushless) };
+// Not a real product: usual numbers for a small one, as an example to try. Yours come in with whenOwn.
+export const BRUSHLESS = { actuator: { name: 'Small robot joint, 24 V', type: 'dc', volts: 24, stall: 60, free: 150, stallAmps: 60, freeAmps: 0.5, mostAmps: 12 } };
 export const SERVOS = kinds((m) => m.type === 'servo');
 export const STEPPERS = kinds((m) => m.type === 'stepper');
 const SOLENOIDS = kinds((m) => m.type === 'solenoid');
@@ -26,10 +30,11 @@ const SLOW = 0.4e-3;
 function modelOf(kind) {
   if (kind.model) return kind.model;
   const c = constantsOf(kind);
-  return { ohms: c.ohms, henry: SLOW * c.ohms, push: c.push, pull: c.pull, inertia: c.inertia, friction: c.friction, drag: c.brake * 0.01, most: kind.stall };
+  return { ohms: c.ohms, henry: SLOW * c.ohms, push: c.push, pull: c.pull, inertia: c.inertia, friction: c.friction, drag: c.brake * 0.01, most: strongest(kind) };
 }
 
 const names = (all) => Object.entries(all).map(([id, k]) => [id, k.name]);
+const speedOf = (m) => (DC[m.values.kind].linear ? ['Speed', `${Math.round(m.device.speed.now * 1000)} mm/s`] : ['Speed', perMinute(m)]);
 const perMinute = (m) => `${Math.round((m.device.speed.now * 60) / 2 / Math.PI)} turns/min`;
 
 export const MOVERS = {
@@ -38,12 +43,31 @@ export const MOVERS = {
     about: 'Swap the wires and it turns the other way. Starting takes much more current than running.',
     fields: [choice('kind', 'Which one', names(DC)), slider('load', 'How heavy it works')], values: { kind: 'toy', load: 20 },
     model: (p) => M.motor(p, modelOf(DC[p.kind])), label: (p) => `${DC[p.kind].volts} V`, order: (p) => DC[p.kind].name,
-    facts: (m) => [['Speed', perMinute(m)]],
+    facts: (m) => [speedOf(m)],
     check(m) {
       const { volts } = DC[m.values.kind];
       return Math.abs(m.volts('1', '2')) > volts * 1.5 ? { state: 'careful', text: `Made for ${volts} V. With ${write(Math.abs(m.volts('1', '2')), 'V')} it gets hot and wears out.` } : null;
     },
     foot: 'terminal2', pads: [1, 2],
+  },
+  brushless: {
+    named: true, name: 'Brushless motor with driver', group: 'Light, motion', words: 'bldc robot actuator joint motor pwm dir foc', letter: 'M', symbol: box('Brushless', { top: ['+'], left: ['PWM', 'DIR'], bottom: ['−'], wide: 90 }), pins: ['+', '−', 'PWM', 'DIR'],
+    about: 'A strong motor with its driver built in, as in the joints of walking robots. PWM says how fast, DIR which way. Yours may want other signals, for example CAN: look at its datasheet.',
+    fields: [choice('kind', 'Which one', names(BRUSHLESS)), slider('load', 'How heavy it works')], values: { kind: 'actuator', load: 20 },
+    model(p) {
+      const kind = BRUSHLESS[p.kind];
+      const { ohms, push } = constantsOf(kind);
+      return B.brushless(p, M.motor(p, modelOf(kind)), { ohms, push, most: kind.mostAmps ?? kind.stallAmps, least: 0.4 * kind.volts });
+    },
+    label: (p) => BRUSHLESS[p.kind].name.slice(0, 16), order: (p) => BRUSHLESS[p.kind].name,
+    facts: (m) => [(BRUSHLESS[m.values.kind].linear ? ['Speed', `${Math.round(m.device.speed.now * 1000)} mm/s`] : ['Speed', perMinute(m)]), ['In its coils', write(Math.abs(m.device.flow.now), 'A')]],
+    check(m) {
+      const { volts: made } = BRUSHLESS[m.values.kind];
+      const volts = m.volts('+', '−');
+      if (volts > 1.3 * made) return { state: 'bad', text: `Made for ${made} V. It gets ${write(volts, 'V')}.` };
+      return volts > 0.5 && volts < 0.4 * made ? { state: 'careful', text: `Too weak: it gets ${write(volts, 'V')}, and is made for ${made} V.` } : null;
+    },
+    foot: 'header4', pads: [1, 2, 3, 4],
   },
   servo: {
     named: true, name: 'Servo', group: 'Light, motion', words: 'sg90 mg90s mg996r robot arm angle pwm gripper', letter: 'SV', symbol: box('Servo', { left: ['Signal', '+', '−'], wide: 60 }), pins: ['Signal', '+', '−'],
@@ -53,11 +77,14 @@ export const MOVERS = {
       const { free, freeAmps, round, linear } = SERVOS[p.kind];
       return M.servo({ fast: linear ? 600 : free * 6, draws: 2.2 * freeAmps, round: Boolean(round) });
     },
-    label: (p) => SERVOS[p.kind].name.replace(/^.*servo /i, '').replace(/^Gripper.*/, 'Gripper'), order: (p) => SERVOS[p.kind].name,
-    facts: (m) => [SERVOS[m.values.kind].round ? ['Wants', m.device.wish === null ? 'no signal' : `${Math.round(m.device.wish * 100)}% speed`] : ['Angle', `${Math.round(m.device.angle)}°`]],
+    label: (p) => SERVOS[p.kind].name.replace(/^.*servo /i, '').replace(/^Gripper.*/, 'Gripper').slice(0, 16), order: (p) => SERVOS[p.kind].name,
+    facts: (m) => [SERVOS[m.values.kind].round ? ['Wants', m.device.wish === null ? 'no signal' : `${Math.round(m.device.wish * 100)}% speed`] : ['Angle', `${Math.round((m.device.angle * (SERVOS[m.values.kind].range ?? 180)) / 180)}°`]],
     check(m) {
       const volts = m.volts('+', '−');
-      if (volts > 7.2) return { state: 'bad', text: `Made for 5 to 6 V. It gets ${write(volts, 'V')}.` };
+      const { volts: made, own } = SERVOS[m.values.kind];
+      if (own && volts > 1.25 * made) return { state: 'bad', text: `Made for ${made} V. It gets ${write(volts, 'V')}.` };
+      if (own && volts > 0.5 && volts < 0.7 * made) return { state: 'careful', text: `Weak and slow: made for ${made} V, and it gets ${write(volts, 'V')}.` };
+      if (!own && volts > 7.2) return { state: 'bad', text: `Made for 5 to 6 V. It gets ${write(volts, 'V')}.` };
       return volts > 0.5 && volts < 4 ? { state: 'careful', text: `Too weak: it gets ${write(volts, 'V')}, and needs at least 4 V.` } : null;
     },
     foot: 'header3', pads: [1, 2, 3],
@@ -73,7 +100,7 @@ export const MOVERS = {
     fields: [choice('kind', 'Which one', names(STEPPERS))], values: { kind: 'stepper-17' },
     // Hold these three in the current: the coil reaches it in about 2 ms, usual for this kind
     model: (p) => { const k = STEPPERS[p.kind]; return B.stepper({ ...k, henry: 1.5e-3 * k.ohms }); },
-    label: (p) => STEPPERS[p.kind].name.replace(/^.*(NEMA \d+|28BYJ-48).*$/, '$1'), order: (p) => STEPPERS[p.kind].name,
+    label: (p) => STEPPERS[p.kind].name.replace(/^.*(NEMA \d+|28BYJ-48).*$/, '$1').slice(0, 16), order: (p) => STEPPERS[p.kind].name,
     facts: (m) => [['Its field turned', `${Math.round((m.device.turned * 180) / Math.PI)}°`]],
     check(m) {
       const { amps } = STEPPERS[m.values.kind];
@@ -83,3 +110,12 @@ export const MOVERS = {
     foot: 'header4', pads: [1, 2, 3, 4],
   },
 };
+
+// Your own motors can be chosen like the others, as soon as they are known.
+const LISTS = { motor: DC, brushless: BRUSHLESS, servo: SERVOS, stepper: STEPPERS };
+whenOwn(({ id }) => {
+  const { name, motor, circuit } = partOf(id) ?? {};
+  if (!LISTS[circuit]) return;
+  LISTS[circuit][id] = { name, ...motor, own: true };
+  MOVERS[circuit].fields[0].options.push([id, name]);
+});

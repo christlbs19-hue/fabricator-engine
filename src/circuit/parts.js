@@ -38,6 +38,8 @@ const BATTERIES = {
   lipo1: { name: 'LiPo, 3.7 V', volts: 3.7, ohms: 0.05, most: 10, mah: 1000 },
   lipo2: { name: 'LiPo, 7.4 V', volts: 7.4, ohms: 0.08, most: 20, mah: 1500 },
   lipo3: { name: 'LiPo, 11.1 V', volts: 11.1, ohms: 0.08, most: 20, mah: 2200 },
+  lipo4: { name: 'LiPo, 14.8 V', volts: 14.8, ohms: 0.04, most: 60, mah: 5000 },
+  lipo6: { name: 'LiPo, 22.2 V', volts: 22.2, ohms: 0.05, most: 60, mah: 5000 },
   usb: { name: 'USB, 5 V', volts: 5, ohms: 0.15, most: 1, mah: 0 },
 };
 const COLORS = {

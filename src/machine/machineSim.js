@@ -258,6 +258,7 @@ function drive(info) {
         const volts = wired?.volts ?? d.volts;
         const inside = kind === 'servo' ? servoVolts(constants, d.command - angle, speed, volts, motor.linear) : d.command * volts;
         d.amps = inside || kind === 'servo' ? currentOf(constants, inside, speed) : 0;
+        if (motor.mostAmps) d.amps = Math.max(-motor.mostAmps, Math.min(motor.mostAmps, d.amps));
         if (kind === 'servo' && !inside && Math.abs(d.amps) < 1e-6) d.amps = 0;
         // Its electronics turn supply voltage into motor voltage, and the power stays the same.
         d.uses = Math.max(0, (inside * d.amps) / volts);

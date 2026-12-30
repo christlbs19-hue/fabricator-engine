@@ -31,12 +31,13 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Tray/step/rim, split, remove a hole, bent sides in outlines (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
    - Less friction (`ease-plan.md`): buttons under the picture, holes in one go, parts that find each other (**built, waiting for my tablet check**)
-   - Library of 92 real parts, plus parts in sizes (**built, waiting for my tablet check**). Plan: `parts-library-plan.md`
+   - Library of 95 real parts, plus parts in sizes (**built, waiting for my tablet check**). Plan: `parts-library-plan.md`
    - Own parts on the six-legged robot: `own-parts-plan.md`, not built. The Machine page does it for any machine
    - Later: curved surfaces
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
    Projects side by side, and six machines to start from (**built, waiting for my tablet check**)
+   Own actuators (`actuator-plan.md`): make and change motors (**built, waiting for my tablet check**), more is on its way
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
 Build one milestone at a time. Show a short plan and wait for approval first.
@@ -164,6 +165,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Real parts are plain data** (`src/library/`): an exact simple shape for fitting, and the maker's own
   3D file only as a picture. Numbers that no datasheet gives are marked `unsure` and shown as estimates.
   Only files with a permitting licence, makers named on `parts.html`.
+- **Own motors are recipes** (`library/own.js`): what you filled in, never changed; another number is another id. `partOf` knows
+  them like any part. Everything that is kept (model, machine record, circuit, project) carries its recipes along, and `learn()` reads them.
+- **Motor numbers must respect energy** (`wrongWith` in `ownMotor.js`): N·m per A can't be more than V per rad/s. Two
+  servos in the library broke that; their currents are estimates now.
 - **The Machine page finds the joints itself** (`assemble.js`, rules at the top): parts that touch are fixed,
   shafts in holes at least 0.15 mm wider turn. A fixed contact that would lock a motor becomes “Not joined”.
   Everything can be changed by hand.

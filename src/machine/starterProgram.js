@@ -37,26 +37,42 @@ const STRONG = `class StrongMotor:
         self.a.duty_u16(int(max(0, percent) / 100 * 65535))
         self.b.duty_u16(int(max(0, -percent) / 100 * 65535))`;
 
+const BRUSHLESS = `class Brushless:
+    """A brushless motor with its own driver: PWM sets how fast, DIR which way."""
+    def __init__(self, pwm, way, ahead=1, most=100):
+        self.pwm = PWM(Pin(pwm))
+        self.pwm.freq(1000)
+        self.way = Pin(way, Pin.OUT)
+        self.ahead = ahead          # -1: it sits the other way round
+        self.most = most            # in %: more than this is too much voltage for it
+
+    def run(self, percent):
+        percent = max(-100, min(100, percent)) * self.ahead
+        self.way.value(percent < 0)
+        self.pwm.duty_u16(int(abs(percent) * self.most / 100 * 655.35))`;
+
 const SERVO = `class Servo:
     """A servo on a pin. The length of a pulse tells it where to go."""
-    def __init__(self, pin):
+    def __init__(self, pin, most=90):
         self.pwm = PWM(Pin(pin))
         self.pwm.freq(50)
+        self.most = most            # degrees from the middle to its end
 
     def turn(self, degrees):
-        """-90 to 90. 0 is the middle."""
-        degrees = max(-90, min(90, degrees))
-        self.pwm.duty_ns(int(1_500_000 + degrees * 1_000_000 / 90))`;
+        """-90 to 90 for most servos. 0 is the middle."""
+        degrees = max(-self.most, min(self.most, degrees))
+        self.pwm.duty_ns(int(1_500_000 + degrees * 1_000_000 / self.most))`;
 
 const BOARD_SERVO = `class Servo:
     """A servo on the servo board. The length of a pulse tells it where to go."""
-    def __init__(self, output):
+    def __init__(self, output, most=90):
         self.output = output
+        self.most = most            # degrees from the middle to its end
 
     def turn(self, degrees):
-        """-90 to 90. 0 is the middle."""
-        degrees = max(-90, min(90, degrees))
-        board.pulse(self.output, 1500 + degrees * 1000 / 90)`;
+        """-90 to 90 for most servos. 0 is the middle."""
+        degrees = max(-self.most, min(self.most, degrees))
+        board.pulse(self.output, 1500 + degrees * 1000 / self.most)`;
 
 const ROUND = `class RoundServo(Servo):
     """A servo that keeps turning: the pulse sets its speed."""
@@ -105,7 +121,7 @@ export function starterProgram(plan) {
   const { wheels } = plan;
   const plain = plan.servos.filter((s) => !isRound(s));
   const round = plan.servos.filter(isRound);
-  const strong = plan.motors.filter((m) => m.pins.length === 2);
+  const strong = plan.motors.filter((m) => m.pins.length === 2 && !m.brushless);
   const classic = plan.motors.filter((m) => m.pins.length === 3);
   const wheelOf = (m) => wheels?.list.find((w) => w.drive === m.drive);
   const shared = plan.board || plan.balance || plan.light || plan.angle || plan.screen;
@@ -123,6 +139,7 @@ export function starterProgram(plan) {
   ].join('\n')];
   if (classic.length) parts.push(MOTOR);
   if (strong.length) parts.push(STRONG);
+  if (plan.motors.some((m) => m.brushless)) parts.push(BRUSHLESS);
   if (plan.servos.length) parts.push(plan.board ? BOARD_SERVO : SERVO);
   if (round.length) parts.push(ROUND);
   if (plan.steppers.length) parts.push(STEPPER);
@@ -137,7 +154,7 @@ export function starterProgram(plan) {
   if (plan.screen) setup.push('screen = SSD1306_I2C(128, 64, i2c)');
   const made = (m) => {
     const ahead = wheelOf(m)?.ahead === -1 ? ', ahead=-1' : '';
-    if (m.pins) return `${m.pins.length === 2 ? 'StrongMotor' : 'Motor'}(${m.pins.join(', ')}${ahead}${m.most < 100 ? `, most=${m.most}` : ''})`;
+    if (m.pins) return `${m.brushless ? 'Brushless' : m.pins.length === 2 ? 'StrongMotor' : 'Motor'}(${m.pins.join(', ')}${ahead}${m.most < 100 ? `, most=${m.most}` : ''})`;
     return `RoundServo(${m.pin}${ahead})`;
   };
   const movers = [...plan.motors, ...round];
@@ -149,7 +166,7 @@ export function starterProgram(plan) {
   }
   const extra = drives ? others : movers;
   if (extra.length) setup.push(...rows('motors', extra.map((m) => [made(m), m.name])));
-  if (plain.length) setup.push(...rows('servos', plain.map((s) => [`Servo(${s.pin})`, s.name])));
+  if (plain.length) setup.push(...rows('servos', plain.map((s) => [`Servo(${s.pin}${(s.drive.motor.range ?? 180) === 180 ? '' : `, most=${s.drive.motor.range / 2}`})`, s.name])));
   if (plan.steppers.length) setup.push(...rows('steppers', plan.steppers.map((s) => [`Stepper(${s.pins.join(', ')}, ${s.steps})`, s.name])));
   if (plan.coils.length) setup.push(...rows('magnets', plan.coils.map((c) => [`Pin(${c.pins[0]}, Pin.OUT)`, c.name])));
   if (plan.sound.length) setup.push(`eyes = ${plan.sound.length === 1 ? `SoundDistance(${plan.sound[0].pins.join(', ')})  # ${plan.sound[0].name}` : `[${plan.sound.map((s) => `SoundDistance(${s.pins.join(', ')})`).join(', ')}]`}`);

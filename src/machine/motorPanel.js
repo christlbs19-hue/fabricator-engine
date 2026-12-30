@@ -1,6 +1,7 @@
 // motorPanel.js — a slider for every motor, and what the motor does with it.
 
 import { writeSteady } from '../ui/steady.js';
+import { strongest } from './motors.js';
 
 const DEG = Math.PI / 180;
 const el = (tag, more = {}) => Object.assign(document.createElement(tag), more);
@@ -12,9 +13,10 @@ function sliderOf(d) {
   const { motor } = d;
   if (d.kind === 'servo' && motor.linear) {
     const [low, high] = d.joint.range.map((v) => v / 1000);
-    return { min: 0, max: 100, step: 1, text: (v) => (v ? `${Math.round((v / 100) * 2 * (high - low) * 1000)} mm open` : 'closed'), set: (v) => { d.command = low + (v / 100) * (high - low); } };
+    return { min: 0, max: 100, step: 1, text: (v) => (d.card.moves.twin ? v ? `${Math.round((v / 100) * 2 * (high - low) * 1000)} mm open` : 'closed' : v ? `${Math.round((v / 100) * (high - low) * 1000)} mm out` : 'in'), set: (v) => { d.command = low + (v / 100) * (high - low); } };
   }
-  if (d.kind === 'servo') return { min: -90, max: 90, step: 1, text: (v) => `${signed(v)}°`, set: (v) => { d.command = v * DEG; } };
+  const half = (motor.range ?? 180) / 2;
+  if (d.kind === 'servo') return { min: -half, max: half, step: half > 200 ? 5 : 1, text: (v) => `${signed(v)}°`, set: (v) => { d.command = v * DEG; } };
   if (d.kind === 'stepper') {
     const most = Math.round((d.fastest / (2 * Math.PI)) * 60 * 0.6);
     return { min: -most, max: most, step: most > 60 ? 5 : 1, rests: true, text: (v) => (v ? `${signed(v)} turns per minute` : 'holds'), set: (v) => { d.command = (v * 2 * Math.PI) / 60; } };
@@ -82,7 +84,7 @@ export class MotorPanel {
   /** Live: how hard it works. */
   live() {
     this.rows.forEach(({ d, row, filled }, i) => {
-      const most = d.motor.stall ?? d.motor.holding ?? d.motor.force;
+      const most = strongest(d.motor);
       const unit = d.motor.linear || d.kind === 'solenoid' ? 'N' : 'N·m';
       const works = d.working ??= { value: 0 };
       works.value += 0.25 * (Math.abs(d.torque) - works.value);

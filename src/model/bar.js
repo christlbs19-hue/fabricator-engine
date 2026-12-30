@@ -14,7 +14,7 @@ const SHOWN = {
   curved: ['whole-part'],
   edge: ['resize', 'fill', 'alike', 'every-edge', 'whole-part'],
   part: ['rotate', 'copy', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength'],
-  real: ['fits', 'put-on', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus'],
+  real: ['fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus'],
   parts: ['join', 'cut', 'overlap', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room'],
   tool: ['done', 'cancel'],
   tap: ['cancel'], // it only waits for a tap

@@ -2,8 +2,10 @@
 // chosen part, and what you have to buy.
 
 import { MATERIALS } from '../parts/materials.js';
-import { findParts, findSized, GROUPS, partOf, SIZED_CHOICES, sizedKind, SOURCES } from '../library/catalogue.js';
+import { findParts, findSized, GROUPS, hasPicture, looksLike, partOf, SIZED_CHOICES, sizedKind, SOURCES } from '../library/catalogue.js';
+import { forgetOwn, keepOwn, keptSpecs, learn, motorSpec, specOf } from '../library/own.js';
 import { factsOf, weightOf } from '../library/facts.js';
+import { svgOf } from '../ui/icons.js';
 import { saveFile } from '../ui/saveFile.js';
 
 const el = (id) => document.getElementById(id);
@@ -16,12 +18,15 @@ const pictureOf = (id) => `./library/${sizedKind(id)?.kind ?? id}.webp`;
 const grams = (g) => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${g < 10 ? g.toFixed(1) : g.toFixed(0)} g`);
 
 export class RealPanel {
-  /** onPick(id): a part, or the kind of a sized part, was chosen. onClose(): the list goes away. */
-  constructor({ onPick, onClose }) {
+  /**
+   * onPick(id): a part, or the kind of a sized part, was chosen. onClose(): the list goes away.
+   * onMake(): make a motor. onChange(id): change this own one. say(text): a short message.
+   */
+  constructor({ onPick, onClose, onMake, onChange, say }) {
     this.open = false;
     this.group = null;
     this.only = null; // ids of the only parts to show, or null for all
-    this.onPick = onPick;
+    Object.assign(this, { onPick, onMake, onChange, say });
     el('library-close').addEventListener('click', () => { this.show(false); onClose(); });
     el('library-text').addEventListener('input', () => this.list());
     el('library-text').addEventListener('keydown', (e) => {
@@ -61,7 +66,56 @@ export class RealPanel {
       ...findParts(text, this.group).map((p) => item(p.id, p.name)),
     ];
     el('library-list').replaceChildren(...found);
-    el('library-none').hidden = found.length > 0;
+    const mine = this.showMine(text);
+    el('library-none').hidden = found.length + mine > 0;
+  }
+
+  /** "My own": make one, use one, change it, keep it as a file. Gives how many there are. */
+  showMine(text) {
+    this.sure = null; // the own one whose bin was tapped once
+    const place = el('library-mine');
+    place.hidden = Boolean(this.only) || ![null, 'motors'].includes(this.group);
+    if (place.hidden) return 0;
+    const words = text.toLowerCase().split(/\s+/).filter(Boolean);
+    const all = keptSpecs();
+    const fits = all.filter(({ id }) => { const { name, words: more } = partOf(id); return words.every((w) => `${name} ${more}`.toLowerCase().includes(w)); });
+    const small = (icon, label, action) => {
+      const button = make('button', { type: 'button', title: label, onclick: action });
+      button.setAttribute('aria-label', label);
+      button.innerHTML = svgOf(icon); // our own drawing
+      return button;
+    };
+    const rows = fits.map(({ id, name }) => make('div', { className: 'mine' },
+      make('button', { type: 'button', className: 'use', onclick: () => this.onPick(id) },
+        hasPicture(partOf(id)) ? make('img', { src: pictureOf(looksLike(id)), alt: '', width: 40, height: 40 }) : make('i', { innerHTML: svgOf('servo') }), make('span', { textContent: name })),
+      small('tune', `Change ${name}`, () => this.onChange(id)),
+      small('save', `Save ${name} as a file`, () => saveOwn(id)),
+      small('bin', `Delete ${name}`, () => {
+        if (this.sure !== id) { this.sure = id; return this.say(`Tap the bin once more to delete “${name}”. Machines that use it keep it.`); }
+        forgetOwn(id);
+        this.list();
+        this.say(`“${name}” is out of the list.`);
+      })));
+    const new_ = make('button', { type: 'button', id: 'make-motor', onclick: () => this.onMake() });
+    new_.innerHTML = `${svgOf('plus')}<span>Make a motor</span>`;
+    const file = make('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'own-file' });
+    file.addEventListener('change', () => this.openOwn(file.files[0]));
+    const open = make('button', { type: 'button', onclick: () => file.click() });
+    open.innerHTML = `${svgOf('open')}<span>Open a file</span>`;
+    place.replaceChildren(make('h3', { textContent: 'My own' }), ...rows, make('div', { className: 'toolbar' }, new_, open, file));
+    return fits.length;
+  }
+
+  async openOwn(file) {
+    try {
+      const data = JSON.parse(await file.text());
+      if (data.fabricator !== 'part' || !Array.isArray(data.own) || !data.own.length) throw new Error('no');
+      const specs = data.own.map(({ name, form }) => motorSpec(name, form));
+      learn(specs);
+      for (const spec of specs) keepOwn(spec);
+      this.list();
+      this.say(`“${specs[0].name}” is in your list now.`);
+    } catch { this.say('This is not a file of an own part.'); }
   }
 
   /** The facts of the one real part that is chosen, or null. */
@@ -73,7 +127,7 @@ export class RealPanel {
     el('real-about').textContent = card.about;
     el('real-facts').replaceChildren(...factsOf(card).flatMap(([name, value]) => [make('dt', { textContent: name }), make('dd', { textContent: value })]));
     const source = SOURCES[card.from];
-    const maker = card.from === 'own' ? '3D shape: drawn for this project.' : `3D model: ${card.by}, ${source.name}, ${source.licence}. Made lighter${card.from === 'adafruit' ? '' : ' and coloured'} here.`;
+    const maker = card.mine && card.from === 'own' ? '' : card.from === 'own' ? '3D shape: drawn for this project.' : `3D model: ${card.by}, ${source.name}, ${source.licence}. Made lighter${card.from === 'adafruit' ? '' : ' and coloured'} here.`;
     el('real-unsure').textContent = [card.unsure, maker].filter(Boolean).join(' ');
     el('real-size').hidden = !sizedKind(id);
   }
@@ -95,4 +149,11 @@ export class RealPanel {
     this.csv = [['Number', 'Part', 'Grams each', 'Shop number (Adafruit)', 'Note'], ...rows.map(({ card, count }) => [count, card.name, weightOf(card).toFixed(1), card.product ?? '', card.print ? 'print it' : ''])]
       .map((row) => row.map(cell).join(',')).join('\r\n');
   }
+}
+
+/** An own part as a file, for another device or somebody else. */
+function saveOwn(id) {
+  const spec = specOf(id);
+  const file = `${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'motor'}.part.json`;
+  saveFile(new Blob([JSON.stringify({ fabricator: 'part', version: 1, own: [spec] })], { type: 'application/json' }), file);
 }

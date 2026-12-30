@@ -3,10 +3,13 @@
 // WHY not the CAD model itself: to open that, the Machine page would need the whole CAD engine,
 // which takes seconds to load. The triangles are ready on the Model page anyway.
 
+import { learn, specsOf } from '../library/own.js';
+
 /** pictures: what describe() gives for each part. */
 export const recordOf = (pictures) => ({
   version: 1,
   saved: Date.now(),
+  own: specsOf(pictures.map((p) => p.real)), // the recipes of your own motors
   parts: pictures.map(({ id, name, real, place, volume, min, max, vertices, triangles, normals, lines, faces }) => (real
     ? { id, name, real, place }
     : { id, name, volume, min, max, vertices, triangles, normals, lines, faces: faces.map(({ rims, ...f }) => f) })),
@@ -36,12 +39,14 @@ export const packRecord = (record) => ({
   }),
 });
 
-export const unpackRecord = (packed) => ({
-  ...packed,
-  parts: packed.parts.map((part) => {
-    if (part.real) return part;
-    const places = (text) => Float32Array.from(new Uint16Array(textToBytes(text)), (v, i) => part.min[i % 3] + (v / 65535) * sizeOf(part.min, part.max, i));
-    const { wide, ...rest } = part;
-    return { ...rest, vertices: places(part.vertices), lines: places(part.lines), normals: Float32Array.from(new Int8Array(textToBytes(part.normals)), (v) => v / 127), triangles: Uint32Array.from(new (wide ? Uint32Array : Uint16Array)(textToBytes(part.triangles))) };
-  }),
-});
+export function unpackRecord(packed) {
+  learn(packed.own);
+  return { ...packed, parts: packed.parts.map(unpackPart) };
+}
+
+function unpackPart(part) {
+  if (part.real) return part;
+  const places = (text) => Float32Array.from(new Uint16Array(textToBytes(text)), (v, i) => part.min[i % 3] + (v / 65535) * sizeOf(part.min, part.max, i));
+  const { wide, ...rest } = part;
+  return { ...rest, vertices: places(part.vertices), lines: places(part.lines), normals: Float32Array.from(new Int8Array(textToBytes(part.normals)), (v) => v / 127), triangles: Uint32Array.from(new (wide ? Uint32Array : Uint16Array)(textToBytes(part.triangles))) };
+}

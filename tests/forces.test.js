@@ -161,7 +161,7 @@ test('a stuck servo gets hot, a resting one stays cool', () => {
   const all = open(servoArm().b);
   const { strength, sim } = all;
   const heat = strength.checks.find((c) => c.heat);
-  sim.drives[0].amps = 0.36;
+  sim.drives[0].amps = 0.48;
   for (let t = 0; t < 40; t += 0.1) strength.sample(0.1);
   assert.ok(heat.ends > 75 && heat.ends < 110, `ends at ${heat.ends} °C`);
   assert.ok(heat.degrees > 30 && heat.degrees < 45, `after 40 s ${heat.degrees} °C`);

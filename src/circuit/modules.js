@@ -70,6 +70,22 @@ export const MODULES = {
     },
     foot: 'header6', pads: [1, 2, 3, 4, 5, 6],
   },
+  motorDriverBig: {
+    ...SENSOR, name: 'Motor driver, very strong', words: 'bts7960 ibt-2 h-bridge 43a strong motor board', label: () => 'BTS7960',
+    about: 'One strong motor, both ways, up to 43 A for a moment. PWM on RPWM is forward, on LPWM backward. EN stands for R_EN and L_EN: connect both to 3.3 V. It needs a heat sink above about 10 A.',
+    symbol: box('BTS7960', { top: ['VM', 'VCC'], left: ['RPWM', 'LPWM', 'EN'], right: ['OUT1', 'OUT2'], bottom: ['GND'], wide: 80 }),
+    pins: ['VM', 'GND', 'VCC', 'RPWM', 'LPWM', 'EN', 'OUT1', 'OUT2'], fields: [], values: {},
+    model: () => B.driverBoard({
+      pins: 8, plus: 0, minus: 1, least: 5.5, high: { volts: 0, ohms: 0.008 }, low: { volts: 0, ohms: 0.008 },
+      inputs: [{ pin: 3 }, { pin: 4 }, { pin: 5 }], halves: [[0, 6], [1, 7]].map(([way, out]) => ({ out, up: (v) => v[2] && v[way], down: (v) => v[2] && !v[way] })),
+    }),
+    check(m) {
+      const most = Math.max(Math.abs(m.amps('OUT1')), Math.abs(m.amps('OUT2')));
+      if (most > 43) return { state: 'bad', text: `${write(most, 'A')}: more than the 43 A it can give for a moment. A real one switches off.` };
+      return supplyCheck(5.5, 27, ['VM', 'GND'])(m) ?? supplyCheck(3, 5.5)(m);
+    },
+    foot: 'header8', pads: [1, 2, 3, 4, 5, 6, 7, 8],
+  },
   stepperDriver: {
     ...SENSOR, name: 'Stepper driver', words: 'a4988 step direction microstep', label: () => 'A4988',
     about: 'One pulse on STEP is one step, DIR says which way. It keeps the current in the coils right by itself. EN low or open: on.',
@@ -134,7 +150,7 @@ export const MODULES = {
     ...SENSOR, named: true, name: 'Voltage converter', words: 'buck step down 5v lm2596 power', label: (p) => `${p.volts} V`,
     about: 'Makes a steady lower voltage and wastes hardly anything. For a Pico: 5 V on VSYS. For servos: 5 or 6 V.',
     symbol: box('Converter', { left: ['IN'], right: ['OUT'], bottom: ['GND'], wide: 120 }), pins: ['IN', 'GND', 'OUT'],
-    fields: [choice('volts', 'Gives', [['3.3', '3.3 V'], ['5', '5 V'], ['6', '6 V'], ['9', '9 V']])], values: { volts: '5' },
+    fields: [choice('volts', 'Gives', [['3.3', '3.3 V'], ['5', '5 V'], ['6', '6 V'], ['7.4', '7.4 V'], ['9', '9 V'], ['12', '12 V']])], values: { volts: '5' },
     model: (p) => B.converter(() => Number(p.volts), { most: 3 }),
     check(m) {
       const [vin, out] = [m.volts('IN', 'GND'), m.volts('OUT', 'GND')];

@@ -63,7 +63,7 @@ export function holesOf(piece) {
 export function halfName(piece) {
   if (piece.half === 'still') return '';
   const { moves, bearing, motor } = piece.card;
-  return moves.ball ? ' (ball)' : bearing ? ' (inner ring)' : motor?.linear ? ' (jaw)' : moves.spring ? ' (top)' : ' (shaft)';
+  return moves.ball ? ' (ball)' : bearing ? ' (inner ring)' : moves.twin ? ' (jaw)' : moves.slides ? ' (rod)' : moves.spring ? ' (top)' : ' (shaft)';
 }
 
 const alongAxis = ({ base, axis, diameter, height }) => ({ at: base, axis, d: diameter, from: 0, to: height });

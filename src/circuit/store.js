@@ -1,5 +1,6 @@
 // store.js — keeps circuits on this device, checks files, and remembers steps for undo.
 
+import { learn, specsOf } from '../library/own.js';
 import { PARTS } from './parts.js';
 import { pinsOf } from './nets.js';
 
@@ -9,14 +10,19 @@ const MOST = 100; // steps back
 
 /** The part of a circuit that is worth keeping. */
 export const plain = ({ name, parts, wires, graph, board }) => ({
+  ...withOwn(parts),
   ...(board && { board: structuredClone(board) }), name, parts: parts.map(({ id, type, x, y, turn, values }) => ({ id, type, x, y, turn, values: { ...values } })), wires: wires.map(({ a, b }) => ({ a, b })), graph: [...(graph ?? [])],
 });
+
+/** The recipes of your own motors in it, or nothing. */
+const withOwn = (parts) => { const own = specsOf(parts.map((p) => p.values?.kind)); return own && { own }; };
 
 /** Makes a circuit out of what is in a file. Throws an Error that says what is wrong. */
 export function readCircuit(text) {
   let data;
   try { data = typeof text === 'string' ? JSON.parse(text) : text; } catch { throw new Error('This is not a circuit file.'); }
   if (!Array.isArray(data?.parts) || !Array.isArray(data?.wires)) throw new Error('This is not a circuit file.');
+  learn(data.own);
   const ids = new Set();
   const parts = data.parts.map((p) => {
     if (!Object.hasOwn(PARTS, p?.type)) throw new Error(`This file has a part I don’t know: “${String(p?.type).slice(0, 30)}”.`);

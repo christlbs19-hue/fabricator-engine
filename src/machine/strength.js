@@ -12,6 +12,7 @@ import { spotIn, spotOf, wayIn, wayOf } from '../library/place.js';
 import { limitsOf, volumeOf } from '../library/solids.js';
 import { cross, dot, length, sub } from '../model/vec.js';
 import { MATERIALS } from '../parts/materials.js';
+import { strongest } from './motors.js';
 import { addTo, inverse3, multiply, seenFrom, spreadOut, zero } from '../model/wrench.js';
 
 /** MPa: what shafts and screws take before they stay bent. Careful, typical values. */
@@ -77,7 +78,7 @@ export class Strength {
       const { part, card } = piece;
       const { motor } = d;
       const straight = motor.linear || d.kind === 'solenoid';
-      const most = motor.stall ?? motor.holding ?? motor.force;
+      const most = strongest(motor);
       const unit = straight ? 'N' : 'N·m';
       this.add({
         part, what: straight ? 'Its force' : 'Its turning force', smooth: WORKING, careful: 0.6, bad: 0.95,
@@ -346,7 +347,7 @@ function skinOf(card) {
 function axleOf(card, motor) {
   if (card.axle) return card.axle;
   const rods = card.moves.solid.filter((s) => s.kind === 'rod');
-  return { d: Math.min(...rods.map((r) => r.d)), made: motor.type === 'servo' ? motor.gears : 'steel' };
+  return { d: Math.min(...rods.map((r) => r.d)), made: (motor.type === 'servo' && motor.gears) || 'steel' };
 }
 
 /** Where the shaft leaves the still half: the furthest place of that half close to the axis. */

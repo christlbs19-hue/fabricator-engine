@@ -35,6 +35,7 @@ const NAMES = {
   overlap: () => 'Overlap',
   real: ({ real }) => `Add ${partOf(real)?.name ?? 'part'}`,
   place: () => 'Put on',
+  swap: ({ parts }) => `Change ${several(parts, 'part')}`,
   against: ({ joined = null }) => (joined === null ? 'Put against' : 'Put against and join'),
   electronics: () => 'Add the electronics',
   room: () => 'Make room',

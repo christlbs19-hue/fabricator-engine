@@ -8,7 +8,7 @@ const UP = [0, 0, 1];
 /** For each wheel motor: { drive, ahead (−1 … 1), side (−1 … 1) }. Null without two of them. */
 export function wheelsOf(sim) {
   const { tree } = sim.assembled;
-  const wheels = sim.drives.filter((d) => (d.kind === 'dc' || d.kind === 'round') && !d.motor.brushless).flatMap((drive) => {
+  const wheels = sim.drives.filter((d) => (d.kind === 'dc' || d.kind === 'round') && (!d.motor.brushless || d.motor.driver)).flatMap((drive) => {
     // Everything that hangs rigidly on this motor's shaft
     const group = new Set([drive.piece]);
     for (const { piece, parent, link } of tree) if (link?.kind === 'fixed' && group.has(parent)) group.add(piece);

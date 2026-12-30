@@ -21,6 +21,12 @@ export function constantsOf(motor) {
   return { ohms, pull, push, brake, friction: pull * motor.freeAmps, inertia: brake * SPIN_UP };
 }
 
+/** The most it can push with: N·m, or N. mostAmps: what its driver lets through, for motors that could take far more for a moment. */
+export function strongest(motor) {
+  if (!motor.mostAmps || motor.mostAmps >= motor.stallAmps) return motor.stall ?? motor.holding ?? motor.force;
+  return constantsOf(motor).pull * (motor.mostAmps - motor.freeAmps);
+}
+
 /** Current for this voltage and speed, in A. */
 export const currentOf = ({ ohms, push }, volts, speed) => (volts - push * speed) / ohms;
 

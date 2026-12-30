@@ -26,6 +26,8 @@ import { Bar } from './bar.js';
 import { ViewCube } from './viewCube.js';
 import { ToolFinder } from './toolFinder.js';
 import { StrengthTest } from './strengthTest.js';
+import { keepOwn, keptSpecs } from '../library/own.js';
+import { motorTool } from './ownTools.js';
 import { inWords, measureTool } from './measureTool.js';
 import { RealPanel } from './realPanel.js';
 import { electronicsFor, placeElectronics } from './electronics.js';
@@ -166,11 +168,11 @@ function changeTool(values, key) {
   tool.changed?.(key);
   if (key) panel.refresh(tool, key); // one number can change another
   // Some choices change which numbers belong to the tool.
-  if (tool.choices?.some((c) => c.key === key)) {
+  if (tool.choices?.some((c) => c.key === key) || tool.fields.some((f) => f.options && f.key === key)) {
     panel.show(tool);
     showArrows();
     showSizes();
-  }
+  } else if (tool.spec !== undefined) panel.showResult(tool); // what a motor can do changes with every number
   if (choice?.face !== undefined && tool.distance !== undefined) moveHighlight();
   if (busy() !== wasBusy) showPanel(); // it was only an offer until now
   scene.redraw();
@@ -230,20 +232,36 @@ function setReady(ready) {
 /** Does what the open tool shows. Returns false if that wasn't possible. */
 async function finishTool() {
   if (working) return false;
+  if (tool?.makes) return finishMotor();
   const step = live.apply(tool?.step(), mirrorNow());
   if (!step) {
     choose(tool?.passive || tool?.idle ? null : choice);
     return true;
   }
-  const { part, face } = tool;
+  const { part, face, spec, replaces, values: { old } } = tool;
   const id = ++stepId;
   finished.set(id, { tool, choice, mirror: mirrorNow() });
   const onEdges = Boolean(choice?.edges);
   const whole = Boolean(choice?.parts);
   if (!await change('commit', { step, id }, fail)) return false;
+  if (spec) keepMotor(spec, old === 'replace' ? replaces : null);
   if (onEdges || step.type === 'push') firstSteps.did(onEdges ? 'edge' : 'push');
   if (face && whole && picture(part)) choose({ parts: [part] }); // on with the next size
   return true;
+}
+
+/** A new motor: first into "My own", then it is put somewhere like any other part. */
+function finishMotor() {
+  const { spec, values: { old }, replaces } = tool;
+  if (!spec) return false;
+  keepMotor(spec, old === 'replace' ? replaces : null);
+  const spot = goesTo;
+  goesTo = null;
+  putPart(spec.id, spot);
+  return true;
+}
+function keepMotor(spec, instead) {
+  if (!keepOwn(spec, instead)) flash('This device could not keep it in the list. It stays in this model.');
 }
 
 let stepId = 0;
@@ -715,7 +733,7 @@ function showBar() {
   if (parts.length > 1) return bar.show('parts', realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']);
   const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on'] : scene.focus === null ? [] : ['focus'];
   const { real } = picture(parts[0]);
-  if (real) return bar.show('real', [...without, ...(sizedKind(real) ? [] : ['real-size']), ...(fitsOn(partOf(real)).length ? [] : ['fits'])]);
+  if (real) return bar.show('real', [...without, ...(sizedKind(real) ? [] : ['real-size']), ...(fitsOn(partOf(real)).length ? [] : ['fits']), ...(partOf(real).motor ? [] : ['change-motor'])]);
   return bar.show('part', without);
 }
 
@@ -726,17 +744,44 @@ const realPanel = new RealPanel({
     const spot = goesTo;
     realPanel.show(false);
     choose(null);
-    const card = partOf(id); // null for a kind that comes in sizes
-    const free = { point: [place(card ? Math.max(...sizeOf(card)) : 60), 0, 0], normal: [0, 0, 1] };
-    const next = placeTool({ id, free });
-    const there = spot && next.useSpot(spot, snap);
-    openTool(next);
-    // On a shaft there is only one place, so there is nothing to ask. It can still be changed.
-    // The motor stays chosen: the next thing you do is nearly always with both.
-    if (there && !spot.face && !sizedKind(id) && !SIZED_CHOICES[id]) finishTool().then((done) => { if (done && !working && picture(spot.part)) choose({ parts: [spot.part] }); });
+    putPart(id, spot);
   },
+  onMake() {
+    realPanel.show(false);
+    choose(null);
+    openTool(motorTool({ free: place(40), taken: takenNames() }));
+  },
+  onChange(id) {
+    const parts = allParts().filter((p) => picture(p).real === id);
+    realPanel.show(false);
+    if (parts.length) { choose({ parts: [parts[0]] }); return changeMotor(parts[0]); }
+    choose(null);
+    const next = motorTool({ id, free: place(40), taken: takenNames() });
+    openTool(Object.assign(next, { makes: true }));
+  },
+  say: flash,
   onClose: showPanel,
 });
+
+const takenNames = () => keptSpecs().map((s) => s.name);
+
+/** "Change it": the numbers and the body of a motor or servo that is there. */
+function changeMotor(part) {
+  const id = picture(part).real;
+  openTool(motorTool({ id, parts: [part, ...allParts().filter((p) => p !== part && picture(p).real === id)], taken: takenNames() }));
+}
+
+/** The next thing to do with a part of the library: say where it goes. */
+function putPart(id, spot) {
+  const card = partOf(id); // null for a kind that comes in sizes
+  const free = { point: [place(card ? Math.max(...sizeOf(card)) : 60), 0, 0], normal: [0, 0, 1] };
+  const next = placeTool({ id, free });
+  const there = spot && next.useSpot(spot, snap);
+  openTool(next);
+  // On a shaft there is only one place, so there is nothing to ask. It can still be changed.
+  // The motor stays chosen: the next thing you do is nearly always with both.
+  if (there && !spot.face && !sizedKind(id) && !SIZED_CHOICES[id]) finishTool().then((done) => { if (done && !working && picture(spot.part)) choose({ parts: [spot.part] }); });
+}
 
 /** Room for a new part next to what is there. */
 const place = (size) => (scene.parts.size ? Math.ceil(scene.bounds().max[0]) + 10 + size / 2 : 0);
@@ -757,6 +802,7 @@ const finder = new ToolFinder({
     if (need === 'hole') return Boolean(roundAtRim() ?? (face?.kind === 'round'));
     if (need === 'edge') return Boolean(choice?.edges);
     if (need === 'real') return Boolean(realOnes());
+    if (need === 'motor') return Boolean(realOnes()?.length === 1 && partOf(picture(choice.parts[0]).real).motor);
     return (choice?.parts?.length ?? 0) >= (need === 'parts' ? 2 : 1);
   },
   async prepare(need) {
@@ -862,6 +908,7 @@ function setupButtons() {
     const [part] = choice.parts;
     openTool(placeTool({ id: picture(part).real, part, along: ridersOf(scene.parts, [part]) }));
   });
+  button('change-motor', () => { if (picture(choice.parts[0])?.real) changeMotor(choice.parts[0]); });
   button('real-size', () => {
     const [part] = choice.parts;
     openTool(sizeTool(part, picture(part).real, picture(part).place));

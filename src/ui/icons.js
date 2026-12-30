@@ -28,6 +28,7 @@ export const ICONS = {
 
   gear: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5M5.3 5.3l2.5 2.5M16.2 16.2l2.5 2.5M18.7 5.3l-2.5 2.5M7.8 16.2l-2.5 2.5"/>',
   servo: '<path d="M4 9h13v11H4zM2 12h2M17 12h2M7 9V6.5h6V9M10 6.5V3.5M6 3.5h8"/>',
+  tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
   puton: '<path d="M3 20h18M7 14h10v6H7zM12 3v8M9 8.5l3 3 3-3"/>',
   room: '<path d="M3 8h4v9h10V8h4v13H3zM10 3h4v10h-4z"/>',
   machine: '<circle cx="8" cy="15" r="5"/><circle cx="8" cy="15" r="1.4"/><path d="M8 10l8-6 4 4-7 7M18 3.5l2.5 2.5"/>',

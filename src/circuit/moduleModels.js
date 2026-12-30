@@ -191,6 +191,59 @@ export function driverBoard({ pins, inputs, halves, plus, minus, least, high, lo
   ]), { chip });
 }
 
+/**
+ * A brushless motor with its driver built in, like the actuators of walking robots. Pins: +, −, PWM, DIR.
+ * WHY no single pulses inside: such a driver measures how much of the time PWM is high, and makes the
+ * currents of its three coils itself, much faster than anything else here. Seen from outside it is a
+ * motor that gets that share of the supply, with a limit for its current.
+ */
+export function brushless(p, motor, { ohms, push, most, least }) {
+  let edge = null;  // when PWM went high
+  let was = null;
+  let last = 0;     // s: when PWM changed
+  let high = 0;     // s it was high in this pulse
+  let input = 0;    // A from the supply
+  let volts = 0;    // for the motor
+  const driver = {
+    inside: 2, share: 0, on: false,
+    stamp(s) {
+      s.g(0, 1, driver.on ? 0.02 / 12 : 1e-5);
+      s.g(2, 1, 1e-5);
+      s.g(3, 1, 1e-5);
+      s.i(0, 1, input);
+      if (!driver.on) { s.g(4, 1, 1e-5); s.g(5, 1, 1e-5); return; }
+      s.source(4, 1, Math.max(0, volts), 1e-3);
+      s.source(5, 1, Math.max(0, -volts), 1e-3);
+    },
+    watch: (s) => [s.v(2) - s.v(1) - 1.5, s.v(3) - s.v(1) - 1.5],
+    after(s) {
+      const supply = s.v(0) - s.v(1);
+      const now = s.v(2) - s.v(1) > 1.5;
+      if (now !== was) {
+        if (now && edge !== null) driver.share = high / Math.max(1e-9, s.time - edge);
+        if (now) edge = s.time; else if (edge !== null) high = s.time - edge;
+        was = now;
+        last = s.time;
+      } else if (s.time - last > 0.02) { driver.share = now ? 1 : 0; edge = null; } // no pulses: always on, or off
+      const on = supply > (driver.on ? 0.8 : 1) * least;
+      const back = push * motor.speed.now;
+      const way = s.v(3) - s.v(1) > 1.5 ? -1 : 1;
+      const limit = (v) => Math.max(back - most * ohms, Math.min(back + most * ohms, v));
+      const wish = on ? limit(way * driver.share * supply) : 0;
+      const jumped = on !== driver.on || Math.abs(wish - volts) > 0.02 * Math.max(1, supply);
+      driver.on = on;
+      volts = wish;
+      const power = on ? volts * motor.flow.now : 0;
+      input += (power / 0.95 ** Math.sign(power) / Math.max(3, supply) - input) * Math.min(1, s.h / 1e-4);
+      return jumped;
+    },
+  };
+  const both = together(4, [{ device: driver, on: [0, 1, 2, 3] }, { device: motor, on: [4, 5] }]);
+  Object.assign(both, { speed: motor.speed, flow: motor.flow, follow: motor.follow, driver });
+  // WHY not in the line above: Object.assign would copy the number and not the getter
+  return Object.defineProperty(both, 'charge', { get: () => motor.charge, set: (v) => { motor.charge = v; } });
+}
+
 /** A switching converter. Pins: IN, GND, OUT. What goes in and what comes out are the same power, almost. */
 export function converter(volts, { most, share = 0.88 }) {
   let input = 0; // A

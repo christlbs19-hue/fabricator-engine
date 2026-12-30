@@ -89,6 +89,11 @@ export const BOARDS = [
     holes: at(corners(10.8, 9.5).slice(0, 2), 3.5, 2.5, 2.5), puts: FLAT, circuit: 'stepperDriver',
   },
   {
+    id: 'driver-bts7960', group: 'drivers', name: 'Strong motor driver BTS7960', words: 'bts7960 ibt-2 43a motor driver h-bridge strong one motor', from: 'own', about: 'Drives one strong motor both ways, up to 43 A for a moment. Its heat sink sits below.', mass: 66,
+    solid: [block([0, 0, 0], [50, 50, 28], '#aeb6bf'), block([0, 0, 28], [50, 50, 1.6], '#a3262e'), block([0, -20, 29.6], [36, 9, 11], '#2f6d3a'), block([0, 21, 29.6], [10, 5, 9], '#20242a')],
+    holes: at(corners(22, 22), 29.6, 3.2, 3), puts: FLAT, circuit: 'motorDriverBig', unsure: 'Typical for this kind, not one real product. Weight is an estimate.',
+  },
+  {
     id: 'driver-esc', group: 'drivers', name: 'Brushless driver (ESC) 30 A', words: 'esc brushless driver speed controller bldc drone', from: 'own', about: 'Drives one brushless motor. Takes the same signal as a servo.', mass: 25,
     solid: [block([0, 0, 0], [45, 24, 9], '#20242a'), block([0, 0, 9], [30, 14, 0.4], '#d9d9d9')], holes: [], puts: FLAT, unsure: 'Typical for this kind, not one real product.',
   },
@@ -209,6 +214,14 @@ export const BOARDS = [
   {
     id: 'battery-3s', group: 'power', name: 'Battery pack 11.1 V', words: 'battery lipo 3s pack robot drone strong', from: 'own', about: 'Three lithium cells in a row, 2200 mAh.', mass: 180,
     solid: [block([0, 0, 0], [105, 33, 24], '#2f5fa8')], holes: [], puts: FLAT, battery: { volts: 11.1, ampHours: 2.2, ohms: 0.045 }, unsure: 'Common size, not one real product.', circuit: 'battery',
+  },
+  {
+    id: 'battery-4s', group: 'power', name: 'Battery pack 14.8 V', words: 'battery lipo 4s pack robot drone strong', from: 'own', about: 'Four lithium cells in a row, 5000 mAh. For strong motors.', mass: 480,
+    solid: [block([0, 0, 0], [138, 43, 31], '#2f5fa8')], holes: [], puts: FLAT, battery: { volts: 14.8, ampHours: 5, ohms: 0.04 }, unsure: 'Common size, not one real product.', circuit: 'battery',
+  },
+  {
+    id: 'battery-6s', group: 'power', name: 'Battery pack 22.2 V', words: 'battery lipo 6s 24v pack robot drone strong', from: 'own', about: 'Six lithium cells in a row, 5000 mAh. For 24 V motors, like the joints of walking robots.', mass: 720,
+    solid: [block([0, 0, 0], [145, 45, 48], '#2f5fa8')], holes: [], puts: FLAT, battery: { volts: 22.2, ampHours: 5, ohms: 0.05 }, unsure: 'Common size, not one real product.', circuit: 'battery',
   },
   {
     id: 'battery-9v', group: 'power', name: 'Battery 9 V', words: 'battery 9v block', ...ada(1321), about: 'Weak: fine for a sensor, not for motors.', mass: 46,

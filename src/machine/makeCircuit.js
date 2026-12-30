@@ -26,8 +26,15 @@ function batteryOf(real) {
   const all = cells.map((p) => partOf(p.real).battery.volts);
   const same = all.every((v) => v === all[0]);
   const volts = same && all[0] < 4 ? all.reduce((a, b) => a + b, 0) : Math.max(...all);
-  const kind = { 9: 'block', 11.1: 'lipo3', 7.4: 'lipo2', 3.7: 'lipo1', 6: 'aa4', 4.5: 'aa3', 3: 'aa2', 1.5: 'aa1' }[Math.round(volts * 10) / 10];
+  const kind = { 9: 'block', 11.1: 'lipo3', 7.4: 'lipo2', 3.7: 'lipo1', 14.8: 'lipo4', 22.2: 'lipo6', 6: 'aa4', 4.5: 'aa3', 3: 'aa2', 1.5: 'aa1' }[Math.round(volts * 10) / 10];
   return kind ? { kind, volts } : null;
+}
+
+/** Which converter feeds a servo that is made for this voltage? null: straight from the battery. */
+function supplyOf(made, battery) {
+  if (made <= 7.2) return '5';
+  if (made >= 0.8 * battery && made * 1.2 >= battery) return null;
+  return ['12', '9', '7.4'].find((v) => Number(v) <= made * 1.05 && Number(v) + 0.5 < battery) ?? null;
 }
 
 /**
@@ -59,20 +66,23 @@ export function makeCircuit(sim, wheels, nameOf) {
   const drives = sim.drives.filter((d) => roleOf(d.piece.part.real));
   for (const d of sim.drives) if (!drives.includes(d)) notes.push(`${nameOf(d.id)} is not connected: it needs a driver that the circuit page doesn’t have yet.`);
   const kind = (type) => drives.filter((d) => roleOf(d.piece.part.real) === type);
-  const [motors, servos, steppers, coils] = ['motor', 'servo', 'stepper', 'solenoid'].map(kind);
+  const [motors, brushless, servos, steppers, coils] = ['motor', 'brushless', 'servo', 'stepper', 'solenoid'].map(kind);
   const sensors = (type) => real.filter((p) => roleOf(p.real) === type);
 
   // ---- Power ----
-  const strong = motors.some((d) => d.motor.volts > 7) || steppers.length || coils.length;
-  const least = strong ? 9 : motors.length ? 6 : 5.5;
+  // The highest voltage that something is made for. Up to 7.2 V a servo is fine with 5 or 6 V.
+  const wants = Math.max(0, ...[...motors, ...brushless].map((d) => d.motor.volts), ...servos.map((d) => d.motor.volts).filter((v) => v > 7.2), ...(steppers.length || coils.length ? [12] : []), ...steppers.map((d) => d.motor.volts));
+  const strong = wants > 7;
+  const least = wants > 13 ? 0.7 * wants : strong ? 9 : motors.length ? 6 : 5.5;
   const own = batteryOf(real);
   if (own && own.volts < least) notes.push(`The battery on your machine gives ${own.volts} V. That is too little for what it has to drive, so the circuit has a stronger one.`);
-  const battery = own && own.volts >= least ? own.kind : strong ? 'lipo3' : 'lipo2';
+  const battery = own && own.volts >= least ? own.kind : wants > 16 ? 'lipo6' : wants > 13 ? 'lipo4' : strong ? 'lipo3' : 'lipo2';
+  for (const d of [...motors, ...brushless, ...servos]) if (d.motor.volts > 1.3 * BATTERIES[battery].volts) notes.push(`${nameOf(d.id)} is made for ${d.motor.volts} V. With ${BATTERIES[battery].volts} V it is slower and weaker.`);
   const bt = add('battery', { kind: battery });
   earth(`${bt}.−`);
   /** Pulses may give a motor only this share of the battery, in %, or it wears out. lost: V in its driver. */
   const mostFor = ({ motor }, lost) => Math.min(100, 5 * Math.floor((20 * motor.volts) / (BATTERIES[battery].volts - lost)));
-  const fiveVolts = () => { const id = add('converter', { volts: '5' }); wire(`${bt}.+`, `${id}.IN`); earth(`${id}.GND`); return `${id}.OUT`; };
+  const fiveVolts = (volts = '5') => { const id = add('converter', { volts }); wire(`${bt}.+`, `${id}.IN`); earth(`${id}.GND`); return `${id}.OUT`; };
   const pico = add('pico', { power: 'pins' });
   wire(fiveVolts(), `${pico}.VSYS`);
   earth(`${pico}.GND`);
@@ -125,7 +135,35 @@ export function makeCircuit(sim, wheels, nameOf) {
       plan.motors.push({ drive: d, name: nameOf(d.id), pins: [enable, a, b], most: mostFor(d, 1.8) });
     });
   }
-  for (const d of [...motors.filter(big), ...coils]) {
+  for (const d of brushless) {
+    const pins = driverPins(2);
+    if (!pins) { left(nameOf(d.id)); continue; }
+    const m = add('brushless', { kind: d.piece.part.real }, d.id);
+    wire(`${bt}.+`, `${m}.+`);
+    earth(`${m}.−`);
+    wire(gp(pins[0]), `${m}.PWM`);
+    wire(gp(pins[1]), `${m}.DIR`);
+    plan.motors.push({ drive: d, name: nameOf(d.id), pins, brushless: true, most: mostFor(d, 0) });
+  }
+  // One that takes more than a small driver gives gets a very strong one
+  const huge = motors.filter((d) => d.motor.stallAmps > 3.6);
+  for (const d of huge) {
+    const pins = driverPins(2);
+    if (!pins) { left(nameOf(d.id)); continue; }
+    const chip = add('motorDriverBig');
+    const m = add('motor', { kind: d.piece.part.real }, d.id);
+    wire(`${bt}.+`, `${chip}.VM`);
+    earth(`${chip}.GND`);
+    wire(small, `${chip}.VCC`);
+    wire(small, `${chip}.EN`);
+    wire(gp(pins[0]), `${chip}.RPWM`);
+    wire(gp(pins[1]), `${chip}.LPWM`);
+    wire(`${chip}.OUT1`, `${m}.1`);
+    wire(`${chip}.OUT2`, `${m}.2`);
+    plan.motors.push({ drive: d, name: nameOf(d.id), pins, most: mostFor(d, 0) });
+    if (d.motor.stallAmps > 43) notes.push(`${nameOf(d.id)} takes ${Math.round(d.motor.stallAmps)} A when it is stuck. That is more than its driver can give.`);
+  }
+  for (const d of [...motors.filter((m) => big(m) && !huge.includes(m)), ...coils]) {
     const pins = driverPins(2);
     if (!pins) { left(nameOf(d.id)); continue; }
     const chip = add('motorDriverOne');
@@ -158,16 +196,19 @@ export function makeCircuit(sim, wheels, nameOf) {
     const board = servos.length > SERVO_PINS.length ? add('servoBoard') : null;
     if (board) { shared(board); plan.board = true; }
     if (servos.length > 16) servos.splice(16).forEach((d) => notes.push(`${nameOf(d.id)} is not connected: one servo board has room for 16.`));
-    let feed = null;
-    let room = 0;
+    // For each voltage: where it comes from, and how many A it still has
+    const feeds = new Map();
     servos.forEach((d, i) => {
-      if (room < d.motor.stallAmps || !feed) {
-        feed = fiveVolts();
+      const volts = supplyOf(d.motor.volts, BATTERIES[battery].volts);
+      let from = feeds.get(volts);
+      if (!from || from.room < d.motor.stallAmps) {
         // Not all servos are stuck at the same time, so count half of that
-        room = 2 * SERVO_AMPS;
-        if (board && i === 0) wire(feed, `${board}.V+`);
+        from = volts ? { feed: fiveVolts(volts), room: 2 * SERVO_AMPS } : { feed: `${bt}.+`, room: Infinity };
+        if (board && volts === '5' && !feeds.has('5')) wire(from.feed, `${board}.V+`);
+        feeds.set(volts, from);
       }
-      room -= d.motor.stallAmps;
+      const { feed } = from;
+      from.room -= d.motor.stallAmps;
       const id = add('servo', { kind: d.piece.part.real }, d.id);
       const pin = board ? i : pinFrom(SERVO_PINS);
       wire(board ? `${board}.${i}` : gp(pin), `${id}.Signal`);

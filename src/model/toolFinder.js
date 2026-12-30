@@ -23,6 +23,8 @@ const GOALS = [
   { title: 'Blend one shape into another', words: 'blend loft adapter funnel transition square to round', button: 'add-blend' },
   { title: 'Draw a new part', words: 'draw sketch new part plate outline shape extrude flat', button: 'add-drawing' },
   { title: 'Add a real part: servo, motor, screw…', words: 'real part library servo motor wheel screw bolt nut bearing gear sensor battery pico arduino board electronics component buy shaft spring switch camera', button: 'add-real' },
+  { title: 'Make my own motor or actuator', words: 'own custom motor actuator servo stepper cylinder bldc brushless kv torque create new design numbers datasheet', button: 'add-real', then: 'Press “Make a motor” at the top of the list.' },
+  { title: 'Change a motor or servo', words: 'edit change motor servo actuator stronger faster torque speed voltage numbers modify gearbox', button: 'change-motor', needs: 'motor', then: 'Type the numbers.' },
   { title: 'Pocket for a servo or board', words: 'pocket room fit servo motor board mount screw holes clearance make space', button: 'make-room', needs: 'real', then: 'It cuts what is in the way, with the screw holes.' },
   { title: 'New box', words: 'box cube block new start plate', button: 'add-box' },
   { title: 'New cylinder', words: 'cylinder rod disc round new post', button: 'add-cylinder' },
@@ -52,6 +54,7 @@ const NEEDS = {
   hole: 'Now tap the wall or rim of the hole.',
   part: 'Now tap a part.',
   real: 'Now tap a real part, for example a servo.',
+  motor: 'Now tap a motor or servo.',
 };
 
 /** The goals that fit best, best first. Every word that was typed must fit somewhere. */

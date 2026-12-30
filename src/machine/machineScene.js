@@ -4,7 +4,7 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Floor, aimSun, lightStudio, shadowIfFast } from '../render/studio.js';
-import { hasPicture } from '../library/catalogue.js';
+import { hasPicture, looksLike } from '../library/catalogue.js';
 import { loadLook, lookGroup } from '../library/look.js';
 import { beltPath } from './belts.js';
 import { linePoints } from './line.js';
@@ -144,7 +144,7 @@ export class MachineScene {
 
   addLook(items) {
     const { sim } = this;
-    loadLook(items[0].piece.part.real).then((files) => {
+    loadLook(looksLike(items[0].piece.part.real)).then((files) => {
       if (this.sim !== sim) return;
       const [still, moving] = lookGroup(files).children;
       for (const item of items) {

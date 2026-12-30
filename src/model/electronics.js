@@ -12,6 +12,8 @@ const STEP = 2; // mm: how finely we look for a free spot
 const AIR = 2;  // mm between two parts, for fingers and wires
 const CLEAR = 3; // mm above the lowest point of the machine, so nothing drags over the floor
 // The same voltage in other sizes: the first that fits is taken.
+const HIGH = [['battery-6s']];  // for motors of 24 V
+const MIDDLE = [['battery-4s']];
 const STRONG = [['battery-3s'], ['battery-18650', 'battery-18650', 'battery-18650'], ['battery-lipo-500', 'battery-lipo-500', 'battery-lipo-500']];
 const NORMAL = [['battery-2s'], ['battery-18650', 'battery-18650'], ['battery-4aa'], ['battery-lipo-500', 'battery-lipo-500']];
 
@@ -27,18 +29,22 @@ export function electronicsFor(real) {
   const has = (id) => real.filter((r) => r === id).length;
   const motors = cards.filter((c) => c.circuit === 'motor' && c.motor);
   const [servos, steppers, coils] = ['servo', 'stepper', 'solenoid'].map((kind) => count((c) => c.circuit === kind));
-  if (!motors.length && !servos && !steppers && !coils) return null;
-  const big = motors.filter((c) => c.motor.stallAmps > 2.5).length;
-  const strong = motors.some((c) => c.motor.volts > 7) || steppers > 0 || coils > 0;
+  const own = cards.filter((c) => c.circuit === 'brushless');
+  if (!motors.length && !own.length && !servos && !steppers && !coils) return null;
+  const huge = motors.filter((c) => c.motor.stallAmps > 3.6).length;
+  const big = motors.filter((c) => c.motor.stallAmps > 2.5).length - huge;
+  const wants = Math.max(0, ...[...motors, ...own].map((c) => c.motor.volts), ...cards.filter((c) => ['servo', 'stepper'].includes(c.circuit) && c.motor?.volts > 7.2).map((c) => c.motor.volts));
+  const strong = wants > 7 || steppers > 0 || coils > 0;
   const parts = [
-    ...times('driver-l298n', Math.ceil((motors.length - big) / 2) - has('driver-l298n')),
+    ...times('driver-l298n', Math.ceil((motors.length - big - huge) / 2) - has('driver-l298n')),
     ...times('driver-drv8871', big + coils - has('driver-drv8871')),
+    ...times('driver-bts7960', huge - has('driver-bts7960')),
     ...times('driver-a4988', steppers - has('driver-a4988')),
     ...times('servo-board', (servos > 4 ? 1 : 0) - has('servo-board')),
     ...times('pico', 1 - has('pico')),
     ...times('converter-lm2596', 1 + Math.ceil(servos / 4) - has('converter-lm2596')),
   ];
-  const batteries = cards.some((c) => c.battery) ? [[]] : strong ? STRONG : NORMAL;
+  const batteries = cards.some((c) => c.battery) ? [[]] : wants > 16 ? HIGH : wants > 13 ? MIDDLE : strong ? STRONG : NORMAL;
   return parts.length || batteries[0].length ? { parts, batteries } : null;
 }
 

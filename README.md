@@ -110,18 +110,20 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 
 ### The library of real parts
 
-92 parts you can buy, plus screws, gears, bearings and shafts in sizes. On the Model page: “Real part”.
+95 parts you can buy, plus screws, gears, bearings and shafts in sizes. On the Model page: “Real part”.
 
 | File | Job |
 |---|---|
 | `src/library/motors.js`, `boards.js`, `mechanics.js` | One card per part: size, holes, weight, what it can do. Start here to add one |
 | `src/library/catalogue.js` | Finds a part; the list of sources and licences |
+| `src/library/own.js`, `ownMotor.js`, `swap.js` | Your own motors: the recipe, what comes out of it, and putting one in the place of another |
 | `src/library/fits.js` | What goes on the shaft of a motor (“What fits”) |
 | `src/library/solids.js`, `fitShape.js` | The simple exact shape of a part, and making room for it |
 | `src/library/place.js`, `gears.js`, `look.js` | Placing parts; tooth shapes; loading the makers' 3D pictures |
 | `public/library/`, `tools/library/` | The light 3D files, and the scripts that made them |
-| `src/model/realPanel.js`, `realTools.js` | The list and the tools on the Model page |
+| `src/model/realPanel.js`, `realTools.js`, `ownTools.js` | The list and the tools on the Model page; “Make a motor” and “Change it” |
 | `tests/library.test.js` | Compares every part with its datasheet |
+| `tests/own.test.js` | Own motors: do they behave like their numbers say? |
 
 ### The machine page
 

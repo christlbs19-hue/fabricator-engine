@@ -7,7 +7,7 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { Floor, aimSun, lightStudio } from '../render/studio.js';
-import { hasPicture, partOf } from '../library/catalogue.js';
+import { hasPicture, looksLike, partOf } from '../library/catalogue.js';
 import { loadLook, lookGroup, lookNow } from '../library/look.js';
 import { flatFrame } from './vec.js';
 
@@ -160,8 +160,9 @@ export class ModelScene {
       if (group.chosen) this.tint(group, true);
       this.redraw();
     };
-    if (lookNow(real)) show(lookNow(real));
-    else loadLook(real).then(show).catch(() => {}); // then you see the simple shape, that works too
+    const look = looksLike(real);
+    if (lookNow(look)) show(lookNow(look));
+    else loadLook(look).then(show).catch(() => {}); // then you see the simple shape, that works too
   }
 
   /** Real parts keep a bit of their colours when chosen. */

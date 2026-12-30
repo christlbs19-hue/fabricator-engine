@@ -19,7 +19,7 @@ export function fitsOn(card) {
   const found = [];
   if (d !== null) {
     // The teeth of a servo's shaft only fit its own arms, and those fit nothing else.
-    const servo = card.id.startsWith('servo-');
+    const servo = card.spline ?? card.id.startsWith('servo-');
     found.push(...PARTS.filter((p) => p.puts.some((put) => put.kind === 'axis' && !put.into && (put.name === 'On the servo') === servo)
       && (card.shaft || !p.id.startsWith('bearing'))
       && p.bores.some((b) => b.d >= d - TIGHTER && b.d <= d + WIDER)).map((p) => p.id));

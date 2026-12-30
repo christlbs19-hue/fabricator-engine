@@ -14,7 +14,8 @@ import { Senses } from './senses.js';
 const DEG = 180 / Math.PI;
 const MEASURE_EVERY = 7; // steps
 const COARSE = 6;        // times less exact for the ripple of motor currents. Their mean stays within 1%, and it is twice as fast.
-const DRIVES = new Set(['motor', 'servo', 'stepper', 'solenoid']);
+const DRIVES = new Set(['motor', 'brushless', 'servo', 'stepper', 'solenoid']);
+const SPINS = new Set(['motor', 'brushless']); // the current in their coils pushes
 
 /** The parts of a circuit that can belong to something on the machine. */
 export const canLink = (part) => DRIVES.has(part.type) || Boolean(PARTS[part.type].senses) || part.type === 'potentiometer';
@@ -78,7 +79,7 @@ export class MachineCircuit {
       if (drive) this.motors.push({ part, drive, device: devices.get(part.id) });
       else if (sense) this.sensors.push({ part, sense, device: devices.get(part.id) });
     }
-    for (const { part, device } of this.motors) if (part.type === 'motor' && !device.coarse) { device.coarse = true; device.flow.fine *= COARSE; }
+    for (const { part, device } of this.motors) if (SPINS.has(part.type) && !device.coarse) { device.coarse = true; device.flow.fine *= COARSE; }
     for (const d of this.sim.drives) d.wired = null;
     // Motors without a wire get nothing
     const wired = new Set(this.motors.map((m) => m.drive));
@@ -101,7 +102,7 @@ export class MachineCircuit {
   }
 
   tellCircuit({ part, drive, device }) {
-    if (part.type === 'motor') device.follow(drive.speed);
+    if (SPINS.has(part.type)) device.follow(drive.speed);
     if (part.type === 'servo') {
       const { range, linear } = drive.motor;
       const [low, high] = linear ? drive.joint.range.map((v) => v / 1000) : [-1, 1].map((s) => (s * (range ?? 180)) / 2 / DEG);
@@ -111,7 +112,7 @@ export class MachineCircuit {
   }
 
   tellMachine({ part, drive, device }, dt) {
-    if (part.type === 'motor') {
+    if (SPINS.has(part.type)) {
       drive.wired = { amps: device.charge / dt };
       device.charge = 0;
     } else if (part.type === 'servo') {

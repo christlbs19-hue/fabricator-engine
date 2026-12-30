@@ -1,6 +1,8 @@
 // storage.js — keeps the model on this device, so closing the page loses nothing.
 // WHY IndexedDB and not localStorage: a model can be bigger than localStorage allows.
 
+import { learn } from '../library/own.js';
+
 const open = () => new Promise((resolve, reject) => {
   const request = indexedDB.open('fabricator-model', 1);
   request.onupgradeneeded = () => request.result.createObjectStore('models');
@@ -31,8 +33,20 @@ export const change = (entries) => use('readwrite', (store) => {
 });
 
 export const saveModel = (text) => change({ current: text });
-export const loadModel = () => read('current');
+export async function loadModel() {
+  const text = await read('current');
+  learnFrom(text);
+  return text;
+}
+/** Your own motors in the text of a model. */
+export function learnFrom(text) {
+  try { learn(JSON.parse(text).own); } catch { /* it is said when it is opened */ }
+}
 
 /** The same model for the Machine page: only shapes and places (see machine/record.js). */
 export const saveRecord = (record) => change({ machine: record });
-export const loadRecord = () => read('machine');
+export async function loadRecord() {
+  const record = await read('machine');
+  learn(record?.own); // its own motors, before anyone asks for them
+  return record;
+}

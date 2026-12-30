@@ -18,6 +18,8 @@
 import { BOARDS } from './boards.js';
 import { MECHANICS, SIZED, SIZED_CHOICES } from './mechanics.js';
 import { MOTORS } from './motors.js';
+import { isOwn, specOf } from './own.js';
+import { ownMotorCard } from './ownMotor.js';
 import { limitsOfAll } from './solids.js';
 
 export { SIZED_CHOICES };
@@ -39,10 +41,13 @@ const group = (part) => ({ group: 'motors', ...part });
 export const PARTS = [...MOTORS.map(group), ...BOARDS, ...MECHANICS].map((p) => ({ holes: [], bores: [], ...p }));
 const byId = new Map(PARTS.map((p) => [p.id, p]));
 
-/** The part with this id, or null. Parts in sizes have the size in their id: "screw-m3x10". */
+/** The part with this id, or null. Parts in sizes have the size in their id: "screw-m3x10". Your own ones: see own.js. */
 export function partOf(id) {
-  if (!byId.has(id)) byId.set(id, sized(id));
-  return byId.get(id);
+  if (byId.has(id)) return byId.get(id);
+  const own = isOwn(id) ? specOf(id) : null;
+  const card = own ? ownMotorCard(own, partOf) : sized(id);
+  if (card) byId.set(id, card); // not "nothing": your own parts may come later
+  return card;
 }
 
 /** "screw-m3x10" → { kind: 'screw', values: [3, 10] }. Null for a part that has only one size. */
@@ -61,6 +66,8 @@ function sized(id) {
 
 /** Does it have a light copy of a maker's file? Else its picture is the fit shape itself. */
 export const hasPicture = (part) => part.from !== 'own';
+/** Whose picture it has: an own motor in the body of one from the library looks like that one. */
+export const looksLike = (id) => partOf(id)?.looks ?? id;
 
 export const solidsOf = (part) => [...part.solid, ...(part.moves?.solid ?? []), ...(part.moves?.twin ?? [])];
 export const sizeOf = (part) => {

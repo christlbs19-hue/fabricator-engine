@@ -30,22 +30,37 @@ export class ToolPanel {
     el('tool-note').hidden = !tool.note;
     this.showResult(tool);
     const inputs = [];
-    for (const { key, label, options } of tool.choices ?? []) {
+    const choice = ({ key, label, options }) => {
       const group = document.createElement('div');
       group.className = 'choice';
       group.setAttribute('role', 'radiogroup');
       group.setAttribute('aria-label', label);
       fillChoice(group, `tool-${key}`, options, tool.values[key], (value) => this.onChange(key, value));
-      inputs.push(group);
-    }
-    for (const { key, label, unit, min, step } of tool.fields) {
+      return group;
+    };
+    for (const one of tool.choices ?? []) inputs.push(choice(one));
+    for (const one of tool.fields) {
+      const { key, label, unit, min, max, step } = one;
+      if (one.text || one.options) { // between the numbers it needs its name above it
+        const box = document.createElement(one.text ? 'label' : 'div');
+        box.className = one.text ? 'name' : 'named-choice';
+        box.append(Object.assign(document.createElement('span'), { textContent: label }), one.text ? this.textInput(tool, key) : choice(one));
+        inputs.push(box);
+        continue;
+      }
       const field = numberField({
-        label, unit, min, step: step ?? this.snap, value: tool.values[key], onChange: (value) => this.onChange(key, value),
+        label, unit, min, max, step: step ?? this.snap, value: tool.values[key], onChange: (value) => this.onChange(key, value),
       });
       this.fields.set(key, field);
       inputs.push(field.element);
     }
     el('tool-inputs').replaceChildren(...inputs);
+  }
+
+  textInput(tool, key) {
+    const input = Object.assign(document.createElement('input'), { type: 'text', maxLength: 50, autocomplete: 'off', value: tool.values[key], id: `field-${key}` });
+    input.addEventListener('input', () => this.onChange(key, input.value));
+    return input;
   }
 
   /** After an arrow moved: new numbers, without building everything again. but: the field someone is typing in. */
@@ -54,7 +69,8 @@ export class ToolPanel {
   }
 
   /** What a tool found out, for tools that only look. */
-  showResult({ result }) {
+  showResult({ result, wrong }) {
+    el('tool-result').dataset.state = wrong ? 'bad' : '';
     el('tool-result').textContent = result ?? '';
     el('tool-result').hidden = !result;
   }

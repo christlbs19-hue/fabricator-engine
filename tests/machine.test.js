@@ -118,9 +118,9 @@ test('machine: a servo lifts what it can, and not more', () => {
   // 0.176 N·m at the arm's middle, 50 mm out: 360 g is the end of it, and to get it moving less.
   near(lift(100), 46, 4, 'lifts 100 g');
   assert.ok(lift(700) < -20, '700 g pull it down');
-  // In between it can’t lift, but its gears hold: that is friction, as in the real one.
-  const between = lift(420);
-  assert.ok(between > -5 && between < 5, `420 g: ${between}`);
+  // In between it sinks up to 6° (then its motor gets all it can) and stays there: it can’t lift, but its gears hold: that is friction, as in the real one.
+  const between = lift(380);
+  assert.ok(between > -7 && between < 5, `380 g: ${between}`);
 });
 
 test('machine: a pendulum swings in the time of the textbook', () => {

@@ -21,6 +21,8 @@ import { isRoundWall, outerWalls, tiltRoundWall } from './walls.js';
 import { partPlaces, PatternError } from './pattern.js';
 import { atPlace, fitShape, placedSolid, roomFor } from '../library/fitShape.js';
 import { hasPicture, partOf, solidsOf } from '../library/catalogue.js';
+import { learn, specsOf } from '../library/own.js';
+import { swapPlace } from '../library/swap.js';
 import { limitsOf } from '../library/solids.js';
 import { carried, HERE, mirrored, movement, shifted, spun } from '../library/place.js';
 import { hung } from './riders.js';
@@ -140,6 +142,7 @@ export class Modeler {
   }
 
   run(step) {
+    learn(step.own); // a step with an own motor brings its recipe
     try {
       return this.attempt(step);
     } catch (error) {
@@ -814,6 +817,19 @@ export class Modeler {
     return this.withRoomToo({ parts, select: { parts: [id] } }, room);
   }
 
+  /** Another real part instead of these: a changed motor. Its shaft comes out where the old one did. */
+  do_swap({ parts: ids, real }) {
+    const next = partOf(real);
+    if (!next) throw new ModelError('This part isn’t in the library.');
+    const parts = this.parts.map((p) => {
+      if (!ids.includes(p.id) || !p.real) return p;
+      const old = partOf(p.real);
+      const made = this.realPart(real, swapPlace(old, next, p.place));
+      return { ...p, ...made, id: p.id, name: p.name === old.name ? next.name : p.name };
+    });
+    return { parts, select: { parts: ids } };
+  }
+
   /** All parts, after these made the same movement (see movement() in library/place.js). */
   takeAlong(ids, by) {
     if (!ids.length) return this.parts;
@@ -935,13 +951,15 @@ export class Modeler {
   save() {
     return JSON.stringify({
       version: 2,
+      own: specsOf(this.parts.map((p) => p.real)), // recipes of your own motors
       parts: this.parts.map(({ id, name, on, shape, real, place, room }) => (real ? { id, name, on, real, place, room } : { id, name, on, shape: shape.serialize() })),
     });
   }
 
   /** Version 1 had no real parts and no ids. The ids matter now: the machine remembers things by them. */
   load(text) {
-    const { version, parts } = JSON.parse(text);
+    const { version, parts, own } = JSON.parse(text);
+    learn(own);
     if (version !== 1 && version !== 2) throw new ModelError('This model was saved by a newer version.');
     const made = parts.map(({ id, name, on, shape, real, place, room }) => {
       const part = real ? this.realPart(real, place) : this.newPart(this.cad.deserializeShape(shape), 'Part');
