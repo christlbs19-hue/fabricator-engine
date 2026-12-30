@@ -22,9 +22,17 @@ async function use(mode, action) {
   }
 }
 
-export const saveModel = (text) => use('readwrite', (store) => store.put(text, 'current'));
-export const loadModel = () => use('readonly', (store) => store.get('current'));
+export const read = (key) => use('readonly', (store) => store.get(key));
+/** Several things in one go: all of them or none. A value that is undefined is deleted. */
+export const change = (entries) => use('readwrite', (store) => {
+  let last = null;
+  for (const [key, value] of Object.entries(entries)) last = value === undefined ? store.delete(key) : store.put(value, key);
+  return last ?? store.count();
+});
+
+export const saveModel = (text) => change({ current: text });
+export const loadModel = () => read('current');
 
 /** The same model for the Machine page: only shapes and places (see machine/record.js). */
-export const saveRecord = (record) => use('readwrite', (store) => store.put(record, 'machine'));
-export const loadRecord = () => use('readonly', (store) => store.get('machine'));
+export const saveRecord = (record) => change({ machine: record });
+export const loadRecord = () => read('machine');

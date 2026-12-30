@@ -4,6 +4,7 @@ import '../style.css';
 import './machine.css';
 import { loadRecord, loadModel, saveRecord } from '../model/storage.js';
 import { loadMujoco } from '../physics/loadMujoco.js';
+import { belongs, keepPicture, openProject, whenAnother } from '../projects/projects.js';
 import { setupHoldButtons } from '../ui/holdButtons.js';
 import { putIcons, svgOf } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
@@ -16,7 +17,7 @@ import { MachineSim } from './machineSim.js';
 import { MotorPanel } from './motorPanel.js';
 import { ProgramPanel } from './programPanel.js';
 import { recordOf } from './record.js';
-import { loadSettings, saveSettings } from './store.js';
+import { loadSettings, saveSettings as keepSettings } from './store.js';
 import { steer, wheelsOf } from './wheels.js';
 import { WorldPanel } from './worldPanel.js';
 
@@ -27,6 +28,8 @@ const CALCULATE = [13, 30]; // ms per picture for a machine with a circuit: more
 
 const el = (id) => document.getElementById(id);
 const settings = loadSettings();
+/** Not when another tab opened another machine meanwhile: these settings are for the old one. */
+const saveSettings = () => { if (belongs()) keepSettings(settings); };
 let mujoco = null;
 let scene = null;
 let sim = null;
@@ -129,7 +132,7 @@ function reset() {
 
 /** Something about the machine changed: build it anew. */
 function again() {
-  saveSettings(settings);
+  saveSettings();
   build(sim.record);
 }
 
@@ -164,15 +167,15 @@ function setup() {
       again();
     },
   });
-  program = new ProgramPanel({ settings, save: () => saveSettings(settings), say: flash, mode, play: () => setPlaying(true) });
+  program = new ProgramPanel({ settings, save: saveSettings, say: flash, mode, play: () => setPlaying(true) });
   world = new WorldPanel(settings, (what) => {
     if (what !== 'floor') return again();
-    saveSettings(settings);
+    saveSettings();
     sim.setSlope(settings.slope);
     sim.setGrip(settings.grip);
     scene.dirty = true;
   });
-  load = new LoadPanel({ scene, say: flash, settings, save: () => saveSettings(settings) });
+  load = new LoadPanel({ scene, say: flash, settings, save: saveSettings });
   tabs = setupTabs(document.querySelector('.tabs'), (name) => {
     if (sim && name !== 'tab-joints') { joints.choose(null); joints.filter(null); }
     load.open(name);
@@ -209,12 +212,15 @@ function setup() {
   // Coming back from the Model page: is there a newer machine?
   const look = async () => {
     if (document.visibilityState !== 'visible') return;
+    if (!belongs()) return; // the page loads again, see whenAnother
+    settings.circuit = loadSettings().circuit; // it may have a new name
     const record = await loadRecord().catch(() => null);
     if (record && record.saved !== sim?.record.saved) build(record);
     else if (sim) program.lookAgain();
   };
   document.addEventListener('visibilitychange', look);
   window.addEventListener('pageshow', (e) => { if (e.persisted) look(); });
+  whenAnother(() => location.reload());
 }
 
 // ---- Running ----------------------------------------------------------------------------------
@@ -290,12 +296,17 @@ async function start() {
   const [engine, record] = await Promise.all([loadMujoco(), currentRecord()]);
   mujoco = engine;
   if (!record?.parts.length) {
-    el('loading').innerHTML = '<span>There is no machine yet. Make one on the <a href="./model.html">Model page</a>: your own parts, with real servos and motors on them.</span>';
+    el('loading').innerHTML = '<span>There is no machine yet.<br />Start with <a href="./index.html#machines">one that already works</a>, or make your own on the <a href="./model.html">Model page</a>.</span>';
     return;
   }
   build(record);
   run();
   el('loading').remove();
+  el('project').textContent = openProject().name;
+  el('tip').hidden = !settings.tip;
+  el('tip-text').textContent = settings.tip ?? '';
+  el('tip-done').addEventListener('click', () => { delete settings.tip; saveSettings(); el('tip').hidden = true; });
+  setTimeout(() => { scene.draw(); keepPicture(el('view')); }, 700);
   if (new URLSearchParams(location.search).has('test')) window.machine = { get sim() { return sim; }, get pace() { return pace; }, scene, program, load };
 }
 

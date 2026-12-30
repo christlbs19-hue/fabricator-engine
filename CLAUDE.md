@@ -35,6 +35,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Later: curved surfaces
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
+   Projects side by side, and six machines to start from (**built, waiting for my tablet check**)
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
 Build one milestone at a time. Show a short plan and wait for approval first.
@@ -180,6 +181,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **“Weak spots”** colours each part up to its own highest stress, so there red never appears.
 - **Which part is which** is a list of links (`settings.links`); without one, parts of the same kind pair up in order.
 - **“Make the circuit”** gives a normal circuit: it opens on the Circuit page and can become a board.
+- **The pages always work on one open machine;** a project is a kept copy (`src/projects/projects.js`). WHY: no page had
+  to change how it saves. A tab that shows an old project never saves, and loads again (`belongs`, `whenAnother`).
+- **Machines to start from are scripts** (`tools/machines/`), built step by step with our own modeller, so they open and
+  change like your own work. A test runs every one with its program.
 - **A belt isn't a part.** Two toothed pulleys in one line get a belt, unless you take it off.
 - **Menu:** Model, Circuit, Machine, Robot. Program is linked from the Robot and start pages.
 
@@ -225,6 +230,11 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The part values are plausible, not from a real datasheet.
 
 ## What I've learned
+- **A balancing robot must first be in balance.** With its weight 4 mm behind the axle no program could hold it: it had to
+  race backwards from the start. Moving the battery helped more than all tuning.
+- **An old tab can overwrite new work.** The Circuit page saved on closing, also when nothing was changed there. Now it only
+  saves what changed, and looks for news when you come back.
+- **Look at pictures of what a script built.** The lift's rib stood the wrong way round; every number was fine.
 - **A search that stops isn't a search that found it.** The strength solver's smoothing blew up some wrinkles,
   the search then stopped early, and tubes and thin sheets came out up to 20% (once 40%) too weakly loaded. All
   plates in the tests were fine. Now it can't blow up, a stop without an answer is an error, and

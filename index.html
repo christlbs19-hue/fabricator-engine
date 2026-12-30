@@ -20,6 +20,21 @@
         <a class="door" href="./electronics.html" data-icon="program"><b>A robot program</b><span>Write Python for a six-legged robot and see it run.</span></a>
         <a class="door" href="./hexapod.html" data-icon="robot"><b>A walk with the robot</b><span>Steer it, make it heavier, and see which leg works hardest.</span></a>
       </div>
+      <section id="projects" hidden>
+        <h2>Your projects</h2>
+        <p class="note">A project is one machine: its parts, its circuit, its program and the world around it. Tap one to go on with it.</p>
+        <div class="cards" id="project-cards"></div>
+        <p class="error" id="project-error" role="alert" hidden></p>
+        <div class="toolbar">
+          <button id="project-new" data-icon="plus">New machine</button>
+          <label class="file" data-icon="open">Open a file<input id="project-file" type="file" accept=".json,application/json" /></label>
+        </div>
+      </section>
+      <section id="machines">
+        <h2>Machines to start from</h2>
+        <p class="note">They work: real parts, a circuit and a program. Look how they are made, then change them. You always get your own copy.</p>
+        <div class="cards" id="machine-cards"></div>
+      </section>
       <h2>Small experiments</h2>
       <div class="doors small">
         <a class="door" href="./leg.html" data-icon="leg"><b>One leg</b><span>When does its foot slip?</span></a>

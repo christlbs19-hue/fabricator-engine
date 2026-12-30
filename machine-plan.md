@@ -51,11 +51,11 @@ exercises in tablet and phone size → look at screenshots → fix → publish �
 4. - [x] One list, worst first, with a plain sentence for each part
 
 ## Section 7: machines to start from
-1. - [ ] A servo arm that lifts something
-2. - [ ] A small car with two motors that avoids walls
-3. - [ ] A gripper or a linkage
-4. - [ ] A walking or balancing machine
-5. - [ ] Projects: several machines side by side, none overwritten
+1. - [x] A servo arm that lifts something
+2. - [x] A small car with two motors that avoids walls
+3. - [x] A gripper or a linkage
+4. - [x] A walking or balancing machine
+5. - [x] Projects: several machines side by side, none overwritten
 
 ## Section 8: the walking robot
 1. - [ ] Choose the servo in the legs: true strength, speed and weight

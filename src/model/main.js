@@ -13,6 +13,7 @@ import { Handles } from './handles.js';
 import { SketchPad } from './sketchPad.js';
 import { ToolPanel } from './toolPanel.js';
 import { LiveMirror } from './liveMirror.js';
+import { belongs, keepPicture, openProject, whenAnother } from '../projects/projects.js';
 import { saveModel, loadModel, loadRecord, saveRecord } from './storage.js';
 import { recordOf } from '../machine/record.js';
 import { add, flatFrame } from './vec.js';
@@ -271,10 +272,15 @@ function receive({ parts, select, undo, redo }) {
   choose(select && (!wholeParts || whole) ? select : null);
 }
 
+let picturing = 0; // a small picture for the start page, when you pause for a moment
 async function save() {
   try {
-    await saveModel(await link.ask('save'));
+    const text = await link.ask('save');
+    if (!belongs()) return; // another tab opened another machine: this page loads again
+    await saveModel(text);
     await saveRecord(recordOf([...scene.parts].map(([id, { name, picture: p }]) => ({ ...p, id, name }))));
+    clearTimeout(picturing);
+    picturing = setTimeout(() => keepPicture(scene.drawNow()), 1500);
   } catch (error) {
     say(`Not saved on this device: ${error.message}`);
   }
@@ -823,6 +829,8 @@ async function start() {
   scene.look('corner');
   say(null);
   el('loading').remove();
+  el('project').textContent = openProject().name;
+  whenAnother(() => location.reload());
   if (!saved || !opened || !(await loadRecord().catch(() => null))) save(); // the Machine page needs it too
 }
 

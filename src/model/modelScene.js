@@ -95,10 +95,15 @@ export class ModelScene {
     this.waiting = true;
     requestAnimationFrame(() => {
       this.waiting = false;
-      for (const prepare of this.beforeDraw) prepare();
-      this.aim();
-      this.renderer.render(this.scene, this.camera);
+      this.drawNow();
     });
+  }
+  /** Gives the canvas. Its picture can only be read in this very moment. */
+  drawNow() {
+    for (const prepare of this.beforeDraw) prepare();
+    this.aim();
+    this.renderer.render(this.scene, this.camera);
+    return this.canvas;
   }
 
   /** Sun and floor go with the size of what you make. */

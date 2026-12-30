@@ -17,6 +17,7 @@ import { PicoRunner } from './pico/runner.js';
 import { arranger } from './arranger.js';
 import { setupDiagram } from './diagramPage.js';
 import { setupBoard } from './boardPage.js';
+import { loadSettings, saveSettings } from '../machine/store.js';
 import { tidy } from './tidy.js';
 import { LINES, Scope } from './scope.js';
 import { Simulation } from './simulation.js';
@@ -31,6 +32,9 @@ putIcons();
 const kept = lastCircuit();
 const first = kept ?? openExample('light');
 let circuit = first;
+/** As a text, the way it comes back from the device, so two can be compared. */
+const asKept = (c) => JSON.stringify(plain(readCircuit(plain(c))));
+let known = kept && asKept(kept); // what is on this device, as far as this tab knows
 // The steps are about the LED and resistor of this first example
 const firstSteps = new FirstSteps('circuit', [
   { when: 'led', text: 'This circuit is running: the dots are the current. Tap the red LED to see how much it gets.' },
@@ -87,7 +91,20 @@ function later() {
 function store() {
   clearTimeout(saving);
   circuit.graph = [...scope.probes];
+  const now = asKept(circuit);
+  if (now === known) return; // or an old tab would write over a program that you changed on the Machine page
+  known = now;
   el('saved-note').textContent = keep(circuit) ? 'Saved on this device by itself.' : 'This browser doesn’t let me save here. Use “Save as file”.';
+}
+
+/** The Machine page can change this circuit too, in another tab. If nothing is unsaved here, show what is new. */
+function lookAgain() {
+  circuit.graph = [...scope.probes];
+  if (asKept(circuit) !== known) return;
+  try {
+    const there = openKept(circuit.name);
+    if (asKept(there) !== known) open(there, 'It was changed on the Machine page.');
+  } catch { /* deleted there: here it still is */ }
 }
 
 /** Show another circuit. Its parts are new, so everything starts from zero. */
@@ -113,6 +130,8 @@ function open(next, message) {
   view.fit();
   showGraph();
   if (message) flash(message);
+  known = null;
+  store();
 }
 
 /** Undo and redo: give the parts back their old values, but keep the ones that still exist running. */
@@ -577,6 +596,9 @@ function setupButtons() {
     el('name').value = circuit.name;
     forget(old);
     store();
+    // The machine that it drives has to find it again
+    const machine = loadSettings();
+    if (machine.circuit === old) saveSettings({ ...machine, circuit: circuit.name });
   });
   el('load-file').addEventListener('change', async (e) => {
     const [file] = e.target.files;
@@ -602,6 +624,8 @@ function setupButtons() {
     if (e.key === 'r' && chosen?.part && !e.ctrlKey) el('turn').click();
   });
   addEventListener('pagehide', store);
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') lookAgain(); });
+  addEventListener('pageshow', (e) => { if (e.persisted) lookAgain(); });
 }
 function fileName() { return circuit.name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase() || 'circuit'; }
 

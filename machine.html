@@ -47,12 +47,21 @@
         </div>
 
         <div id="tab-move" role="tabpanel" aria-label="Move">
+          <div id="tip" hidden>
+            <div class="line"><b>Try this</b><button id="tip-done">Got it</button></div>
+            <p id="tip-text"></p>
+          </div>
           <p class="status" id="state" role="status">–</p>
           <ul id="notes" class="note" hidden></ul>
           <p class="note" id="driven-note" hidden>The circuit drives. To use the sliders, choose “By hand” under Program.</p>
           <section id="motors"></section>
           <p class="note" id="no-motors" hidden>Nothing drives this machine yet. Add a servo or a motor on the <a href="./model.html">Model page</a>, under “Real part”.</p>
           <p class="note">Drag the machine with a finger to pull at it. Drag next to it to look around. Nothing here is animated: if a motor is too weak, it doesn’t move.</p>
+          <section>
+            <h2>Project</h2>
+            <p class="note">This is “<span id="project"></span>”. To start another machine, or go on with one, open your projects.</p>
+            <a class="button" href="./index.html#projects" data-icon="open">All projects</a>
+          </section>
         </div>
 
         <div id="tab-program" role="tabpanel" aria-label="Program" hidden>

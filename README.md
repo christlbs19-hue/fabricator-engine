@@ -8,7 +8,7 @@ contact decide where they actually *end up*. Nothing is animated by hand.
 
 | Page | What you do there |
 |---|---|
-| `index.html` | Start: choose what to make, or go on where you stopped |
+| `index.html` | Start: choose what to make, go on with a project, or take a machine that already works |
 | `model.html` | Shape parts, test their strength, save them for 3D printing |
 | `circuit.html` | Build circuits that run, get the diagram and a circuit board |
 | `machine.html` | Your own parts with real motors, servos and sensors: see what moves, driven by a real circuit and program |
@@ -146,6 +146,21 @@ Model page ──► record.js ──► assemble.js ──► machineModel.js �
 | `tests/forces.test.js`, `tests/ownStress.test.js` | Checks forces, strength and stress against formulas |
 | `tests/machine.test.js`, `machineHelp.js` | Checks movement against formulas and datasheets |
 | `tests/machineCircuit.test.js` | Checks machines with circuits: motor formulas, sensors, a car that follows a line |
+
+### Projects, and machines to start from
+
+One machine is open at a time: its model, circuit, program and world. A project is a kept copy of all
+that. Opening another one first puts the open one away.
+
+| File | Job |
+|---|---|
+| `src/projects/projects.js` | Opens, adds, renames and deletes projects; files; what to do when two tabs are open |
+| `src/start/cards.js` | The cards with pictures on the start page |
+| `tools/machines/` | The six machines as short scripts, built with the real modeller. Start here to add one |
+| `tools/machines/programs/` | Their programs, in MicroPython |
+| `public/machines/` | What `node tools/machines/make.mjs` makes of them. Run it again after changing a machine |
+| `tests/machines.test.js` | Runs each machine with its circuit and program: does it do what its card says? |
+| `tests/projects.test.js` | Nothing gets lost or mixed up |
 
 ### The circuit page
 

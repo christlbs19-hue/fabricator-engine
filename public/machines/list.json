@@ -1,0 +1,32 @@
+[
+ {
+  "id": "lift",
+  "name": "Lift",
+  "about": "One servo raises half a kilogram. Two parallel bars keep the tray level, all the way up."
+ },
+ {
+  "id": "arm",
+  "name": "Robot arm",
+  "about": "Turns, reaches and grips. It picks up a wooden block, puts it somewhere else and brings it back."
+ },
+ {
+  "id": "rover",
+  "name": "Car that sees walls",
+  "about": "Two motors, and two “eyes” that measure with sound. It drives around and turns away before it hits something."
+ },
+ {
+  "id": "liner",
+  "name": "Car that follows a line",
+  "about": "Two small sensors look down at the floor. The program steers so that they stay left and right of the black line."
+ },
+ {
+  "id": "walker",
+  "name": "Walker with four legs",
+  "about": "Eight small servos and one program. Two legs that stand opposite step at the same time."
+ },
+ {
+  "id": "balancer",
+  "name": "Balancing robot",
+  "about": "It feels how far it leans, and drives under itself before it falls: up to 200 times a second."
+ }
+]

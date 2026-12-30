@@ -17,7 +17,7 @@ self.addEventListener('fetch', (event) => {
   const { request } = event;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== location.origin) return;
-  if (url.pathname.includes('/library/')) event.respondWith(savedThenFresh(event));
+  if (/\/(library|machines)\//.test(url.pathname)) event.respondWith(savedThenFresh(event));
   else if (url.pathname.includes('/assets/')) event.respondWith(savedFirst(request));
   else if (request.mode === 'navigate') event.respondWith(internetFirst(request));
 });
@@ -31,7 +31,7 @@ async function savedFirst(request) {
   return fresh;
 }
 
-/** Pictures of parts: the saved copy at once, and a newer one for next time. */
+/** Pictures of parts, and machines to start from: the saved copy at once, and a newer one for next time. */
 async function savedThenFresh(event) {
   const store = await caches.open(STORE);
   const { request } = event;

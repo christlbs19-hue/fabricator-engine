@@ -66,6 +66,39 @@ main.start { display: block; overflow-y: auto; padding: clamp(20px, 4vw, 44px) m
 .tips { display: grid; gap: 10px; padding-left: 20px; color: var(--muted); max-width: 72ch; }
 .tips button { margin-left: 6px; }
 
+/* Projects and machines to start from: a picture, a name, and what it is */
+.start section .toolbar { margin-top: 12px; max-width: 460px; }
+.start section > .error { margin-top: 12px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr)); gap: 12px; margin-top: 12px; align-items: start; }
+.card { position: relative; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); overflow: hidden; }
+.card-main { display: grid; justify-items: start; gap: 4px; width: 100%; padding: 0 0 14px; background: none; text-align: left; font-weight: 400; border-radius: 0; }
+.card-main > * { margin-inline: 14px; }
+.card-main img, .no-picture { width: 100%; height: auto; aspect-ratio: 360 / 225; margin: 0 0 8px; background: var(--sunken); object-fit: cover; }
+.no-picture { display: grid; place-items: center; color: var(--muted); }
+.no-picture svg { width: 44px; height: 44px; }
+.card-main b { font-size: 17px; }
+.card-main span { color: var(--muted); }
+.card-main em { font-style: normal; font-weight: 600; color: var(--accent); }
+.card-more { position: absolute; top: 8px; right: 8px; background: #14171ccc; }
+.card-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 14px 14px; }
+.card-tools label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
+.card-tools input { width: 100%; }
+.card-gone { display: grid; gap: 12px; padding: 20px 14px; }
+
+@media (max-width: 560px) {
+  .card-main { grid-template-columns: 124px 1fr; align-content: start; min-height: 104px; padding: 12px 12px 12px 0; }
+  .card-main > * { margin-inline: 0; }
+  .card-main img, .no-picture { grid-row: 1 / span 4; align-self: center; margin: 0 12px; width: 100px; height: 84px; aspect-ratio: auto; border-radius: 8px; }
+  .card-main:has(+ .card-more) b { padding-right: 64px; }
+  .card-tools { padding-top: 4px; }
+}
+
+/* A tip for a machine that came with the page */
+#tip { display: grid; gap: 4px; padding: 6px 6px 14px 14px; border: 1px solid #6b4a28; border-radius: 10px; background: #251d17; }
+#tip b { color: var(--accent); }
+#tip button { background: none; color: var(--muted); font-weight: 500; }
+#tip p { padding-right: 8px; }
+
 /* ---- First steps: a few things to try, the first time on a page ---- */
 .panel > #first-steps { padding: 6px 6px 14px 14px; border: 1px solid #6b4a28; border-radius: 10px; background: #251d17; }
 #first-steps b { color: var(--accent); }
@@ -125,14 +158,14 @@ button {
   background: var(--raised); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
 }
 a.button {
-  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 14px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; padding: 0 14px;
   border-radius: var(--round); background: var(--raised); font-weight: 600; text-decoration: none;
 }
 button:active, button.held, a.button:active { background: var(--pressed); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--accent); color: var(--on-accent); }
 button.primary:active { background: #d67c29; }
-button svg { width: 18px; height: 18px; }
+button svg, a.button svg { width: 18px; height: 18px; }
 .toolbar { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .toolbar.three { grid-template-columns: repeat(3, 1fr); }
 .toolbar.small button { font-weight: 500; }
@@ -197,7 +230,7 @@ main.modeling #part-actions, main.modeling #part-actions[hidden] + section { pad
 #find-tool { display: grid; gap: 8px; }
 #find { justify-content: flex-start; color: var(--muted); background: var(--sunken); border-color: var(--line); }
 #finder { display: grid; gap: 8px; }
-input[type='search'] { min-height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunken); color: var(--text); font: inherit; }
+input[type='search'], .card input { min-height: 48px; padding: 0 12px; border: 1px solid var(--line); border-radius: var(--round); background: var(--sunken); color: var(--text); font: inherit; }
 #find-results { display: grid; gap: 4px; max-height: 264px; overflow-y: auto; }
 #find-results button { justify-content: flex-start; flex: none; font-weight: 500; }
 .panel .line { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
