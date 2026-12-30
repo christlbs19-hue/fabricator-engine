@@ -82,7 +82,7 @@ export function placeTool({ id, part = null, free, own }) {
       const other = spot.picture?.real || part !== null && part === spot.part ? null : otherSide(spot);
       this.spots = { this: { ...spot, snap }, other: other && { ...other, snap } };
       // A caster rolls on the floor, so tapping the top of a plate means under it.
-      this.values.side = other && this.card?.moves?.ball && spot.face.normal[2] > 0.9 ? 'other' : 'this';
+      this.values.side = this.spots.other && this.card?.moves?.ball && spot.face.normal[2] > 0.9 ? 'other' : 'this';
       return this.sitOn(this.spots[this.values.side]);
     },
     sitOn(spot) {

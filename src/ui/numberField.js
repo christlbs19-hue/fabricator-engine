@@ -5,6 +5,7 @@
 import { calculate, isSum } from './sums.js';
 
 const KEYS = [['+', 'plus'], ['−', 'minus'], ['×', 'times'], ['÷', 'divided by'], ['( )', 'bracket']];
+const MOST = 10_000; // 10 m: a slip of the finger like 1e9 would break the picture
 const count = (text, sign) => text.split(sign).length - 1;
 const tidy = (v) => Math.round(v * 1000) / 1000;
 
@@ -25,7 +26,7 @@ export function numberField({ label, id = label, unit = 'mm', value, step = 1, m
   let current = value;
   const show = () => { input.value = String(tidy(current)); };
   const change = (v) => {
-    current = Math.max(min, tidy(v));
+    current = Math.min(MOST, Math.max(min, -MOST, tidy(v)));
     say('');
     show();
     onChange(current);
@@ -63,6 +64,7 @@ export function numberField({ label, id = label, unit = 'mm', value, step = 1, m
     const typed = calculate(input.value);
     if (typed === null) say(input.value.trim() ? 'Can’t read this yet' : '', true);
     else if (typed < min) say(`Must be at least ${min}`, true);
+    else if (Math.abs(typed) > MOST) say(`Must be at most ${MOST}`, true);
     else {
       current = tidy(typed);
       say(isSum(input.value) ? `= ${current}` : '');

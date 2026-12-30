@@ -235,6 +235,22 @@ test('trying things out uses up no numbers, and a new servo stands on the floor'
   assert.equal(place.at[2], 0);
 });
 
+test('every real part can be put on the bare floor, and on a plate', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 200, depth: 200, height: 5 });
+  const floor = { hit: { point: [50, 20, 0], normal: [0, 0, 1] }, face: { kind: 'flat', centre: [0, 0, 0], normal: [0, 0, 1] }, picture: null, part: null, eye: [0, -200, 300] };
+  const plate = spotOn(m, 1, top(m.describe(m.part(1))), [20, 10, 5]);
+  for (const { id } of PARTS) {
+    for (const spot of [floor, plate]) {
+      const tool = placeTool({ id, free: { point: [0, 0, 0], normal: [0, 0, 1] } });
+      assert.ok(tool.useSpot(spot, 1), id);
+      const { place, on } = tool.step();
+      assert.ok(Object.values(place).flat().every(Number.isFinite), id);
+      assert.equal(on, spot === floor ? undefined : 1, id);
+    }
+  }
+});
+
 test('what fits: every offer really goes on the shaft or into the holes', () => {
   assert.deepEqual(fitsOn(partOf('motor-tt')).slice(0, 1), ['wheel-65']);
   assert.ok(fitsOn(partOf('servo-sg90')).includes('horn-micro'));

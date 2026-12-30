@@ -52,7 +52,7 @@ export function goalFor(card, { hit, face, picture, eye, snap = 1 }) {
     const goal = { point: face.centre, normal: face.normal };
     const [x, y] = toFrame(goalFrame(goal), hit.point);
     const lying = card.puts.findIndex((p) => p.name === 'Lying');
-    if (card.motor?.type === 'dc' && lying >= 0 && Math.abs(face.normal[2]) > 0.9) {
+    if (face.size && card.motor?.type === 'dc' && lying >= 0 && Math.abs(face.normal[2]) > 0.9) {
       return { goal, put: lying, across: rounded(x, snap), up: rounded(y, snap), ...atEdge(card, card.puts[lying], goal, face.size, [x, y], snap) };
     }
     return pick(goal, (p) => !isAxis(p) || p.into, { across: rounded(x, snap), up: rounded(y, snap) });
@@ -101,7 +101,7 @@ function atEdge(card, put, goal, size, tapped, snap) {
 
 /** The other side of a plate, seen from this spot: the same kind of spot, or null. */
 export function otherSide({ hit, face, picture, ...spot }) {
-  if (face?.kind !== 'flat') return null;
+  if (face?.kind !== 'flat' || !picture) return null; // the floor has no other side
   const through = (f) => dot(sub(face.centre, f.centre), face.normal);
   const under = (f) => {
     const frame = goalFrame({ point: f.centre, normal: f.normal });
