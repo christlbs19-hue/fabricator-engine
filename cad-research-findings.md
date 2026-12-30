@@ -10,7 +10,7 @@ Input: `cad-ux-research.md` ("the file"). Research only: no app code was changed
 
 ## 1. The 10 most important findings
 
-1. **Our app accepts a broken shape.** [SOURCED, measured] On a box with 2 mm walls, rounding an outer corner by 7 mm or more gives an unsound solid, and the bigger the rounding, the more material is wrong. The app accepts it as if it worked. This is a bug.
+1. **Our app accepts a broken shape.** [SOURCED, measured] On a box with 2 mm walls, rounding an outer corner by 7 mm or more gives an unsound solid, and the bigger the rounding, the more material is wrong. The app accepts it as if it worked. This was a bug, and it is fixed (change 1 in section 8): sizes up to 6.8 mm fit there.
 2. **We can tell people the largest size that fits.** [SOURCED, measured] Finding it took 0.07 to 0.5 seconds. Today the app only says "Try a smaller one".
 3. **Knowing which mode you are in is a real problem in Plasticity.** [SOURCED] One new user said working out the current and the needed mode was a big part of the difficulty ([Hacker News][hn]).
 4. **"Select first, then get the likely tool" is the right pattern, and we have it.** [SOURCED] Plasticity ([preferences][pref]) and Shapr3D ([adaptive UI][s-adapt]) both work this way.

@@ -71,6 +71,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `modeler.js` | The modelling itself: parts, steps, undo, files. No screen, so tests can use it |
 | `combine.js`, `symmetry.js` | Safe join and cut; mirror planes and comparing two sides |
 | `shapes.js`, `pattern.js` | The flat shapes you can draw, and where repeated copies go |
+| `largest.js` | Finds the largest size that fits, for helpful messages |
 | `unround.js` | Takes rounded edges off and puts them back, for slopes |
 | `strengthTest.js`, `strengthView.js` | “Test strength”: steps, numbers and the stress map |
 | `path.js`, `walls.js` | Rounded paths and whether a pipe fits; finding outer walls |

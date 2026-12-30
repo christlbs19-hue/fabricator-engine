@@ -129,7 +129,7 @@ async function tryTool() {
     if (tool !== mine) return;
     scene.clearPreview();
     panel.setReady(false);
-    panel.fail(error.message);
+    panel.fail(error.message, error.fits);
   }
 }
 
@@ -142,7 +142,7 @@ async function finishTool() {
     else openTool(null);
     return true;
   }
-  return change('commit', { step }, (message) => panel.fail(message));
+  return change('commit', { step }, (message, fits) => panel.fail(message, fits));
 }
 
 /** Everything that changes the model comes through here. */
@@ -158,7 +158,7 @@ async function change(what, extra, onError = say) {
     return true;
   } catch (error) {
     scene.clearPreview();
-    onError(error.message);
+    onError(error.message, error.fits);
     return false;
   } finally {
     working = false;

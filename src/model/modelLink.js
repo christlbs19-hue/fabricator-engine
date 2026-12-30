@@ -39,10 +39,10 @@ export class ModelLink {
     this.worker.postMessage(this.current.message);
   }
 
-  finish({ answer, error }) {
+  finish({ answer, error, fits }) {
     const { current } = this;
     this.current = null;
-    if (error) current?.reject(new Error(error));
+    if (error) current?.reject(Object.assign(new Error(error), { fits }));
     else current?.resolve(answer);
     this.next();
   }

@@ -11,9 +11,16 @@ export class ToolPanel {
     this.onChange = onChange;
     this.snap = snap;
     this.fields = new Map();
+    this.fits = null; // the value the "Use …" button fills in
+    el('tool-fits').addEventListener('click', () => {
+      const { tool: { limit }, fits } = this;
+      this.fields.get(limit).set(fits);
+      this.onChange(limit, fits);
+    });
   }
 
   show(tool) {
+    this.tool = tool;
     el('tool').hidden = !tool;
     this.fields.clear();
     el('tool-inputs').replaceChildren(); // two fields with the same name would mix up their labels
@@ -56,8 +63,13 @@ export class ToolPanel {
     el('done').disabled = !ready;
   }
 
-  fail(message) {
+  /** fits: a value that would work, for the tool's "limit" field. */
+  fail(message, fits = null) {
     el('tool-error').textContent = message ?? '';
     el('tool-error').hidden = !message;
+    const field = message && fits !== null && this.tool?.fields.find((f) => f.key === this.tool.limit);
+    this.fits = fits;
+    el('tool-fits').hidden = !field;
+    if (field) el('tool-fits').textContent = `Use ${Math.abs(fits)} ${field.unit ?? 'mm'}`;
   }
 }

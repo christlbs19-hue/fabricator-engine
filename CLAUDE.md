@@ -24,6 +24,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Robot parts: repeat, hollow out, spin, overlap, measure, slots, polygons (done)
    - Curved shapes: path (pipe, rail), blend, sloped walls (done)
    - Strength test for own parts, and slopes next to rounded or bevelled edges (**built, waiting for my tablet check**)
+   - Sizes that break a shape are refused, and the page offers the largest that fits (**built, waiting for my tablet check**)
+   - Ideas and their ranking: `cad-research-findings.md`
    - Next: own parts on the robot (own shin or thigh on the hexapod, with real weight and forces)
    - Later: curved surfaces
 6. Export: 3D-print files, PCB files, parts list
@@ -162,6 +164,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **A pipe that folds into itself looks fine to the engine** (sound, expected volume). Only the
   geometry checks in `src/model/path.js` find it.
 - **Sloping a wall together with a hole in it can fail.** Holes and pockets are left out (`walls.js`).
+- **The engine rounds right through thin walls** and returns a broken solid with a believable
+  volume. Always check with `isSound()`, not only by volume.
+- **Largest size that fits** (`largest.js`): found by trying, about ten times, and remembered
+  while a finger drags. Only offer a size that was really tried.
 - **The engine can't slope a wall with a rounded edge, or a full cylinder.** `unround.js` takes
   rounds and bevels off, tilts, and puts them back; it checks itself by volume. Cylinders get a
   ring cut off. Still impossible: slot-shaped walls, and some parts with every edge rounded.

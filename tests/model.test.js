@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { loadCad } from '../src/cad/loadCad.js';
 import { GROUND, linesCross, Modeler } from '../src/model/modeler.js';
+import { largestThatFits } from '../src/model/largest.js';
 import { flatFrame } from '../src/model/vec.js';
 
 const cad = await loadCad();
@@ -89,8 +90,48 @@ test('model: rounding and bevelling edges, and a clear message if it does not fi
   near(volume(bevel), 24000 - (4 * 4 / 2) * 10, 'bevel');
   const before = volume(round);
   assert.throws(() => round.commit({ type: 'edges', part: 1, edges: [round.parts[0].shape.edges[0].hashCode], style: 'round', size: 300 }),
-    /smaller/);
+    /largest that fits here is/);
   near(volume(round), before, 'a failed step must change nothing');
+});
+
+test('model: a size that breaks the shape is refused, and the message says what fits', () => {
+  // An open box with 2 mm walls: a big rounding on an outer corner cuts through the wall.
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 80, depth: 60, height: 30 });
+  m.commit({ type: 'shell', part: 1, face: face(m, 1, looks(0, 0, 1)).id, thickness: 2 });
+  const before = volume(m);
+  const [corner] = edgesWhere(m, (ends) => ends.every((p) => Math.abs(p[0]) === 40 && Math.abs(p[1]) === 30) && ends[0][2] !== ends[1][2]);
+  const why = (step) => {
+    try {
+      m.preview({ part: 1, ...step });
+    } catch (error) {
+      return error;
+    }
+    return assert.fail(`accepted ${JSON.stringify(step)}`);
+  };
+  // Where the cut meets the inner corner: (√2 − 1) r = 2√2 for a rounding, s / √2 = 2√2 for a bevel.
+  for (const [style, breaks] of [['round', 2 * Math.SQRT2 / (Math.SQRT2 - 1)], ['bevel', 4]]) {
+    for (const size of [7, 8, 20, 29.9, 45]) {
+      const { fits, message } = why({ type: 'edges', edges: [corner], style, size });
+      assert.ok(fits < breaks && fits > breaks - 0.21, `${style} ${size}: ${fits}`);
+      assert.match(message, new RegExp(`largest that fits here is ${fits} mm`));
+      m.preview({ type: 'edges', part: 1, edges: [corner], style, size: fits });
+    }
+  }
+  assert.match(why({ type: 'push', face: face(m, 1, looks(0, 0, -1)).id, distance: -40 }).message, /in at most 29\.9 mm/);
+  assert.equal(why({ type: 'push', face: face(m, 1, looks(0, 0, -1)).id, distance: -40 }).fits, -29.9);
+  near(volume(m), before, 'nothing changed');
+});
+
+test('largest size: careful with small, impossible and slow cases', () => {
+  const upTo = (limit) => (size) => size <= limit;
+  assert.deepEqual(largestThatFits(0.1, 45, upTo(6.75)), { size: 6.7, exact: true });
+  assert.deepEqual(largestThatFits(0.1, 6.75, upTo(6.7)), { size: 6.7, exact: true });
+  assert.equal(largestThatFits(0.1, 45, upTo(0)), null);
+  assert.equal(largestThatFits(0.2, 0.2, upTo(0.1)), null);
+  let time = 0;
+  const slow = largestThatFits(0.1, 100, upTo(60), () => (time += 900));
+  assert.ok(!slow.exact && slow.size <= 60 && slow.size > 0.1, JSON.stringify(slow));
 });
 
 test('model: drawings on the ground and on a slanted or side face', () => {
@@ -394,7 +435,7 @@ test('shell: walls of the right thickness, and a clear message if they do not fi
   const m = plate();
   const top = () => face(m, 1, looks(0, 0, 1)).id;
   for (const thickness of [6, 19, 25, 500]) {
-    assert.throws(() => m.commit({ type: 'shell', part: 1, face: top(), thickness: thickness + 5 }), /thinner/, `${thickness}`);
+    assert.throws(() => m.commit({ type: 'shell', part: 1, face: top(), thickness: thickness + 5 }), /at most 9\.9 mm/, `${thickness}`);
   }
   m.commit({ type: 'shell', part: 1, face: top(), thickness: 2 });
   near(volume(m), 24000 - 56 * 36 * 8, 'open box');

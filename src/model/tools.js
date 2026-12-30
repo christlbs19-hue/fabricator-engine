@@ -5,6 +5,7 @@
 //   choices: [{ key, label, options }]   a row of buttons
 //   fields:  [{ key, label, unit, min, step }]   numbers you can type
 //   step():  the step to do, or null while there is nothing to do yet
+//   limit:   the key of the field that can be too big; then the page offers what does fit
 // "values" holds the numbers. The page changes them and asks for step() again.
 
 import { centreOf } from './shapes.js';
@@ -45,6 +46,7 @@ export function pushTool(part, face) {
     title: round ? (face.hole ? 'Hole size' : 'Post size') : 'Push or pull',
     note: round ? 'Drag the arrow, or type the diameter.' : 'Drag the arrow. Out adds material, in removes it.',
     // For round faces people think in diameters, not in how far the surface moves.
+    limit: round ? null : 'distance',
     values: round ? { diameter: face.diameter } : { distance: 0 },
     fields: [round ? { key: 'diameter', label: 'Diameter', min: 0.2 } : { key: 'distance', label: 'Distance' }],
     get distance() {
@@ -84,6 +86,7 @@ export function edgeTool(part, edges, picture) {
     note: 'Drag the arrow. Tap more edges of this part to do them together.',
     edges,
     part,
+    limit: 'size',
     values: { style: 'round', size: 0 },
     choices: [{ key: 'style', label: 'Kind', options: [['round', 'Round'], ['bevel', 'Bevel']] }],
     fields: [{ key: 'size', label: 'Size', min: 0 }],
@@ -224,6 +227,7 @@ export function slopeTool(part, face) {
     title: 'Slope walls',
     note: 'Tilts upright walls inward towards the top. Holes stay straight. ± tilts the other way.',
     hidesChoice: true,
+    limit: 'angle',
     values: { which: 'one', stays: 'bottom', angle: 3 },
     choices: [
       { key: 'which', label: 'Which walls', options: [['one', 'This wall'], ['all', 'All outer walls']] },
@@ -242,6 +246,7 @@ export function shellTool(part, face) {
     title: 'Hollow out',
     note: 'The chosen face becomes the opening. The outside keeps its size.',
     hidesChoice: true, // or the orange face would cover the opening
+    limit: 'thickness',
     values: { thickness: 2 },
     fields: [{ key: 'thickness', label: 'Wall thickness', min: 0.2 }],
     step() { return { type: 'shell', part, face, ...this.values }; },

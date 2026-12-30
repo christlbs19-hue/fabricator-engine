@@ -13,6 +13,7 @@
 // needs the old one.
 
 import { cut, isSound, join, joinHalves, overlap, withoutSeams } from './combine.js';
+import { largestThatFits } from './largest.js';
 import { describe, describeFace } from './describe.js';
 import { PathError, roundedPath } from './path.js';
 import { roundAgain, squareOff, tilt } from './unround.js';
@@ -38,7 +39,26 @@ const PLAIN_ERRORS = {
 };
 
 /** An error with a message that is meant for the person, not for the programmer. */
-export class ModelError extends Error {}
+export class ModelError extends Error {
+  /** fits: the largest value that does work, if we know it. The page offers it as a button. */
+  constructor(message, { fits, ...options } = {}) {
+    super(message, options);
+    this.fits = fits;
+  }
+}
+
+/** Steps with one size that can be too big. least: the smallest one worth trying, in mm. */
+const LIMITS = {
+  edges: {
+    key: 'size',
+    least: 0.1,
+    most: (size) => `The largest that fits here is ${size} mm.`,
+    none: ({ edges }) => (edges.length > 1 ? 'These edges can’t be done together. Try fewer at once.'
+      : 'This edge can’t be rounded or bevelled, because of the shapes around it.'),
+  },
+  shell: { key: 'thickness', least: 0.2, most: (size) => `Walls can be at most ${size} mm thick here.` },
+  push: { key: 'distance', least: 0.1, most: (size, { distance }) => `This face can go ${distance < 0 ? 'in' : 'out'} at most ${size} mm.` },
+};
 
 export class Modeler {
   constructor(cad) {
@@ -48,6 +68,7 @@ export class Modeler {
     this.future = [];
     this.nextId = 1;
     this.tried = null;
+    this.lastLimit = null; // see withLimit()
     this.shapes = new Set();
   }
 
@@ -103,6 +124,46 @@ export class Modeler {
   }
 
   run(step) {
+    try {
+      return this.attempt(step);
+    } catch (error) {
+      throw this.withLimit(step, error);
+    }
+  }
+
+  /** If a size was too big: a better error, that says which size does fit. */
+  withLimit(step, error) {
+    const limit = LIMITS[step.type];
+    const wanted = step[limit?.key];
+    const part = this.parts.find((p) => p.id === step.part);
+    if (!limit || !part) return error;
+    // For a hole or post people think in diameters, and do_push() already explains those.
+    if (step.type === 'push' && part.shape.faces.find((f) => f.hashCode === step.face)?.geomType !== 'PLANE') return error;
+    const sign = Math.sign(wanted);
+    // While a finger drags on, the same question comes many times. Search only once.
+    const question = JSON.stringify({ ...step, [limit.key]: sign });
+    const { lastLimit: last } = this;
+    if (last?.parts !== this.parts || last.question !== question || last.found?.size >= Math.abs(wanted)) {
+      const [min, max] = part.shape.boundingBox.bounds;
+      const found = largestThatFits(limit.least, Math.min(Math.abs(wanted), length(sub(max, min))), (size) => {
+        try {
+          this.attempt({ ...step, [limit.key]: sign * size });
+          return true;
+        } catch {
+          return false;
+        } finally {
+          this.cleanUp();
+        }
+      });
+      this.lastLimit = { parts: this.parts, question, found };
+    }
+    const { found } = this.lastLimit;
+    if (!found) return error.cause && limit.none ? new ModelError(limit.none(step), { cause: error }) : error;
+    const text = found.exact ? limit.most(found.size, step) : `That doesn’t fit, but ${found.size} mm does.`;
+    return new ModelError(text, { fits: sign * found.size, cause: error });
+  }
+
+  attempt(step) {
     try {
       const { parts, select = null } = this[`do_${step.type}`](step);
       for (const { shape } of parts) this.shapes.add(shape);
@@ -221,6 +282,9 @@ export class Modeler {
       throw new ModelError('Only flat faces and round holes or posts can be pushed.');
     }
     const parts = this.shapeBy(part, tool, adds, mirror);
+    for (const { shape } of parts) {
+      if (!this.parts.some((p) => p.shape === shape) && this.broke(part.shape, shape)) throw new Error('broken result');
+    }
     return { parts, select: this.sameFace(parts.find((p) => p.id === id), find) };
   }
 
@@ -253,13 +317,20 @@ export class Modeler {
     return { parts: this.swap(part, this.trim(part, [...all.values()], style, size)) };
   }
 
+  /** Did a step break a shape? One that was already unsound (from a file) isn't our doing. */
+  broke(before, after) {
+    return !isSound(this.cad, after) && isSound(this.cad, before);
+  }
+
   trim(part, chosen, style, size) {
     const how = { filter: new this.cad.EdgeFinder().inList(chosen), radius: size };
     const result = style === 'round' ? part.shape.fillet(how) : part.shape.chamfer(how);
-    // With sizes that don't fit, the engine sometimes returns nonsense instead of an error.
+    // With sizes that don't fit, the engine often returns nonsense instead of an error, for
+    // example a rounding that cuts right through a thin wall. The volume alone can look fine.
     const [was, now] = [part.shape, result].map((s) => this.cad.measureVolume(s));
-    if (!(now > 0.02 * was && now < 2 * was)) throw new Error('nonsense result');
-    return result;
+    if (now > 0.02 * was && now < 2 * was && !this.broke(part.shape, result)) return result;
+    result.delete();
+    throw new Error('nonsense result');
   }
 
   /**
@@ -405,7 +476,7 @@ export class Modeler {
       else fails = middle;
     }
     const most = Math.floor(fits * 2) / 2;
-    if (most > 0) throw new ModelError(`At most ${most} degrees fits here.`);
+    if (most > 0) throw new ModelError(`At most ${most} degrees fits here.`, { fits: Math.sign(angle) * most });
     throw new ModelError('This can’t be tilted, because of the shapes around it. Try a single wall, or tilt it before you add those shapes.');
   }
 

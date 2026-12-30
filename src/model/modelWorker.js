@@ -43,6 +43,6 @@ self.onmessage = async ({ data }) => {
     self.postMessage({ answer: await ANSWERS[data.what](await ready, data) });
   } catch (error) {
     if (!(error instanceof ModelError)) console.error(error);
-    self.postMessage({ error: error instanceof ModelError ? error.message : `Something went wrong: ${error.message ?? error}` });
+    self.postMessage({ fits: error.fits, error: error instanceof ModelError ? error.message : `Something went wrong: ${error.message ?? error}` });
   }
 };
