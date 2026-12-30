@@ -7,6 +7,7 @@ import { SLIDER_RANGES } from '../parts/parts.js';
 import { setupSlider } from '../ui/slider.js';
 import { setupChoice } from '../ui/choice.js';
 import { LiveGraph } from '../ui/liveGraph.js';
+import { Recent, steadyNumber, writeSteady } from '../ui/steady.js';
 
 const el = (id) => document.getElementById(id);
 const WIRING_NOTES = {
@@ -14,6 +15,9 @@ const WIRING_NOTES = {
   separate: 'Thick wires for the motors, and an own supply for the Pico. A dip doesn’t reach it.',
 };
 const LOW_CHARGE = 0.1;
+
+const [volts, amps, motors] = [new Recent(), new Recent(), new Recent()];
+const motorVolts = steadyNumber(2);
 
 export function setupPowerPanel(robot, { onReplaceFuse }) {
   const { power } = robot;
@@ -44,11 +48,12 @@ export function setupPowerPanel(robot, { onReplaceFuse }) {
     },
     /** A few times per second. */
     showNumbers({ power: p }) {
-      el('volts').textContent = `${p.batteryVolts.toFixed(2)} V`;
-      el('amps').textContent = `${p.amps.toFixed(1)} A`;
+      // The graph shows every peak; the numbers show the average of the last second.
+      writeSteady('volts', volts.add(p.batteryVolts).average(), 2, ' V');
+      writeSteady('amps', amps.add(p.amps).average(), 1, ' A');
       el('charge-left').textContent = `${Math.ceil(p.charge * 100)}%`;
       el('charge-left').dataset.state = p.charge < LOW_CHARGE ? 'careful' : '';
-      el('motor-volts').textContent = p.fuseBlown || p.flat ? 'No power' : `${p.motorVolts.toFixed(2)} V`;
+      el('motor-volts').textContent = p.fuseBlown || p.flat ? 'No power' : `${motorVolts(motors.add(p.motorVolts).average())} V`;
       el('pico').textContent = p.picoOn ? 'On' : 'No power';
       el('pico').dataset.state = p.picoOn ? '' : 'bad';
       el('replace-fuse').hidden = !p.fuseBlown;

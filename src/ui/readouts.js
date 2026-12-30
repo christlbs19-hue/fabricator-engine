@@ -1,13 +1,14 @@
 // readouts.js — shows the live numbers. It only reads the state.
 
+import { writeSteady } from './steady.js';
+
 const el = (id) => document.getElementById(id);
 
 function showJoint(name, joint, limit) {
   el(`${name}-target`).textContent = `${joint.targetDeg.toFixed(0)}°`;
-  el(`${name}-actual`).textContent = `${joint.actualDeg.toFixed(1)}°`;
+  writeSteady(`${name}-actual`, joint.actualDeg, 1, '°');
   const used = Math.abs(joint.torque);
-  el(`${name}-torque`).textContent =
-    `${used.toFixed(2)} / ${limit.toFixed(2)} N·m${joint.atLimit ? ' LIMIT' : ''}`;
+  writeSteady(`${name}-torque`, used, 2, ` / ${limit.toFixed(2)} N·m${joint.atLimit ? ' LIMIT' : ''}`);
   el(`${name}-bar`).style.transform = `scaleX(${Math.min(used / limit, 1)})`;
   el(`${name}-readout`).classList.toggle('at-limit', joint.atLimit);
 }

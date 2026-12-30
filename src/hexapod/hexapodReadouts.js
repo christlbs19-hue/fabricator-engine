@@ -1,6 +1,11 @@
 // hexapodReadouts.js — shows the live numbers. It only reads the state.
 
+import { Recent, writeSteady } from '../ui/steady.js';
+
 const el = (id) => document.getElementById(id);
+const speeds = new Recent();
+const tilts = new Recent();
+const torques = new Recent(); // 10 readouts = 1 s = one full walking cycle
 const FOOT_WORDS = { grip: 'Grip', slip: 'Slip', air: 'Air' };
 
 /** [colour of the dot, text] */
@@ -16,15 +21,15 @@ export function showReadouts(state, warning) {
   const [color, text] = describe(state, warning);
   if (el('state').textContent !== text) el('state').textContent = text;
   el('state').dataset.state = color;
-  // "+ 0" turns a silly "-0.00" into "0.00"
-  el('real-speed').textContent = `${(Math.round(state.speed * 100) / 100 + 0).toFixed(2)} m/s`;
-  el('tilt').textContent = `${state.tiltDeg.toFixed(1)}°`;
+  writeSteady('real-speed', speeds.add(state.speed).average(), 2, ' m/s');
+  writeSteady('tilt', tilts.add(state.tiltDeg).average(), 1, '°');
 
-  const { busiest, torqueLimit } = state;
+  const { torqueLimit } = state;
+  const busiest = torques.add(state.busiest.torque, state.busiest.name).highest();
   const limited = state.motorsAtLimit.filter(Boolean).length;
   el('busiest-name').textContent = busiest.name;
-  el('busiest-torque').textContent = `${busiest.torque.toFixed(2)} / ${torqueLimit.toFixed(2)} N·m`;
-  el('busiest-bar').style.transform = `scaleX(${Math.min(busiest.torque / torqueLimit, 1)})`;
+  writeSteady('busiest-torque', busiest.value, 1, ` of ${torqueLimit.toFixed(2)} N·m`);
+  el('busiest-bar').style.transform = `scaleX(${Math.min(busiest.value / torqueLimit, 1)})`;
   el('busiest').classList.toggle('at-limit', limited > 0);
   el('limited').textContent = `${limited} of 18 motors at their limit`;
 

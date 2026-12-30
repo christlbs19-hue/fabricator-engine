@@ -8,6 +8,8 @@ import { numberField } from '../ui/numberField.js';
 const HIGH = 48;       // px, also in style.css
 const ASIDE = 16;      // px between the shape and a line beside it
 const TOO_SHORT = 14;  // px: a line that points at you says nothing
+const GLIDE = 140;     // ms
+const GLIDE_FAR = 90;  // px. Further than this it fades in instead
 const SVG = 'http://www.w3.org/2000/svg';
 const text = (v) => String(Math.round(v * 100) / 100);
 const el = (id) => document.getElementById(id);
@@ -45,7 +47,7 @@ export class SizeLabels {
     sizes.forEach((size, n) => {
       this.labels[n] ??= this.makeLabel(n);
       const label = this.labels[n];
-      if (label.size?.label !== size.label) Object.assign(label, { side: 0, spot: 0 });
+      if (label.size?.label !== size.label) Object.assign(label, { side: 0, spot: 0, was: null });
       label.size = size;
     });
     // What the labels must not cover.
@@ -104,10 +106,36 @@ export class SizeLabels {
         continue;
       }
       label.at = at;
-      button.style.transform = `translate(${Math.round(at.left)}px, ${Math.round(at.top)}px)`;
+      // Exactly on the dots of the screen: whole px would tremble next to the line, which moves smoothly.
+      const [left, top] = this.gently(label, at, hidden).map((v) => Math.round(v * devicePixelRatio) / devicePixelRatio);
+      button.style.transform = `translate(${left}px, ${top}px)`;
       if (!hidden) taken.push(at);
     }
     this.placeEditor();
+  }
+
+  /**
+   * Where to draw a label that belongs at "at". When it chooses another place, a short way is a
+   * glide, and after a long way it fades in. Otherwise the numbers seem to jump about.
+   * While you only turn the model it stays exactly at its line.
+   */
+  gently(label, at, hidden) {
+    const now = performance.now();
+    const { was } = label;
+    const place = `${label.side} ${label.spot}`;
+    label.was = hidden ? null : { left: at.left, top: at.top, place };
+    if (hidden || !was) label.glide = null;
+    else if (was.place !== place) {
+      const [dx, dy] = [was.left - at.left, was.top - at.top];
+      label.glide = null;
+      if (Math.hypot(dx, dy) < GLIDE_FAR) label.glide = { dx, dy, start: now };
+      else label.pill.animate([{ opacity: 0 }, { opacity: 1 }], 220);
+    }
+    if (!label.glide) return [at.left, at.top];
+    const left = 1 - (now - label.glide.start) / GLIDE;
+    if (left <= 0) { label.glide = null; return [at.left, at.top]; }
+    this.scene.redraw();
+    return [at.left + label.glide.dx * left, at.top + label.glide.dy * left];
   }
 
   /** The part of the picture that a box covers. */
@@ -136,8 +164,9 @@ export class SizeLabels {
       return { a, b, x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, long: Math.hypot(b.x - a.x, b.y - a.y), round: !out };
     });
     const middle = ['x', 'y'].map((k) => lines.reduce((sum, l) => sum + l[k], 0) / lines.length);
+    const spread = Math.max(...lines.map((l) => Math.hypot(l.x - middle[0], l.y - middle[1])));
     const score = (l, n) => (l.round ? -l.a.distance - l.b.distance : Math.hypot(l.x - middle[0], l.y - middle[1]) + 0.4 * (l.y - middle[1]))
-      + (n === label.side ? 10 : 0); // don't jump between two that are about as good
+      + (n === label.side ? Math.max(20, 0.35 * spread) : 0); // don't jump between two that are about as good
     label.side = lines.reduce((best, l, n) => (score(l, n) > score(lines[best], best) ? n : best), 0);
     const line = lines[label.side];
     if (line.a.behind || line.b.behind) return null;
@@ -158,8 +187,10 @@ export class SizeLabels {
       const top = Math.min(height - HIGH - 4, Math.max(4, y - HIGH / 2));
       return { left, top, right: left + w, bottom: top + HIGH };
     };
-    const free = (a) => taken.every((b) => a.right <= b.left || a.left >= b.right || a.bottom <= b.top || a.top >= b.bottom);
-    if (label.spot && free(at(label.spot)) && !free(at(0))) return at(label.spot);
+    const free = (a, room = 0) => taken.every((b) => a.right + room <= b.left || a.left - room >= b.right || a.bottom + room <= b.top || a.top - room >= b.bottom);
+    // Stay in the place it has. Go back to the best one only when there is plenty of room,
+    // or it would hop to and fro while you turn the model.
+    if (label.spot && free(at(label.spot)) && !free(at(0), 16)) return at(label.spot);
     label.spot = 0;
     for (let n = 0; n <= 40; n++) {
       if (!free(at(n))) continue;

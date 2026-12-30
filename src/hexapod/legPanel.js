@@ -5,10 +5,12 @@ import { LEG_TUBES, LEG_TUBE_RANGES } from '../parts/hexapod.js';
 import { ENOUGH } from '../stress/verdict.js';
 import { paintLegend } from '../stress/colors.js';
 import { setupSlider } from '../ui/slider.js';
+import { Recent, writeSteady } from '../ui/steady.js';
 import { setupChoice } from '../ui/choice.js';
 
 const el = (id) => document.getElementById(id);
 const MPA = 1e6;
+const recent = new Recent(12); // a bit more than one full walking cycle
 const number = (pa) => (pa < 10 * MPA ? (pa / MPA).toFixed(1) : (pa / MPA).toFixed(0));
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 
@@ -49,12 +51,14 @@ export function setupLegPanel(sim, stress, view) {
     },
     /** A few times per second. Returns a warning, or null. */
     showNumbers() {
-      const now = stress.takeRecent();
+      const latest = stress.takeRecent();
       const { worst } = stress;
-      if (now.stress > 0) { // nothing new while paused
-        const factor = limit() / now.stress;
-        el('leg-stress').textContent = `${number(now.stress)} MPa`;
-        el('leg-factor').textContent = factor > 99 ? 'Over 99' : (Math.floor(factor * 10) / 10).toFixed(1);
+      if (latest.stress > 0) { // nothing new while paused
+        const now = recent.add(latest.stress, latest.name).highest();
+        const factor = limit() / now.value;
+        writeSteady('leg-stress', now.value / MPA, now.value < 10 * MPA ? 1 : 0, ' MPa');
+        if (factor > 99) el('leg-factor').textContent = 'Over 99';
+        else writeSteady('leg-factor', factor, 1);
         el('leg-factor').dataset.state = factor < 1 ? 'bad' : factor < ENOUGH ? 'careful' : '';
         el('leg-name').textContent = capital(now.name);
       }

@@ -30,7 +30,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Undo with names, change the last step, “Edge or face?”, find a tool by goal, show one part only (**built, waiting for my tablet check**)
    - Tray/step/rim, split, remove a hole, bent sides in outlines (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
-   - Next: own parts on the robot (own shin or thigh on the hexapod, with real weight and forces)
+   - Next: own parts on the robot. Plan: `own-parts-plan.md` (waiting for approval)
    - Later: curved surfaces
 6. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
@@ -42,6 +42,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - Say honestly what works and what doesn't.
 
 ## Rules
+- Live numbers go through `src/ui/steady.js` (average or highest of the last second), or they flicker.
+  Only the graphs, stress colours and warnings show every moment.
 - Never fake motion with keyframes or by setting joint positions. Only Reset may.
 - SI units inside the code (m, kg, N·m, rad). Degrees only at the UI edge.
 - Part data lives in `src/parts/parts.js`, not in physics or rendering code.

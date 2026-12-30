@@ -3,6 +3,7 @@
 import '../style.css';
 import { loadMujoco } from '../physics/loadMujoco.js';
 import { setupHoldButtons } from '../ui/holdButtons.js';
+import { Recent, writeSteady } from '../ui/steady.js';
 import { putIcons } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
 import { WiredRobot } from './wiredRobot.js';
@@ -15,6 +16,8 @@ import { setupTabs } from '../ui/tabs.js';
 import { libraries, programs, loadCode, saveCode } from './programs.js';
 
 putIcons();
+const speeds = new Recent();
+const tilts = new Recent();
 
 const PHYSICS_CHUNK = 0.001; // s
 const MAX_CATCH_UP = 0.05;   // s
@@ -194,8 +197,8 @@ async function start() {
       el('led').textContent = led ? 'On' : 'Off';
       el('motors-on').textContent = `${count(state.motorsOn)} of 18`;
       el('limited').textContent = count(state.motorsAtLimit);
-      el('real-speed').textContent = `${(Math.round(state.speed * 100) / 100 + 0).toFixed(2)} m/s`;
-      el('tilt').textContent = `${state.tiltDeg.toFixed(1)}°`;
+      writeSteady('real-speed', speeds.add(state.speed).average(), 2, ' m/s');
+      writeSteady('tilt', tilts.add(state.tiltDeg).average(), 1, '°');
       el('fps').textContent = Math.round(frames / sinceReadout);
       powerPanel.showNumbers(state);
       showStatus();
