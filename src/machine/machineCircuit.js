@@ -20,7 +20,11 @@ const DRIVES = new Set(['motor', 'servo', 'stepper', 'solenoid']);
 export const canLink = (part) => DRIVES.has(part.type) || Boolean(PARTS[part.type].senses) || part.type === 'potentiometer';
 
 /** What a real part is in a circuit: 'servo', 'distanceSound', … or null. */
-export const roleOf = (id) => { const { circuit } = partOf(id); return circuit && PARTS[circuit] && canLink({ type: circuit }) ? circuit : null; };
+export function roleOf(id) {
+  const { circuit, motor } = partOf(id);
+  if (!circuit || !PARTS[circuit] || !canLink({ type: circuit })) return null;
+  return DRIVES.has(circuit) && !motor ? null : circuit; // a fan or pump turns nothing here
+}
 
 /**
  * Which part of the circuit is which part of the machine? Yours count first (links: { M1: 5 }, or

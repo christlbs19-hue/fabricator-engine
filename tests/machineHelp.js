@@ -62,7 +62,9 @@ export function car() {
     const outer = [false, true].map((o) => b.shaftOf(m, o)).sort((p, q) => Math.abs(q.point[1]) - Math.abs(p.point[1]))[0];
     return b.on('wheel-65', outer);
   });
-  const caster = b.on('caster-ball', { point: [45, 0, 45], normal: [0, 0, -1] });
+  // A block between, so that the ball reaches the floor when the plate is level
+  b.plate(30, 24, 22, { at: [45, 0, 23] });
+  const caster = b.on('caster-ball', { point: [45, 0, 23], normal: [0, 0, -1] });
   return { b, plate, motors, wheels, caster };
 }
 
@@ -134,6 +136,7 @@ export async function runMachine(machine, seconds, each) {
   try {
     // First the Pico has to start; the page doesn't wait for that either, but here time should be exact
     if (hasPico) {
+      sim.advance(0.03, (dt) => machine.step(dt)); // a real one needs a moment too, until every board has power
       for (let i = 0; i < 4000 && ![...runs.runs.values()].some((r) => r.started); i++) { await runs.goOn(electric, electric.solver.time + SLICE); electric.solver.runTo(electric.solver.time + 1e-6); await new Promise((ok) => { setTimeout(ok, 2); }); }
     }
     const start = sim.time;

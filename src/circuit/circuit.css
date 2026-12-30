@@ -64,9 +64,6 @@ main[data-page='build'] :is(.only-board, .only-diagram, .not-build),
 main[data-page='diagram'] :is(.only-build, .only-board),
 main[data-page='board'] :is(.only-build, .only-diagram) { display: none !important; }
 
-.state { margin: 0; padding: 10px 12px; border-radius: var(--round); background: var(--sunken); border: 1px solid var(--line); }
-.state[data-state='good'] { border-color: var(--good); }
-.state[data-state='bad'] { border-color: var(--bad); }
 .tick { display: flex; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; }
 .tick input { width: 22px; height: 22px; accent-color: var(--accent); }
 .tips { margin: 0; padding-left: 18px; display: grid; gap: 8px; color: var(--muted); }

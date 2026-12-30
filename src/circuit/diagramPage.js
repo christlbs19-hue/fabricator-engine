@@ -8,15 +8,9 @@ import { kicadSchematic } from './kicadSchematic.js';
 import { advice, shoppingList, toCsv } from './partsList.js';
 import { PARTS, labelOf } from './parts.js';
 import { toSpice } from './spice.js';
+import { arranger } from './arranger.js';
 
 const el = (id) => document.getElementById(id);
-let elk = null;
-/** The library that arranges diagrams is large, so it comes only when it is needed. */
-export async function arranger() {
-  elk ??= import('elkjs/lib/elk.bundled.js').then(({ default: ELK }) => new ELK());
-  try { return await elk; } catch (error) { elk = null; throw new Error('The arranging part couldn’t load. Check the internet connection and try again.', { cause: error }); }
-}
-
 /** page: { circuit(), fileName(), flash(text), choose(partId) } */
 export function setupDiagram(page) {
   let sheet = null;

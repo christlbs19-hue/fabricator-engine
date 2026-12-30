@@ -124,7 +124,11 @@ button {
   min-height: 48px; padding: 0 14px; border: 1px solid transparent; border-radius: var(--round);
   background: var(--raised); color: var(--text); font: inherit; font-weight: 600; cursor: pointer;
 }
-button:active, button.held { background: var(--pressed); }
+a.button {
+  display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 0 14px;
+  border-radius: var(--round); background: var(--raised); font-weight: 600; text-decoration: none;
+}
+button:active, button.held, a.button:active { background: var(--pressed); }
 button:disabled { opacity: 0.45; cursor: default; }
 button.primary { background: var(--accent); color: var(--on-accent); }
 button.primary:active { background: #d67c29; }
@@ -288,6 +292,9 @@ input[type='range']::-moz-range-thumb { width: 20px; height: 20px; border: 3px s
 .tabs button:hover { background: none; color: var(--text); }
 
 select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-radius: var(--round); padding: 0 10px; background: var(--raised); color: inherit; font: inherit; font-weight: 600; }
+.state { margin: 0; padding: 10px 12px; border-radius: var(--round); background: var(--sunken); border: 1px solid var(--line); }
+.state[data-state='good'] { border-color: var(--good); }
+.state[data-state='bad'] { border-color: var(--bad); }
 .picker { grid-template-columns: auto 1fr; gap: 12px; align-items: center; }
 
 /* ---- Motors and feet ---- */

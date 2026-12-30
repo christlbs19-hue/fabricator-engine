@@ -159,7 +159,7 @@ export function endSwitch(p) {
  *   high, low: { volts, ohms } lost on the way to plus and to minus
  */
 export function driverBoard({ pins, inputs, halves, plus, minus, least, high, low, draws = 0.01, five }) {
-  const chip = logicChip({ inputs: inputs.map((i) => i.pin), outputs: [], high: plus, low: minus, least, most: 46, switches: 1.6, logic: (levels) => { state = levels; return []; } });
+  const chip = logicChip({ inputs: inputs.map((i) => i.pin), outputs: [], high: plus, low: minus, least, most: 46, switches: 1.6, rest: 3e-3, logic: (levels) => { state = levels; return []; } });
   let state = inputs.map(() => false);
   let before = '';
   const inside = {
@@ -167,7 +167,7 @@ export function driverBoard({ pins, inputs, halves, plus, minus, least, high, lo
       chip.stamp(s);
       s.g(plus, minus, chip.powered ? draws / 7 : OFF);
       if (five) s.g(five, minus, 1e-3); // the little light on the board
-      for (const { pin, pulled } of inputs) if (pulled) s.source(pin, minus, chip.powered ? 5 : 0, 10e3);
+      for (const { pin, pulled } of inputs) if (pulled) s.source(pin, minus, chip.powered ? 3.3 : 0, 10e3); // open is high, as TTL inputs are
       for (const { out, up, down } of halves) {
         if (chip.powered && up(state)) s.source(out, plus, -high.volts, high.ohms);
         else if (chip.powered && down(state)) s.source(out, minus, low.volts, low.ohms);
@@ -219,7 +219,7 @@ export function converter(volts, { most, share = 0.88 }) {
 
 /** A coil that pulls its core in. share: how much of its full current flows. */
 export function solenoid({ ohms, volts }) {
-  const coil = inductor(() => 0.02, () => ohms);
+  const coil = inductor(() => 0.02, () => ohms, (0.01 * volts) / ohms);
   return {
     memories: coil.memories,
     get share() { return Math.min(1, Math.abs(coil.flow.now) / (volts / ohms)); },
@@ -233,7 +233,7 @@ export function solenoid({ ohms, volts }) {
  * back: V per rad/s that each coil makes when the shaft turns.
  */
 export function stepper({ ohms, henry, amps, steps }) {
-  const coils = [inductor(() => henry, () => ohms), inductor(() => henry, () => ohms)];
+  const coils = [0, 1].map(() => inductor(() => henry, () => ohms, 0.005 * amps));
   const both = together(4, [{ device: coils[0], on: [0, 1] }, { device: coils[1], on: [2, 3] }]);
   const device = Object.assign(both, {
     turned: 0, // rad of the shaft, all steps together

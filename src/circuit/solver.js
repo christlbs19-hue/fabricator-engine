@@ -74,7 +74,7 @@ export class Solver {
    */
   learn(bend) {
     if (bend > 1) this.start = TINY;
-    else if (bend < 0.3) this.start = Math.min(100 * TINY, this.start * 1.3);
+    else if (bend < 0.3) this.start = Math.min(300 * TINY, this.start * 1.3);
     this.second = false;
   }
 

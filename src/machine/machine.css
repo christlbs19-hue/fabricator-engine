@@ -21,3 +21,9 @@ main.machine .panel > * + * { margin-top: 0; }
 main.machine #flash { bottom: 84px; }
 @media (orientation: portrait) { main.machine { grid-template-rows: 54% minmax(0, 1fr); } }
 @media (max-width: 560px) { main.machine #flash { bottom: 116px; } main.machine:has(#pad:not([hidden])) .view-buttons { bottom: 62px; } }
+#problems { padding-left: 20px; color: var(--careful); }
+#circuit-notes { padding-left: 20px; }
+#links { gap: 10px; }
+#links .picker { grid-template-columns: 1fr; gap: 4px; justify-items: stretch; }
+#circuit-name { overflow-wrap: anywhere; }
+#feels > div { display: grid; }

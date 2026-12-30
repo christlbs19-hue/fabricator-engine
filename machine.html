@@ -16,6 +16,8 @@
           <div><dt>Weight</dt><dd id="weight">–</dd></div>
           <div id="speed-box"><dt>Speed</dt><dd id="speed">–</dd></div>
           <div><dt>Current</dt><dd id="amps">–</dd></div>
+          <div id="volts-box" hidden><dt>Battery</dt><dd id="volts">–</dd></div>
+          <div id="pace-box" hidden><dt>Slow motion</dt><dd id="pace">–</dd></div>
         </dl>
         <div class="corner-buttons">
           <button id="play" aria-label="Pause" data-icon="pause"></button>
@@ -37,6 +39,7 @@
       <section class="panel">
         <div class="tabs" role="tablist" aria-label="Parts of this page">
           <button role="tab" aria-controls="tab-move">Move</button>
+          <button role="tab" aria-controls="tab-program">Program</button>
           <button role="tab" aria-controls="tab-joints">Joints</button>
           <button role="tab" aria-controls="tab-world">World</button>
         </div>
@@ -44,9 +47,62 @@
         <div id="tab-move" role="tabpanel" aria-label="Move">
           <p class="status" id="state" role="status">–</p>
           <ul id="notes" class="note" hidden></ul>
+          <p class="note" id="driven-note" hidden>The circuit drives. To use the sliders, choose “By hand” under Program.</p>
           <section id="motors"></section>
           <p class="note" id="no-motors" hidden>Nothing drives this machine yet. Add a servo or a motor on the <a href="./model.html">Model page</a>, under “Real part”.</p>
           <p class="note">Drag the machine with a finger to pull at it. Drag next to it to look around. Nothing here is animated: if a motor is too weak, it doesn’t move.</p>
+        </div>
+
+        <div id="tab-program" role="tabpanel" aria-label="Program" hidden>
+          <section id="no-circuit">
+            <h2>Let a program drive it</h2>
+            <p class="note" id="make-why"></p>
+            <button id="make-circuit" class="primary" data-icon="circuit">Make the circuit</button>
+            <label class="picker">Or one of yours <select id="pick-circuit"></select></label>
+          </section>
+          <div id="has-circuit" class="stack" hidden>
+            <section>
+              <h2 id="circuit-name"></h2>
+              <ul id="problems" class="note" role="status" hidden></ul>
+              <ul id="circuit-notes" class="note" hidden></ul>
+              <div id="who" class="choice" role="radiogroup" aria-label="Who drives"></div>
+            </section>
+            <section id="pico" hidden>
+              <div class="toolbar three">
+                <button id="pico-run" data-icon="play" class="primary">Run</button>
+                <button id="pico-stop" data-icon="stop">Stop</button>
+                <button id="indent">Indent</button>
+              </div>
+              <p class="state" id="pico-state" role="status"></p>
+              <pre id="pico-messages" class="messages" tabindex="0" aria-label="Messages of the program" hidden></pre>
+              <div class="editor">
+                <pre id="line-numbers" aria-hidden="true"></pre>
+                <div class="code-area">
+                  <pre id="code-colors" aria-hidden="true"></pre>
+                  <textarea id="code" aria-label="Python program" spellcheck="false" autocapitalize="off"
+                            autocomplete="off" autocorrect="off" wrap="off"></textarea>
+                </div>
+              </div>
+              <button id="pico-files" data-icon="save">Files for a real Pico</button>
+            </section>
+            <section id="controls-box" hidden>
+              <h2>Buttons and knobs of the circuit</h2>
+              <div id="circuit-controls" class="rows"></div>
+            </section>
+            <section id="feels-box" hidden>
+              <h2>What the sensors feel</h2>
+              <dl id="feels" class="facts"></dl>
+            </section>
+            <section id="links-box">
+              <h2>What belongs together</h2>
+              <div id="links" class="rows"></div>
+              <p class="note">On the left the part in the circuit, on the right the one on your machine.</p>
+            </section>
+            <div class="toolbar">
+              <a id="open-circuit" class="button" href="./circuit.html">Open the circuit</a>
+              <button id="other-circuit">Use another one</button>
+            </div>
+          </div>
         </div>
 
         <div id="tab-joints" role="tabpanel" aria-label="Joints" hidden>

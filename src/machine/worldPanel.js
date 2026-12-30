@@ -1,5 +1,6 @@
 // worldPanel.js — the world around the machine: how it stands, the floor, things to lift and hit.
 
+import { spotOf } from '../library/place.js';
 import { MATERIALS } from '../parts/materials.js';
 import { fillChoice } from '../ui/choice.js';
 import { setupSlider } from '../ui/slider.js';
@@ -13,8 +14,19 @@ export const THINGS = {
   heavy: { name: 'Weight 500 g', kind: 'rod', size: [38, 38, 56], grams: 500, color: 0x7f8894 },
   ball: { name: 'Ball', kind: 'ball', size: [40, 40, 40], grams: 3, color: 0xe8ecf1 },
   wall: { name: 'Wall', kind: 'box', size: [12, 400, 120], grams: 1000, still: true, color: 0x59636f },
+  line: { name: 'Line to follow', kind: 'line', size: [900, 600], radius: 180, thick: 20, still: true },
   step: { name: 'Low step', kind: 'box', size: [200, 400, 10], grams: 1000, still: true, color: 0x59636f },
 };
+
+/** Under the line sensors, so that the machine stands on it. Without them: under its middle. */
+function placeLine(line, sim, wheels, box) {
+  const eyes = sim.assembled.pieces.filter((p) => p.half === 'still' && p.card?.sensor?.type === 'line').map((p) => spotOf(p.place, p.card.sensor.at));
+  const at = [0, 1].map((i) => (eyes.length ? eyes.reduce((s, e) => s + e[i], 0) / eyes.length : (box.min[i] + box.max[i]) / 2));
+  const along = wheels && Math.abs(wheels.ahead[1]) > 0.5 ? 1 : 0;
+  if (along) line.size = [line.size[1], line.size[0]];
+  at[1 - along] += line.size[1 - along] / 2;
+  return at.map(Math.round);
+}
 
 /** A free place on the floor, in front of the machine or next to what is there already. */
 export function place(thing, box, things) {
@@ -41,7 +53,9 @@ export class WorldPanel {
       b.addEventListener('click', () => {
         const { name: _, ...thing } = THINGS[id];
         const number = 1 + Math.max(0, ...settings.things.map((t) => t.id));
-        settings.things.push({ ...thing, id: number, at: place(thing, this.box, settings.things) });
+        thing.size = [...thing.size];
+        const others = settings.things.filter((t) => t.kind !== 'line');
+        settings.things.push({ ...thing, id: number, at: thing.kind === 'line' ? placeLine(thing, this.sim, this.wheels, this.box) : place(thing, this.box, others) });
         onChange('things');
       });
       return b;
@@ -49,8 +63,9 @@ export class WorldPanel {
     el('clear-things').addEventListener('click', () => { settings.things.length = 0; onChange('things'); });
   }
 
-  show(sim, names) {
+  show(sim, names, wheels) {
     const { settings } = this;
+    Object.assign(this, { sim, wheels });
     const boxes = sim.assembled.pieces.map((p) => p.box);
     this.box = { min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))), max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]))) };
     el('clear-things').hidden = !settings.things.length;

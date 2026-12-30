@@ -1,0 +1,240 @@
+// makeCircuit.js — a complete circuit for a machine: a Pico, power, drivers, all motors and sensors,
+// wired up, and with a first program (starterProgram.js). Everything can be changed afterwards.
+//
+// The pins are chosen so that it also works on a real Pico:
+//   GP4, GP5     the two wires of I2C, for boards that share them
+//   GP26 to 28   the only ones that can measure a voltage
+//   PWM          pins 0–1, 2–3, … share one rhythm, so motors and servos stay in different pairs
+
+import { splitPin } from '../circuit/nets.js';
+import { PARTS } from '../circuit/parts.js';
+import { turned } from '../circuit/symbols.js';
+import { partOf } from '../library/catalogue.js';
+import { roleOf } from './machineCircuit.js';
+import { starterProgram } from './starterProgram.js';
+
+const DRIVER_PINS = [[10, 11, 12], [13, 14, 15], [6, 7, 8], [9, 0, 1]]; // the first of each can do PWM on its own
+const SERVO_PINS = [16, 17, 18, 19];
+const OTHER_PINS = [3, 2, 20, 21, 22, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 1, 0];
+const MEASURE_PINS = [26, 27, 28];
+const SERVO_AMPS = 3; // A: what one converter can give
+
+/** Which battery of the circuit is the one on the machine? n equal cells count as one battery. */
+function batteryOf(real) {
+  const cells = real.filter((p) => partOf(p.real).battery);
+  if (!cells.length) return null;
+  const all = cells.map((p) => partOf(p.real).battery.volts);
+  const same = all.every((v) => v === all[0]);
+  const volts = same && all[0] < 4 ? all.reduce((a, b) => a + b, 0) : Math.max(...all);
+  const kind = { 9: 'block', 11.1: 'lipo3', 7.4: 'lipo2', 3.7: 'lipo1', 6: 'aa4', 4.5: 'aa3', 3: 'aa2', 1.5: 'aa1' }[Math.round(volts * 10) / 10];
+  return kind ? { kind, volts } : null;
+}
+
+/**
+ * sim: the machine. wheels: from wheelsOf(), or null. nameOf(part id).
+ * Returns { circuit, links: { circuit part: machine part }, notes }.
+ */
+export function makeCircuit(sim, wheels, nameOf) {
+  const parts = [];
+  const wires = [];
+  const links = {};
+  const notes = [];
+  const used = new Set();
+  let ground = 0;
+
+  const add = (type, values = {}, machinePart = null) => {
+    const { letter } = PARTS[type];
+    const id = `${letter}${1 + parts.filter((p) => p.id.replace(/\d+$/, '') === letter).length}`;
+    parts.push({ id, type, x: 0, y: 0, turn: 0, values: { ...PARTS[type].values, ...values } });
+    if (machinePart !== null) links[id] = machinePart;
+    return id;
+  };
+  const wire = (a, b) => wires.push({ a, b });
+  /** Every GND gets its own ground sign right there: that is how circuits stay readable. */
+  const earth = (pin) => { ground += 1; const id = `GND${ground}`; parts.push({ id, type: 'ground', x: 0, y: 0, turn: 0, values: {} }); wire(pin, `${id}.0V`); };
+  const pinFrom = (list) => { const pin = list.find((n) => !used.has(n)); if (pin !== undefined) used.add(pin); return pin; };
+  const left = (what) => notes.push(`${what} is not connected: the Pico has no free pin for it.`);
+
+  const real = sim.record.parts.filter((p) => p.real);
+  const drives = sim.drives.filter((d) => roleOf(d.piece.part.real));
+  for (const d of sim.drives) if (!drives.includes(d)) notes.push(`${nameOf(d.id)} is not connected: it needs a driver that the circuit page doesn’t have yet.`);
+  const kind = (type) => drives.filter((d) => roleOf(d.piece.part.real) === type);
+  const [motors, servos, steppers, coils] = ['motor', 'servo', 'stepper', 'solenoid'].map(kind);
+  const sensors = (type) => real.filter((p) => roleOf(p.real) === type);
+
+  // ---- Power ----
+  const strong = motors.some((d) => d.motor.volts > 7) || steppers.length || coils.length;
+  const least = strong ? 9 : motors.length ? 6 : 5.5;
+  const own = batteryOf(real);
+  if (own && own.volts < least) notes.push(`The battery on your machine gives ${own.volts} V. That is too little for what it has to drive, so the circuit has a stronger one.`);
+  const battery = own && own.volts >= least ? own.kind : strong ? 'lipo3' : 'lipo2';
+  const bt = add('battery', { kind: battery });
+  earth(`${bt}.−`);
+  const fiveVolts = () => { const id = add('converter', { volts: '5' }); wire(`${bt}.+`, `${id}.IN`); earth(`${id}.GND`); return `${id}.OUT`; };
+  const pico = add('pico', { power: 'pins' });
+  wire(fiveVolts(), `${pico}.VSYS`);
+  earth(`${pico}.GND`);
+  const gp = (n) => `${pico}.GP${n}`;
+  const small = `${pico}.3V3`;
+
+  // ---- What the program has to know ----
+  const plan = { motors: [], servos: [], board: false, steppers: [], coils: [], sound: [], light: null, near: [], lines: [], switches: [], knobs: [], forces: [], balance: null, angle: null, screen: false, wheels };
+
+  // ---- Everything on the two wires of I2C ----
+  const shared = (id) => {
+    used.add(4).add(5);
+    wire(small, `${id}.VCC`);
+    earth(`${id}.GND`);
+    wire(gp(4), `${id}.SDA`);
+    wire(gp(5), `${id}.SCL`);
+  };
+  const single = [['balance', 'balance'], ['distanceLight', 'light'], ['angleSensor', 'angle']];
+  for (const [type, key] of single) {
+    const [first, ...more] = sensors(type);
+    if (!first) continue;
+    shared(add(type, {}, first.id));
+    plan[key] = nameOf(first.id);
+    if (more.length) notes.push(`Only one ${PARTS[type].name.toLowerCase()} is connected: two of them have the same address.`);
+  }
+  if (real.some((p) => partOf(p.real).circuit === 'screen')) { shared(add('screen')); plan.screen = true; }
+
+  // ---- Motors ----
+  const groups = DRIVER_PINS.map((pins) => [...pins]);
+  const driverPins = (count) => {
+    const group = groups.shift();
+    if (!group) return null;
+    group.slice(0, count).forEach((n) => used.add(n));
+    return group.slice(0, count);
+  };
+  const big = (d) => d.motor.stallAmps > 2.5;
+  const byTwo = motors.filter((d) => !big(d));
+  for (let i = 0; i < byTwo.length; i += 2) {
+    const pair = byTwo.slice(i, i + 2);
+    if (groups.length < pair.length) { pair.forEach((d) => left(nameOf(d.id))); continue; }
+    const chip = add('motorDriver');
+    wire(`${bt}.+`, `${chip}.VM`);
+    earth(`${chip}.GND`);
+    pair.forEach((d, k) => {
+      const [enable, a, b] = driverPins(3);
+      const m = add('motor', { kind: d.piece.part.real }, d.id);
+      [[enable, 'ENA', 'ENB'], [a, 'IN1', 'IN3'], [b, 'IN2', 'IN4']].forEach(([n, ...names]) => wire(gp(n), `${chip}.${names[k]}`));
+      wire(`${chip}.OUT${1 + 2 * k}`, `${m}.1`);
+      wire(`${chip}.OUT${2 + 2 * k}`, `${m}.2`);
+      plan.motors.push({ drive: d, name: nameOf(d.id), pins: [enable, a, b] });
+    });
+  }
+  for (const d of [...motors.filter(big), ...coils]) {
+    const pins = driverPins(2);
+    if (!pins) { left(nameOf(d.id)); continue; }
+    const chip = add('motorDriverOne');
+    const coil = d.kind === 'solenoid';
+    const m = add(coil ? 'solenoid' : 'motor', coil ? {} : { kind: d.piece.part.real }, d.id);
+    wire(`${bt}.+`, `${chip}.VM`);
+    earth(`${chip}.GND`);
+    wire(gp(pins[0]), `${chip}.IN1`);
+    if (coil) earth(`${chip}.IN2`); else wire(gp(pins[1]), `${chip}.IN2`);
+    wire(`${chip}.OUT1`, `${m}.1`);
+    wire(`${chip}.OUT2`, `${m}.2`);
+    plan[coil ? 'coils' : 'motors'].push({ drive: d, name: nameOf(d.id), pins: coil ? pins.slice(0, 1) : pins });
+  }
+  for (const d of steppers) {
+    const pins = driverPins(2);
+    if (!pins) { left(nameOf(d.id)); continue; }
+    const chip = add('stepperDriver', { amps: Math.min(2, d.motor.amps) });
+    const m = add('stepper', { kind: d.piece.part.real }, d.id);
+    wire(small, `${chip}.VDD`);
+    wire(`${bt}.+`, `${chip}.VM`);
+    earth(`${chip}.GND`);
+    wire(gp(pins[0]), `${chip}.STEP`);
+    wire(gp(pins[1]), `${chip}.DIR`);
+    [['1A', 'A1'], ['1B', 'A2'], ['2A', 'B1'], ['2B', 'B2']].forEach(([a, b]) => wire(`${chip}.${a}`, `${m}.${b}`));
+    plan.steppers.push({ drive: d, name: nameOf(d.id), pins, steps: d.motor.steps });
+  }
+
+  // ---- Servos: up to four on pins of the Pico, more on a servo board ----
+  if (servos.length) {
+    const board = servos.length > SERVO_PINS.length ? add('servoBoard') : null;
+    if (board) { shared(board); plan.board = true; }
+    if (servos.length > 16) servos.splice(16).forEach((d) => notes.push(`${nameOf(d.id)} is not connected: one servo board has room for 16.`));
+    let feed = null;
+    let room = 0;
+    servos.forEach((d, i) => {
+      if (room < d.motor.stallAmps || !feed) {
+        feed = fiveVolts();
+        // Not all servos are stuck at the same time, so count half of that
+        room = 2 * SERVO_AMPS;
+        if (board && i === 0) wire(feed, `${board}.V+`);
+      }
+      room -= d.motor.stallAmps;
+      const id = add('servo', { kind: d.piece.part.real }, d.id);
+      const pin = board ? i : pinFrom(SERVO_PINS);
+      wire(board ? `${board}.${i}` : gp(pin), `${id}.Signal`);
+      wire(feed, `${id}.+`);
+      earth(`${id}.−`);
+      plan.servos.push({ drive: d, name: nameOf(d.id), pin });
+    });
+  }
+
+  // ---- Sensors with wires of their own ----
+  const measure = (list, connect) => { for (const p of list) { const pin = pinFrom(MEASURE_PINS); if (pin === undefined) left(nameOf(p.id)); else connect(p, pin); } };
+  measure(sensors('potentiometer'), (p, pin) => {
+    const id = add('potentiometer', { ohms: 10000, turn: 50 }, p.id);
+    wire(small, `${id}.B`);
+    wire(gp(pin), `${id}.W`);
+    earth(`${id}.A`);
+    plan.knobs.push({ name: nameOf(p.id), pin });
+  });
+  measure(sensors('forceSensor'), (p, pin) => {
+    const id = add('forceSensor', {}, p.id);
+    const r = add('resistor', { ohms: 10000 });
+    wire(small, `${id}.1`);
+    wire(`${id}.2`, gp(pin));
+    wire(`${id}.2`, `${r}.1`);
+    earth(`${r}.2`);
+    plan.forces.push({ name: nameOf(p.id), pin });
+  });
+  const simple = (type, key, pinOut, power = true) => {
+    for (const p of sensors(type)) {
+      const pin = pinFrom(OTHER_PINS);
+      if (pin === undefined) { left(nameOf(p.id)); continue; }
+      const id = add(type, {}, p.id);
+      if (power) { wire(small, `${id}.VCC`); earth(`${id}.GND`); } else earth(`${id}.2`);
+      wire(gp(pin), `${id}.${pinOut}`);
+      plan[key].push({ name: nameOf(p.id), pin, at: sim.built.mass.get(sim.assembled.pieces.find((q) => q.part.id === p.id)).centre });
+    }
+  };
+  for (const p of sensors('distanceSound')) {
+    const pins = [pinFrom(OTHER_PINS), pinFrom(OTHER_PINS)];
+    if (pins.includes(undefined)) { left(nameOf(p.id)); continue; }
+    const id = add('distanceSound', {}, p.id);
+    wire(small, `${id}.VCC`);
+    earth(`${id}.GND`);
+    wire(gp(pins[0]), `${id}.TRIG`);
+    wire(gp(pins[1]), `${id}.ECHO`);
+    plan.sound.push({ name: nameOf(p.id), pins });
+  }
+  simple('lineSensor', 'lines', 'OUT');
+  simple('obstacle', 'near', 'OUT');
+  simple('button', 'switches', '1', false);
+
+  parts.find((p) => p.id === pico).values.code = starterProgram(plan);
+  return { circuit: { name: 'Machine', parts, wires, graph: [`${bt}.+`] }, links, notes, plan };
+}
+
+/**
+ * Gives every part its place on the sheet. places: from tidy(). It puts all ground signs in one row;
+ * right below their pins they are much easier to read.
+ */
+export function setPlaces(circuit, places) {
+  for (const part of circuit.parts) Object.assign(part, places.get(part.id));
+  const near = [];
+  for (const g of circuit.parts.filter((p) => p.type === 'ground')) {
+    const { a } = circuit.wires.find((w) => w.b === `${g.id}.0V`);
+    const [id, pin] = splitPin(a);
+    const part = circuit.parts.find((p) => p.id === id);
+    const [x, y] = turned(PARTS[part.type].symbol, part.turn).pins[pin];
+    Object.assign(g, { x: Math.round((part.x + x) / 10) * 10, y: Math.round((part.y + y) / 10) * 10 + 30, turn: 0 });
+    while (near.some((n) => Math.abs(n.x - g.x) < 20 && Math.abs(n.y - g.y) < 30)) g.x += 30;
+    near.push(g);
+  }
+}

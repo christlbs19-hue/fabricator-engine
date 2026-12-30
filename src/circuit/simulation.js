@@ -139,7 +139,9 @@ export class Simulation {
     this.brokeNow = [];
     for (const { part } of this.active) {
       if (part.broken) continue;
-      const found = PARTS[part.type].check?.(this.reading(part)) ?? null;
+      const measured = this.reading(part);
+      if (!measured) continue; // only just added
+      const found = PARTS[part.type].check?.(measured) ?? null;
       const before = this.wrong.get(part.id);
       if (!found) { if (before) { before.count -= 1; if (before.count <= 0) this.wrong.delete(part.id); } continue; }
       const count = Math.min(PATIENCE, (before?.count ?? 0) + 1);

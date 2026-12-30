@@ -133,7 +133,7 @@ export const MODULES = {
   converter: {
     ...SENSOR, named: true, name: 'Voltage converter', words: 'buck step down 5v lm2596 power', label: (p) => `${p.volts} V`,
     about: 'Makes a steady lower voltage and wastes hardly anything. For a Pico: 5 V on VSYS. For servos: 5 or 6 V.',
-    symbol: box('Converter', { left: ['IN'], right: ['OUT'], bottom: ['GND'], wide: 80 }), pins: ['IN', 'GND', 'OUT'],
+    symbol: box('Converter', { left: ['IN'], right: ['OUT'], bottom: ['GND'], wide: 120 }), pins: ['IN', 'GND', 'OUT'],
     fields: [choice('volts', 'Gives', [['3.3', '3.3 V'], ['5', '5 V'], ['6', '6 V'], ['9', '9 V']])], values: { volts: '5' },
     model: (p) => B.converter(() => Number(p.volts), { most: 3 }),
     check(m) {

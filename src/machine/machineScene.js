@@ -7,6 +7,7 @@ import { Floor, aimSun, lightStudio, shadowIfFast } from '../render/studio.js';
 import { hasPicture } from '../library/catalogue.js';
 import { loadLook, lookGroup } from '../library/look.js';
 import { beltPath } from './belts.js';
+import { linePoints } from './line.js';
 import { solidGeometry } from '../library/solidMesh.js';
 
 const ACCENT = 0xf0913a;
@@ -154,6 +155,7 @@ export class MachineScene {
   setThings(list) {
     this.clear(this.things);
     this.things = list.map((thing) => {
+      if (thing.kind === 'line') return { thing, holder: this.addLine(thing) };
       const [x, y, z] = thing.size;
       const geometry = { box: () => new THREE.BoxGeometry(x, y, z), ball: () => new THREE.SphereGeometry(x / 2, 32, 20), rod: () => new THREE.CylinderGeometry(x / 2, x / 2, z, 40).rotateX(Math.PI / 2) }[thing.kind]();
       const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ color: thing.color ?? 0xc78a4a, roughness: 0.7 }));
@@ -163,6 +165,29 @@ export class MachineScene {
       this.world.add(holder);
       return { thing, holder, body: this.sim.things.get(thing.id) };
     });
+  }
+
+  /** Black on a white strip, like tape on paper. */
+  addLine(thing) {
+    const holder = new THREE.Group();
+    const points = linePoints(thing);
+    const ribbon = (wide, color, z) => {
+      const position = points.flatMap((p, i) => {
+        const [a, b] = [points[(i + points.length - 1) % points.length], points[(i + 1) % points.length]];
+        const long = Math.hypot(b[0] - a[0], b[1] - a[1]);
+        const [nx, ny] = [((b[1] - a[1]) / long) * (wide / 2), (-(b[0] - a[0]) / long) * (wide / 2)];
+        return [p[0] + nx, p[1] + ny, z, p[0] - nx, p[1] - ny, z];
+      });
+      const index = points.flatMap((_, i) => { const [a, b] = [2 * i, 2 * ((i + 1) % points.length)]; return [a, b, a + 1, b, b + 1, a + 1]; });
+      const shape = new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute(position, 3)).setIndex(index);
+      shape.computeVertexNormals();
+      const mesh = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color, roughness: 0.9, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -z * 4, polygonOffsetUnits: -z * 4 }));
+      mesh.receiveShadow = true;
+      return mesh;
+    };
+    holder.add(ribbon(thing.thick + 44, 0xdfe3e8, 0.2), ribbon(thing.thick, 0x0c0d10, 0.4));
+    this.world.add(holder);
+    return holder;
   }
 
   clear(items) {
@@ -232,6 +257,7 @@ export class MachineScene {
   place() {
     const { xpos, xmat } = this.sim.data;
     for (const { holder, body } of [...this.items, ...this.things]) {
+      if (body === undefined) continue; // paint on the floor
       const [p, m] = [3 * body, 9 * body];
       holder.matrix.set(
         xmat[m], xmat[m + 1], xmat[m + 2], 1000 * xpos[p],

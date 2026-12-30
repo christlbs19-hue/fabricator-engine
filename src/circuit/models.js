@@ -31,8 +31,9 @@ export function capacitor(farad, loss = 0.05) {
   };
 }
 
-export function inductor(henry, ohms) {
-  const flow = new Memory(0, 2e-5);
+/** fine: A that don't matter. */
+export function inductor(henry, ohms, fine = 2e-5) {
+  const flow = new Memory(0, fine);
   const line = (s) => {
     const r = ohms() + henry() * s.first;
     return { g: 1 / r, push: (henry() * s.rest(flow)) / r };
@@ -524,8 +525,11 @@ export function timer555() {
  *     Returns the new outputs (true, false, or null for "not connected").
  *   switches: V at which an input counts as high; 0 means the middle of the supply
  *   steady: inputs with a clear gap between "becomes high" and "becomes low" (Schmitt trigger)
+ *   rest: s it stays off when the supply was too low. WHY: a driver that switches off lets a weak
+ *     battery recover at once. Without a rest it would go on and off a million times per second.
  */
-export function logicChip({ inputs, outputs, high, low, logic, ohms = 40, least = 2, most = 7, steady = false, pull = 0, switches = 0 }) {
+export function logicChip({ inputs, outputs, high, low, logic, ohms = 40, least = 2, most = 7, steady = false, pull = 0, switches = 0, rest = 1e-4 }) {
+  let asleep = -1; // until this time
   const levels = inputs.map(() => false);
   let state = outputs.map(() => false);
   let started = false;
@@ -546,8 +550,8 @@ export function logicChip({ inputs, outputs, high, low, logic, ohms = 40, least 
     watch: (s) => (device.powered ? inputs.map((pin, k) => s.v(pin) - edge(s, k)) : []),
     after(s) {
       const was = device.powered;
-      device.powered = s.v(high) - s.v(low) > least;
-      if (!device.powered) { started = false; return was; }
+      device.powered = s.v(high) - s.v(low) > (was ? least : least + 0.05) && s.time >= asleep;
+      if (!device.powered) { started = false; if (was) asleep = s.time + rest; return was; }
       const rose = inputs.map((pin, k) => {
         const now = s.v(pin) > edge(s, k);
         const up = started && now && !levels[k];

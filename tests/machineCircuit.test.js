@@ -3,8 +3,10 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { openExample } from '../src/circuit/examples.js';
 import { MachineCircuit, linkUp } from '../src/machine/machineCircuit.js';
+import { makeCircuit } from '../src/machine/makeCircuit.js';
 import { MachineSim } from '../src/machine/machineSim.js';
 import { constantsOf } from '../src/machine/motors.js';
+import { wheelsOf } from '../src/machine/wheels.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
 import { circuit } from './circuitHelp.js';
 import { Builder, car, runMachine, servoArm } from './machineHelp.js';
@@ -24,7 +26,7 @@ test('a battery on a motor: speed, current and voltage are those of the formulas
   const c = constantsOf(drive.motor);
   // The battery has a resistance of its own, so its voltage goes down with the current
   let most = 0;
-  run(machine, 0.5, () => { most = Math.max(most, drive.amps); });
+  run(machine, 0.9, () => { most = Math.max(most, drive.amps); });
   const { volts, amps } = machine.supply;
   near(amps, (volts - c.push * drive.speed) / c.ohms, 0.01, 'current');
   near(amps, c.friction / c.pull, 0.01, 'current without a load');
@@ -166,4 +168,44 @@ test('parts of a circuit find their partners on the machine', () => {
   const record = b.record();
   assert.deepEqual([...linkUp(c, record)], [['M1', motors[0]], ['M2', motors[1]]]);
   assert.deepEqual([...linkUp(c, record, { M1: motors[1], M2: null })], [['M1', motors[1]], ['M3', motors[0]]]);
+});
+
+/** The circuit that the page makes for this machine, running. */
+function made(sim) {
+  const names = new Map(sim.record.parts.map((p) => [p.id, p.name]));
+  const { circuit: c, links, notes } = makeCircuit(sim, wheelsOf(sim), (id) => names.get(id));
+  return { machine: new MachineCircuit(c, sim, links), notes, code: c.parts.find((p) => p.type === 'pico').values.code };
+}
+
+test('the circuit made for a car: it drives, sees the wall and turns away', { timeout: 60_000 }, async () => {
+  const { b } = car();
+  b.on('distance-sound', { point: [60, 0, 55], normal: [1, 0, 0] }, 0);
+  const sim = new MachineSim(mujoco, b.record(), { things: [{ id: 1, kind: 'box', size: [12, 1400, 120], at: [450, 0], grams: 1000, still: true }] });
+  const { machine, notes } = made(sim);
+  assert.deepEqual(notes, []);
+  const base = sim.bodies.get(sim.assembled.pieces[0]);
+  let far = 0;
+  const { state, error, lines } = await runMachine(machine, 3.5, () => { far = Math.max(far, sim.data.xpos[3 * base]); });
+  assert.equal(state, 'running', error?.text);
+  assert.ok(far > 0.08 && far < 0.3, `it drove towards the wall and stopped before it: ${far}`);
+  assert.ok(lines.includes('Something is in the way'), lines.join());
+  assert.ok(sim.data.xpos[3 * base] < far - 0.05, 'and drove away from it');
+});
+
+test('the circuit made for a machine with one of everything works', { timeout: 60_000 }, async () => {
+  const b = new Builder();
+  b.plate(400, 300, 5);
+  ['servo-sg90', 'servo-metal', 'servo-standard', 'servo-strong', 'gripper', 'motor-tt', 'motor-micro', 'stepper-17', 'solenoid', 'balance-6dof', 'distance-light', 'distance-sound', 'angle-as5600', 'potentiometer', 'touch-foot',
+    'line-tcrt', 'limit-switch', 'distance-infrared', 'screen-oled', 'fan-40'].forEach((id, i) => b.on(id, { point: [-170 + (i % 6) * 66, -110 + Math.floor(i / 6) * 72, 5], normal: [0, 0, 1] }, 0));
+  const sim = new MachineSim(mujoco, b.record(), { stand: 'table' });
+  const { machine, notes, code } = made(sim);
+  assert.deepEqual(notes, []);
+  assert.equal(machine.motors.length, 9);
+  assert.equal(machine.sensors.length, 9);
+  let turned = 0;
+  const { state, error, lines } = await runMachine(machine, 1.4, () => { turned = Math.max(turned, ...sim.drives.filter((d) => d.kind !== 'servo').map((d) => Math.abs(d.speed))); });
+  assert.equal(state, 'running', `${error?.text}\n${code}`);
+  assert.ok(turned > 3, 'motors turn');
+  assert.match(lines.join(), /cm: .*leans: .*angle: .*line: .*near: .*pressed: .*force: /);
+  assert.deepEqual([...machine.electric.wrong.values()].map((w) => w.text), [], 'nothing in it complains');
 });

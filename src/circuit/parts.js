@@ -37,6 +37,7 @@ const BATTERIES = {
   coin: { name: 'Coin cell, 3 V', volts: 3, ohms: 15, most: 0.02, mah: 220 },
   lipo1: { name: 'LiPo, 3.7 V', volts: 3.7, ohms: 0.05, most: 10, mah: 1000 },
   lipo2: { name: 'LiPo, 7.4 V', volts: 7.4, ohms: 0.08, most: 20, mah: 1500 },
+  lipo3: { name: 'LiPo, 11.1 V', volts: 11.1, ohms: 0.08, most: 20, mah: 2200 },
   usb: { name: 'USB, 5 V', volts: 5, ohms: 0.15, most: 1, mah: 0 },
 };
 const COLORS = {

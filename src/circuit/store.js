@@ -68,6 +68,12 @@ export function keep(circuit) {
   if (data.parts.length) all[data.name] = { ...data, when: Date.now() };
   return write(NOW, data) && write(ALL, all);
 }
+/** Something changed in a circuit that may not be the open one, e.g. its program on the Machine page. */
+export function keepChange(circuit) {
+  const data = plain(circuit);
+  write(ALL, { ...readSafely(ALL), [data.name]: { ...data, when: Date.now() } });
+  if (readSafely(NOW)?.name === data.name) write(NOW, data);
+}
 /** [{ name, parts, when }], newest first. */
 export const keptCircuits = () => Object.entries(readSafely(ALL) ?? {}).map(([name, c]) => ({ name, count: c.parts?.length ?? 0, when: c.when })).sort((a, b) => b.when - a.when);
 export const openKept = (name) => readCircuit((readSafely(ALL) ?? {})[name]);

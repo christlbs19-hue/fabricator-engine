@@ -1,8 +1,12 @@
 // store.js — what the Machine page remembers on this device: the settings that belong to a machine.
 
 const NAME = 'fabricator-machine';
-/** joins: { contact: { kind, along? } }, noBelts: { belt: true }, materials: { part: name }. */
-const empty = () => ({ joins: {}, noBelts: {}, stand: 'auto', materials: {}, things: [], slope: 0, grip: 1 });
+/**
+ * joins: { contact: { kind, along? } }, noBelts: { belt: true }, materials: { part: name }.
+ * circuit: the name of a circuit of the Circuit page, or null. links: { its part: part of the machine }.
+ * byHand: the sliders drive, not the circuit.
+ */
+const empty = () => ({ joins: {}, noBelts: {}, stand: 'auto', materials: {}, things: [], slope: 0, grip: 1, circuit: null, links: {}, byHand: false });
 
 export function loadSettings() {
   try {

@@ -13,6 +13,7 @@ import { JointPanel } from './jointPanel.js';
 import { MachineScene } from './machineScene.js';
 import { MachineSim } from './machineSim.js';
 import { MotorPanel } from './motorPanel.js';
+import { ProgramPanel } from './programPanel.js';
 import { recordOf } from './record.js';
 import { loadSettings, saveSettings } from './store.js';
 import { steer, wheelsOf } from './wheels.js';
@@ -21,6 +22,7 @@ import { WorldPanel } from './worldPanel.js';
 const CHUNK = 0.001;       // s: the shortest piece of time we calculate
 const MOST_BEHIND = 0.05;  // s: more than this per picture and the machine runs slower than real time
 const NUMBERS_EVERY = 0.1; // s
+const CALCULATE = [13, 30]; // ms per picture for a machine with a circuit: more, and the picture stutters. The second if drawing is slow anyway
 
 const el = (id) => document.getElementById(id);
 const settings = loadSettings();
@@ -33,6 +35,7 @@ let playing = true;
 let motors = null;
 let joints = null;
 let world = null;
+let program = null;
 let tabs = null;
 
 // ---- Loading and building -----------------------------------------------------------------
@@ -61,6 +64,7 @@ function namesOf({ parts }) {
 
 function build(record) {
   const same = sim && record === sim.record;
+  program.drive.close();
   sim?.delete();
   sim = new MachineSim(mujoco, record, settings);
   names = namesOf(record);
@@ -71,9 +75,9 @@ function build(record) {
   motors.show(sim.drives);
   joints.show(sim.assembled, settings.joins, names);
   scene.showJoint(joints.chosen);
-  world.show(sim, names);
   wheels = wheelsOf(sim);
-  el('pad').hidden = !wheels;
+  world.show(sim, names, wheels);
+  program.show(sim, names, wheels);
   el('speed-box').hidden = sim.assembled.stand !== 'free';
   el('no-motors').hidden = sim.drives.length > 0;
   tell();
@@ -100,6 +104,23 @@ function tell() {
   ];
   el('notes').hidden = !said.length;
   el('notes').replaceChildren(...said.map((text) => Object.assign(document.createElement('li'), { textContent: text })));
+}
+
+/** Who drives now: the circuit, or you with the sliders. */
+function mode(driven) {
+  el('pad').hidden = !wheels || driven;
+  el('volts-box').hidden = !driven;
+  el('driven-note').hidden = !driven;
+  motors.lock(driven);
+  motors.follow();
+  pace = 1;
+}
+
+/** Back to the start: the machine, and the program with it. */
+function reset() {
+  sim.reset();
+  program.restart();
+  motors.follow();
 }
 
 /** Something about the machine changed: build it anew. */
@@ -139,6 +160,7 @@ function setup() {
       again();
     },
   });
+  program = new ProgramPanel({ settings, save: () => saveSettings(settings), say: flash, mode, play: () => setPlaying(true) });
   world = new WorldPanel(settings, (what) => {
     if (what !== 'floor') return again();
     saveSettings(settings);
@@ -148,7 +170,7 @@ function setup() {
   });
   tabs = setupTabs(document.querySelector('.tabs'), (name) => { if (sim && name !== 'tab-joints') { joints.choose(null); joints.filter(null); } });
   el('play').addEventListener('click', () => setPlaying(!playing));
-  el('reset').addEventListener('click', () => { sim.reset(); motors.follow(); scene.look(); setPlaying(true); });
+  el('reset').addEventListener('click', () => { reset(); scene.look(); setPlaying(true); });
   el('view-corner').addEventListener('click', () => scene.look());
   const ways = { forward: [1, 0], back: [-1, 0], left: [0, 1], right: [0, -1] };
   setupHoldButtons(Object.keys(ways), (held) => {
@@ -175,6 +197,7 @@ function setup() {
     if (document.visibilityState !== 'visible') return;
     const record = await loadRecord().catch(() => null);
     if (record && record.saved !== sim?.record.saved) build(record);
+    else if (sim) program.lookAgain();
   };
   document.addEventListener('visibilitychange', look);
   window.addEventListener('pageshow', (e) => { if (e.persisted) look(); });
@@ -190,32 +213,55 @@ function numbers(passed) {
   if (speed.x !== null && passed > 0) speed.value += 0.35 * (Math.hypot(at.x - speed.x, at.y - speed.y) / passed / 1000 - speed.value);
   Object.assign(speed, { x: at.x, y: at.y });
   writeSteady('speed', speed.value, 2, ' m/s');
-  writeSteady('amps', sim.drives.reduce((s, d) => s + Math.abs(d.amps), 0), 2, ' A');
+  const supply = program.drive.machine?.supply;
+  writeSteady('amps', supply ? supply.amps : sim.drives.reduce((s, d) => s + Math.abs(d.amps), 0), 2, ' A');
+  if (supply) writeSteady('volts', supply.volts, 1, ' V');
+  el('pace-box').hidden = pace > 0.85;
+  writeSteady('pace', pace * 100, 0, '%');
   motors.live();
+  program.live();
 }
+
+let pace = 1; // how fast time goes in the machine: 1 is real time
 
 function run() {
   let last = performance.now();
   let owed = 0;
   let since = 0;
   let passed = 0;
+  let busy = false;
+  const after = (did, gone) => {
+    passed += did;
+    pace += 0.04 * (Math.min(1, did / gone) - pace);
+    if (sim.lost) { reset(); flash('The sums went wrong, so it starts again.'); }
+    since += gone;
+    if (since > NUMBERS_EVERY) { numbers(passed); since = 0; passed = 0; }
+    scene.dirty = true;
+  };
   const frame = (now) => {
     requestAnimationFrame(frame);
+    if (!sim) { last = now; return; }
+    if (scene.dirty) scene.draw();
+    if (busy) return; // the program still calculates
     const gone = Math.min((now - last) / 1000, MOST_BEHIND);
     last = now;
-    if (!sim) return;
-    if (playing) {
-      owed += gone;
-      const steps = Math.floor(owed / CHUNK);
-      owed -= steps * CHUNK;
-      scene.finger?.();
-      if (steps) sim.advance(steps * CHUNK);
-      passed += steps * CHUNK;
-      if (sim.lost) { sim.reset(); motors.follow(); flash('The sums went wrong, so it starts again.'); }
-      since += gone;
-      if (since > NUMBERS_EVERY) { numbers(passed); since = 0; passed = 0; }
+    if (!playing) { owed = 0; return; }
+    owed += gone;
+    const steps = Math.floor(owed / CHUNK);
+    owed -= steps * CHUNK;
+    if (!steps) return;
+    scene.finger?.();
+    if (!program.driven) {
+      sim.advance(steps * CHUNK);
+      after(steps * CHUNK, gone);
+      return;
     }
-    if (playing || scene.dirty) scene.draw();
+    busy = true;
+    const mine = sim;
+    program.drive.advance(steps * CHUNK, Math.min(CALCULATE[1], Math.max(CALCULATE[0], 700 * gone)))
+      .then((did) => { if (sim === mine) after(did, gone); })
+      .catch((error) => { console.error(error); flash(`The circuit stopped: ${error.message}`); setPlaying(false); })
+      .finally(() => { busy = false; });
   };
   requestAnimationFrame(frame);
 }
@@ -233,7 +279,7 @@ async function start() {
   build(record);
   run();
   el('loading').remove();
-  if (new URLSearchParams(location.search).has('test')) window.machine = { get sim() { return sim; }, scene };
+  if (new URLSearchParams(location.search).has('test')) window.machine = { get sim() { return sim; }, get pace() { return pace; }, scene, program };
 }
 
 start().then(keepOffline).catch((error) => {

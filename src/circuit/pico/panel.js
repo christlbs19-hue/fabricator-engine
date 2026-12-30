@@ -19,16 +19,16 @@ function explain({ line, text }) {
   return `Error${line ? ` in line ${line}` : ''}: ${last}.${hint}`.replace(/\.\.$/, '.');
 }
 
-/** page: { change(part, code), runner, power() } */
+/** page: { change(part, code), runner, power() }. The list of ready programs may be missing. */
 export function setupPicoPanel(page) {
   let part = null;
   let known = null; // the text the buttons and the editor agree on
   const editor = setupEditor((code) => { known = code; page.change(part, code); show(); });
   const pick = el('pico-program');
-  pick.append(new Option('My own', ''), ...Object.entries(PROGRAMS).map(([key, { name }]) => new Option(name, key)));
+  pick?.append(new Option('My own', ''), ...Object.entries(PROGRAMS).map(([key, { name }]) => new Option(name, key)));
 
   const run = () => { page.power(); page.runner.restart(part.id); };
-  pick.addEventListener('change', () => {
+  pick?.addEventListener('change', () => {
     if (!pick.value) return show();
     page.change(part, PROGRAMS[pick.value].code, true);
     choose(part);
@@ -52,7 +52,7 @@ export function setupPicoPanel(page) {
     el('pico-state').textContent = changed ? 'You changed the program. Press Run to try it.' : error && state === 'error' ? explain(error) : text;
     el('pico-state').dataset.state = changed ? 'careful' : tone;
     el('pico-stop').disabled = !['starting', 'running', 'stuck'].includes(state);
-    pick.value = Object.keys(PROGRAMS).find((key) => PROGRAMS[key].code === part.values.code) ?? '';
+    if (pick) pick.value = Object.keys(PROGRAMS).find((key) => PROGRAMS[key].code === part.values.code) ?? '';
     const box = el('pico-messages');
     const atBottom = box.scrollTop + box.clientHeight > box.scrollHeight - 30;
     const all = lines.join('\n');

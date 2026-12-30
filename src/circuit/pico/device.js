@@ -33,6 +33,7 @@ export function picoDevice(p) {
     high(pin, time) {
       if (!pin.freq) return pin.level;
       const turns = (time - pin.since) * rate(pin);
+      if (turns < 0) return false; // its first pulse is still to come
       return turns - Math.floor(turns) < pin.duty;
     },
 
@@ -73,6 +74,7 @@ export function picoDevice(p) {
       for (const pin of io) {
         if (!pin.freq || pin.duty <= 0 || pin.duty >= 1) continue;
         const f = rate(pin);
+        if (t < pin.since - 1e-9) { next = Math.min(next, pin.since); continue; }
         const turn = Math.floor((t - pin.since) * f + 1e-6);
         const edge = pin.since + (turn + pin.duty) / f;
         next = Math.min(next, edge > t + 1e-9 ? edge : pin.since + (turn + 1) / f);
@@ -100,8 +102,11 @@ export function picoDevice(p) {
       while (device.queue.length && device.queue[0].at <= s.time + 1e-9) {
         const { pin, at, time, ...now } = device.queue.shift();
         // A new duty goes on in the same rhythm, like the real chip
-        if (now.freq !== io[pin].freq) io[pin].since = Math.max(at, s.time);
+        const fresh = now.freq !== io[pin].freq;
         Object.assign(io[pin], now);
+        // All pulses with the same rhythm start together. WHY: then there are fewer moments at which
+        // something jumps, and those are what costs time.
+        if (fresh && now.freq) { const f = rate(io[pin]); io[pin].since = Math.ceil(Math.max(at, s.time) * f - 1e-6) / f; }
         jumped = true;
       }
       if (device.on && io.some((pin) => pin.freq && device.high(pin, s.time + 1e-9) !== device.high(pin, s.time - s.h / 2))) jumped = true;
