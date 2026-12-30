@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
+import { flatFrame } from './vec.js';
 
 const ACCENT = 0xf0913a;
 const EDGE_REACH = { touch: 18, pen: 10, mouse: 8 }; // px: fingers are less exact than a mouse
@@ -53,7 +54,12 @@ export class ModelScene {
     this.highlight = new THREE.Group();
     this.previews = new THREE.Group();
     this.extras = new THREE.Group(); // handles and drawings add themselves here
-    this.scene.add(this.highlight, this.previews, this.extras);
+    this.mirror = new THREE.Group();
+    this.mirrorMaterial = new THREE.MeshBasicMaterial({
+      color: 0x5aa2ff, transparent: true, opacity: 0.16, side: THREE.DoubleSide, depthWrite: false,
+    });
+    this.mirrorEdge = new THREE.LineBasicMaterial({ color: 0x5aa2ff });
+    this.scene.add(this.highlight, this.previews, this.extras, this.mirror);
     this.look('corner', { min: [-40, -40, 0], max: [40, 40, 30] });
   }
 
@@ -151,6 +157,26 @@ export class ModelScene {
     this.redraw();
   }
 
+  /** A see-through sheet where the mirror stands, a bit larger than the model. Or null. */
+  showMirror(plane) {
+    for (const child of [...this.mirror.children]) this.remove(child);
+    if (plane) {
+      const { min, max } = this.bounds();
+      const middle = new THREE.Vector3(...min).add(new THREE.Vector3(...max)).multiplyScalar(0.5);
+      const normal = new THREE.Vector3(...plane.normal);
+      middle.addScaledVector(normal, -middle.clone().sub(new THREE.Vector3(...plane.origin)).dot(normal));
+      const { x, y } = flatFrame(plane.origin, plane.normal);
+      const size = (d) => d.reduce((sum, v, i) => sum + Math.abs(v) * (max[i] - min[i]), 0) + 16;
+      const shape = new THREE.PlaneGeometry(size(x), size(y));
+      const sheet = new THREE.Group();
+      sheet.add(new THREE.Mesh(shape, this.mirrorMaterial), new THREE.LineSegments(new THREE.EdgesGeometry(shape), this.mirrorEdge));
+      sheet.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(new THREE.Vector3(...x), new THREE.Vector3(...y), normal));
+      sheet.position.copy(middle);
+      this.mirror.add(sheet);
+    }
+    this.redraw();
+  }
+
   // ---- What is under the finger? --------------------------------------------------
 
   /** Where a point of the model is on the canvas, in pixels. z is the distance to the eye. */
@@ -186,6 +212,7 @@ export class ModelScene {
 
   nearestEdge(spot, reach, surface) {
     let best = null;
+    const inReach = new Set();
     for (const [part, { picture }] of this.parts) {
       for (const { id, start, count } of picture.edges) {
         for (let n = start; n < start + count; n += 2) {
@@ -194,14 +221,17 @@ export class ModelScene {
           const [dx, dy] = [b.x - a.x, b.y - a.y];
           const t = Math.min(1, Math.max(0, ((spot.x - a.x) * dx + (spot.y - a.y) * dy) / (dx * dx + dy * dy || 1)));
           const far = Math.hypot(a.x + t * dx - spot.x, a.y + t * dy - spot.y);
-          if (far > reach || (best && far >= best.far)) continue;
+          if (far > reach) continue;
           // Hidden behind the surface under the finger? Then you can't mean this one.
           const depth = a.distance + t * (b.distance - a.distance);
           if (depth > surface * 1.03 + 0.5) continue;
-          best = { far, part, edge: id };
+          inReach.add(`${part} ${id}`);
+          if (!best || far < best.far) best = { far, part, edge: id };
         }
       }
     }
+    // Between two edges, and on neither: then you mean the narrow face between them.
+    if (surface < Infinity && inReach.size > 1 && best.far > reach / 3) return null;
     return best && { part: best.part, edge: best.edge };
   }
 

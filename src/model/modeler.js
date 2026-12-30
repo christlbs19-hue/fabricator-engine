@@ -5,17 +5,22 @@
 //   { type: 'push', part: 1, face: 123, distance: 5 }
 // The same object can be tried (preview) and then done (commit).
 //
+// Steps that make or change a shape can carry mirror: { origin, normal }. Then the same
+// thing also happens on the other side of that plane ("live mirror").
+//
 // WHY millimetres here: STEP and STL files and all CAD people use mm.
 // WHY clone() so often: Replicad destroys a shape when it moves or groups it, and Undo
 // needs the old one.
 
+import { cut, join, joinHalves, overlap } from './combine.js';
 import { describe, describeFace } from './describe.js';
-import { add, flatFrame, length, sub } from './vec.js';
+import { areTwins, reflect, twinEdge } from './symmetry.js';
+import { add, dot, flatFrame, length, sub } from './vec.js';
 
 const MOST_UNDO = 40;
 const SMALLEST = 0.01; // mm
 const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
-const MIRRORS = { x: 'YZ', y: 'XZ', z: 'XY' };
+const NOT_THE_SAME = 'This part isn’t the same on both sides of the mirror. Under Live mirror, copy one side over first, or switch it off.';
 const PLAIN_ERRORS = {
   edges: 'That size doesn’t fit on this edge. Try a smaller one.',
   push: 'This face can’t move that far.',
@@ -134,35 +139,63 @@ export class Modeler {
     return shape instanceof this.cad.Solid ? [shape] : shape.solids;
   }
 
+  // ---- Live mirror ----------------------------------------------------------------
+
+  /** The part on the other side of the mirror. Often that is the part itself. */
+  otherSide(part, plane) {
+    return [part, ...this.parts].find((p) => areTwins(this.cad, part.shape, p.shape, plane));
+  }
+
+  /** Add material to a part or cut it away, on both sides if there is a mirror. */
+  shapeBy(part, tool, adds, mirror) {
+    const act = (shape, by) => (adds ? join : cut)(this.cad, shape, by);
+    const first = act(part.shape, tool);
+    if (!mirror) return this.swap(part, first);
+    const other = this.otherSide(part, mirror);
+    if (!other) throw new ModelError(NOT_THE_SAME);
+    const image = reflect(tool, mirror);
+    if (other !== part) return this.swap(other, act(other.shape, image), this.swap(part, first));
+    const middle = areTwins(this.cad, tool, tool, mirror); // once is enough
+    const nothingLeft = !this.solidsOf(first).length;
+    return this.swap(part, middle || nothingLeft ? first : act(first, image));
+  }
+
+  /** A new shape and its mirror image: one solid if they touch, else two. */
+  bothSides(shape, mirror) {
+    if (!mirror || areTwins(this.cad, shape, shape, mirror)) return this.solidsOf(shape);
+    return this.solidsOf(joinHalves(this.cad, shape, reflect(shape, mirror)));
+  }
+
   // ---- The steps -----------------------------------------------------------------
 
-  do_box({ width, depth, height, x = 0, y = 0 }) {
+  do_box({ width, depth, height, x = 0, y = 0, mirror }) {
     positive(width, depth, height);
     const shape = this.cad.makeBox([x - width / 2, y - depth / 2, 0], [x + width / 2, y + depth / 2, height]);
-    return this.added(shape, 'Box');
+    return this.added(shape, 'Box', mirror);
   }
 
-  do_cylinder({ diameter, height, x = 0, y = 0 }) {
+  do_cylinder({ diameter, height, x = 0, y = 0, mirror }) {
     positive(diameter, height);
-    return this.added(this.cad.makeCylinder(diameter / 2, height, [x, y, 0], [0, 0, 1]), 'Cylinder');
+    return this.added(this.cad.makeCylinder(diameter / 2, height, [x, y, 0], [0, 0, 1]), 'Cylinder', mirror);
   }
 
-  added(shape, kind) {
-    const part = this.newPart(shape, kind);
-    return { parts: [...this.parts, part], select: { parts: [part.id] } };
+  added(shape, kind, mirror) {
+    const made = this.bothSides(shape, mirror).map((s) => this.newPart(s, kind));
+    return { parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } };
   }
 
   /** Move a flat face straight out or in, or change the size of a round hole or post. */
-  do_push({ part: id, face: faceId, distance }) {
+  do_push({ part: id, face: faceId, distance, mirror }) {
     if (Math.abs(distance) < SMALLEST) return { parts: this.parts };
     const part = this.part(id);
     const { face, info } = this.faceOf(part, faceId);
-    let result;
+    let tool;
+    let adds;
     let find;
     if (info.kind === 'flat') {
       const move = new this.cad.Vector(info.normal.map((v) => v * distance));
-      const slab = this.cad.basicFaceExtrusion(face.clone(), move);
-      result = distance > 0 ? part.shape.fuse(slab) : part.shape.cut(slab);
+      tool = this.cad.basicFaceExtrusion(face.clone(), move);
+      adds = distance > 0;
       const goal = add(info.centre, info.normal, distance);
       find = (f) => f.kind === 'flat' && length(sub(f.normal, info.normal)) < 1e-3 && length(sub(f.centre, goal));
     } else if (info.kind === 'round') {
@@ -170,13 +203,13 @@ export class Modeler {
       const after = info.hole ? before - distance : before + distance;
       if (after < 0.1) throw new ModelError('That would be smaller than 0.2 mm.');
       const rod = (r) => this.cad.makeCylinder(r, info.height, info.base, info.axis);
-      const ring = rod(Math.max(before, after)).cut(rod(Math.min(before, after)));
-      result = (after > before) === info.hole ? part.shape.cut(ring) : part.shape.fuse(ring);
+      tool = rod(Math.max(before, after)).cut(rod(Math.min(before, after)));
+      adds = (after > before) !== info.hole;
       find = (f) => f.kind === 'round' && Math.abs(f.diameter / 2 - after) < 1e-3 && length(sub(f.base, info.base));
     } else {
       throw new ModelError('Only flat faces and round holes or posts can be pushed.');
     }
-    const parts = this.swap(part, result);
+    const parts = this.shapeBy(part, tool, adds, mirror);
     return { parts, select: this.sameFace(parts.find((p) => p.id === id), find) };
   }
 
@@ -192,24 +225,37 @@ export class Modeler {
   }
 
   /** Round or bevel edges. */
-  do_edges({ part: id, edges, style, size }) {
+  do_edges({ part: id, edges, style, size, mirror }) {
     if (size < SMALLEST) return { parts: this.parts };
     const part = this.part(id);
     const chosen = part.shape.edges.filter((e) => edges.includes(e.hashCode));
     if (chosen.length !== edges.length) throw new ModelError('That edge is gone.');
+    if (!mirror) return { parts: this.swap(part, this.trim(part, chosen, style, size)) };
+    const other = this.otherSide(part, mirror);
+    const twins = other && chosen.map((e) => twinEdge(other.shape.edges, e, mirror));
+    if (!twins?.every(Boolean)) throw new ModelError(NOT_THE_SAME);
+    if (other !== part) {
+      const parts = this.swap(part, this.trim(part, chosen, style, size));
+      return { parts: this.swap(other, this.trim(other, twins, style, size), parts) };
+    }
+    const all = new Map([...chosen, ...twins].map((e) => [e.hashCode, e]));
+    return { parts: this.swap(part, this.trim(part, [...all.values()], style, size)) };
+  }
+
+  trim(part, chosen, style, size) {
     const how = { filter: new this.cad.EdgeFinder().inList(chosen), radius: size };
     const result = style === 'round' ? part.shape.fillet(how) : part.shape.chamfer(how);
     // With sizes that don't fit, the engine sometimes returns nonsense instead of an error.
     const [was, now] = [part.shape, result].map((s) => this.cad.measureVolume(s));
     if (!(now > 0.02 * was && now < 2 * was)) throw new Error('nonsense result');
-    return { parts: this.swap(part, result) };
+    return result;
   }
 
   /**
    * Give drawings a thickness. frame: where they were drawn (see vec.js).
    * On a part: distance > 0 adds material, < 0 cuts, through cuts all the way.
    */
-  do_extrude({ frame, part: id = null, shapes, distance, through = false }) {
+  do_extrude({ frame, part: id = null, shapes, distance, through = false, mirror }) {
     if (!shapes.length) throw new ModelError('Draw something first.');
     const target = id === null ? null : this.part(id);
     let depth = distance;
@@ -219,12 +265,12 @@ export class Modeler {
     }
     if (Math.abs(depth) < SMALLEST) return { parts: this.parts };
     const solids = shapes.map((s) => this.sketch(s, frame).extrude(depth));
-    const tool = solids.reduce((all, s) => all.fuse(s));
+    const tool = solids.reduce((all, s) => join(this.cad, all, s));
     if (!target) {
-      const made = this.solidsOf(tool).map((s) => this.newPart(s, 'Part'));
+      const made = this.bothSides(tool, mirror).map((s) => this.newPart(s, 'Part'));
       return { parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } };
     }
-    return { parts: this.swap(target, depth > 0 ? target.shape.fuse(tool) : target.shape.cut(tool)) };
+    return { parts: this.shapeBy(target, tool, depth > 0, mirror) };
   }
 
   sketch(shape, { origin, x, normal }) {
@@ -241,8 +287,41 @@ export class Modeler {
     return this.changed(parts, false, (shape) => shape.rotate(angle, centre, AXES[axis]));
   }
 
-  do_mirror({ parts, axis, at, copy }) {
-    return this.changed(parts, copy, (shape) => shape.mirror(MIRRORS[axis], AXES[axis].map((v) => v * at)));
+  /** keep: 'both' as separate parts, 'joined' as one, or only the 'mirrored' one. */
+  do_mirror({ parts: ids, plane, keep }) {
+    if (keep !== 'joined') return this.changed(ids, keep === 'both', (shape) => shape.mirror(plane.normal, plane.origin));
+    let { parts } = this;
+    for (const id of ids) {
+      const part = this.part(id);
+      const result = joinHalves(this.cad, part.shape, reflect(part.shape, plane));
+      if (this.solidsOf(result).length > 1) throw new ModelError('The two halves don’t touch. Move the mirror, or keep both parts.');
+      parts = this.swap(part, result, parts);
+    }
+    return { parts, select: { parts: ids } };
+  }
+
+  /** Copy one side of parts over the other. The side the normal points to is kept. */
+  do_symmetric({ parts: ids, mirror }) {
+    let { parts } = this;
+    for (const id of ids) {
+      const part = this.part(id);
+      if (this.otherSide(part, mirror)) continue; // fine already
+      const half = overlap(this.cad, part.shape, this.halfSpace(part, mirror));
+      if (!this.solidsOf(half).length) continue; // all of it is on the other side
+      parts = this.swap(part, joinHalves(this.cad, half, reflect(half, mirror)), parts);
+    }
+    if (parts === this.parts) throw new ModelError('There is nothing to copy over from this side.');
+    return { parts };
+  }
+
+  /** A block that covers everything of a part on one side of the plane. */
+  halfSpace(part, { origin, normal }) {
+    const [min, max] = part.shape.boundingBox.bounds;
+    const middle = add(min, max).map((v) => v / 2);
+    const away = dot(sub(middle, origin), normal);
+    const size = 2 * (length(sub(max, min)) + Math.abs(away)) + 10;
+    return this.sketch({ kind: 'rectangle', x: 0, y: 0, width: size, height: size },
+      flatFrame(add(middle, normal, -away), normal)).extrude(size);
   }
 
   changed(ids, copy, change) {
@@ -267,7 +346,7 @@ export class Modeler {
   do_join({ parts }) {
     const [first, ...others] = parts.map((id) => this.part(id));
     if (!others.length) throw new ModelError('Choose at least two parts.');
-    const result = others.reduce((all, p) => all.fuse(p.shape), first.shape);
+    const result = others.reduce((all, p) => join(this.cad, all, p.shape), first.shape);
     if (this.solidsOf(result).length > 1) throw new ModelError('These parts don’t touch each other.');
     const rest = this.parts.filter((p) => !others.includes(p));
     return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
@@ -277,7 +356,7 @@ export class Modeler {
   do_cut({ parts }) {
     const [first, ...others] = parts.map((id) => this.part(id));
     if (!others.length) throw new ModelError('Choose at least two parts.');
-    const result = others.reduce((left, p) => left.cut(p.shape), first.shape);
+    const result = others.reduce((left, p) => cut(this.cad, left, p.shape), first.shape);
     const rest = this.parts.filter((p) => !others.includes(p));
     return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
   }

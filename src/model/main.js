@@ -10,6 +10,7 @@ import { ModelLink } from './modelLink.js';
 import { Handles } from './handles.js';
 import { SketchPad } from './sketchPad.js';
 import { ToolPanel } from './toolPanel.js';
+import { LiveMirror } from './liveMirror.js';
 import { saveModel, loadModel } from './storage.js';
 import { flatFrame } from './vec.js';
 import * as tools from './tools.js';
@@ -34,6 +35,7 @@ let pick = 'faces';      // or 'parts'
 let choice = null;       // see ModelScene.showChoice
 let tool = null;         // the open tool, see tools.js
 let drawingOn = null;    // { frame, part } while drawing
+let live = null;          // the live mirror, see liveMirror.js
 let working = false;     // a step is being done
 
 const picture = (id) => scene.parts.get(id)?.picture;
@@ -79,7 +81,13 @@ function changeTool(values, key) {
   if (tool.choices?.some((c) => c.key === key)) panel.show(tool);
   if (choice?.face !== undefined && tool.distance !== undefined) moveHighlight();
   scene.redraw();
+  showMirror();
   tryTool();
+}
+
+/** The mirror of the open tool, or else the live one. */
+function showMirror() {
+  scene.showMirror(tool?.title === 'Mirror' ? tool.plane : live.plane);
 }
 
 /** The chosen face moves along at once; the exact shape follows when it is ready. */
@@ -90,7 +98,7 @@ function moveHighlight() {
 
 async function tryTool() {
   const mine = tool;
-  const step = tool?.step() ?? null;
+  const step = live.apply(tool?.step() ?? null);
   panel.setReady(step !== null);
   link.dropPreviews();
   if (!step) {
@@ -102,12 +110,14 @@ async function tryTool() {
     const result = await link.preview(step);
     if (!result || tool !== mine || working || tool.step() === null) return;
     scene.showPreview(result);
+    panel.setReady(true);
     if (tool.fit) scene.keepInView(result.pictures);
     tool.fit = false; // only once: later it would pull the picture away from your finger
     panel.fail(null);
   } catch (error) {
     if (tool !== mine) return;
     scene.clearPreview();
+    panel.setReady(false);
     panel.fail(error.message);
   }
 }
@@ -115,7 +125,7 @@ async function tryTool() {
 /** Does what the open tool shows. Returns false if that wasn't possible. */
 async function finishTool() {
   if (working) return false;
-  const step = tool?.step();
+  const step = live.apply(tool?.step());
   if (!step) {
     openTool(null);
     return true;
@@ -172,6 +182,17 @@ function choose(next) {
 }
 
 async function tap(spot, pointerType) {
+  // While placing a mirror, a tap on a flat face puts the mirror there.
+  if (tool?.useFace) {
+    const { part, face: id } = scene.hit(spot, pointerType, true) ?? {};
+    const face = picture(part)?.faces.find((f) => f.id === id);
+    if (face?.kind !== 'flat') return;
+    tool.useFace(face);
+    panel.show(tool);
+    showMirror();
+    tryTool();
+    return;
+  }
   let hit = scene.hit(spot, pointerType, pick === 'parts');
   // More edges of the same part join the ones already chosen.
   if (choice?.edges && hit?.edge !== undefined && hit.part === choice.part) {
@@ -293,6 +314,7 @@ function describeChoice() {
 }
 
 function showPanel() {
+  showMirror();
   const [name, size] = describeChoice();
   el('chosen-name').textContent = name;
   el('chosen-size').textContent = size;
@@ -391,6 +413,16 @@ function setupButtons() {
     pick = what;
     choose(null);
   });
+  live = new LiveMirror({
+    snap: () => snap,
+    box: () => scene.bounds(choice?.parts ?? (choice ? [choice.part] : undefined)),
+    onChange: () => { showMirror(); tryTool(); },
+    copyOver: async (mirror) => {
+      if (working || (tool?.step() && !await finishTool())) return;
+      const chosen = choice?.parts ?? (choice ? [choice.part] : allParts());
+      change('commit', { step: { type: 'symmetric', parts: chosen, mirror } });
+    },
+  });
   setupChoice('snap', [[0.1, '0.1 mm'], [1, '1 mm'], [5, '5 mm']], snap, (step) => { snap = step; });
 
   window.addEventListener('keydown', (e) => {
@@ -404,6 +436,7 @@ function setupButtons() {
 }
 
 async function start() {
+  setupButtons();
   const saved = await loadModel().catch(() => null); // private windows may refuse
   let opened = false;
   if (saved) {
@@ -415,7 +448,6 @@ async function start() {
     }
   }
   if (!opened) receive(await link.ask('commit', { step: { type: 'box', width: 40, depth: 40, height: 20 } }));
-  setupButtons();
   listenForTaps();
   scene.look('corner');
   say(null);

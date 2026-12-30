@@ -236,7 +236,7 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
   .top a { padding: 0 7px; }
   .corner-buttons { top: 8px; right: 8px; }
   .view-buttons { left: 8px; bottom: 8px; }
-  .tooling .view-buttons { display: none; } /* they would cover the arrows */
+  .tooling .view-buttons :not(:first-child) { display: none; } /* they would cover the arrows */
   .number.signed { grid-template-columns: 48px 48px 1fr 48px; }
   .number.signed label { grid-column: 1 / -1; }
   .hud { top: 8px; left: 8px; right: 8px; gap: 4px; }

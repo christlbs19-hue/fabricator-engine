@@ -167,22 +167,47 @@ export function rotateTool(parts) {
   };
 }
 
+/** A mirror across x, y or z, standing at this place on that axis. */
+export function planeAcross(axis, at) {
+  const normal = [0, 1, 2].map((i) => ('xyz'[i] === axis ? 1 : 0));
+  return { origin: normal.map((v) => v * at), normal };
+}
+
 export function mirrorTool(parts, box) {
-  const side = (axis) => box.max['xyz'.indexOf(axis)];
+  const i = (axis) => 'xyz'.indexOf(axis);
   return {
     title: 'Mirror',
     fit: true,
-    note: 'The mirror stands across the chosen axis, at this place.',
-    values: { axis: 'x', keep: 'both', at: side('x') },
-    choices: [
-      { key: 'axis', label: 'Axis', options: AXIS_CHOICE },
-      { key: 'keep', label: 'Keep', options: [['both', 'Keep both'], ['mirrored', 'Only the mirrored']] },
-    ],
-    fields: [{ key: 'at', label: 'Mirror at' }],
-    changed(key) { if (key === 'axis') this.values.at = side(this.values.axis); },
+    face: null, // the flat face that was tapped, as { centre, normal }
+    get note() {
+      if (this.values.where !== 'face') return 'The blue sheet is the mirror. Tap a flat face to use that as the mirror instead.';
+      return this.face ? 'The blue sheet is the mirror. Tap another face to change it.' : 'Now tap the flat face that should be the mirror.';
+    },
+    values: { where: 'side', axis: 'x', keep: 'both', at: box.max[0] },
+    get choices() {
+      return [
+        { key: 'where', label: 'Where the mirror stands', options: [['side', 'At its side'], ['middle', 'In its middle'], ['face', 'On a face']] },
+        ...(this.values.where === 'face' ? [] : [{ key: 'axis', label: 'Direction', options: AXIS_CHOICE }]),
+        { key: 'keep', label: 'Keep', options: [['both', 'Two parts'], ['joined', 'Join as one'], ['mirrored', 'Only new']] },
+      ];
+    },
+    get fields() { return this.values.where === 'face' ? [] : [{ key: 'at', label: 'Mirror at' }]; },
+    changed(key) {
+      if (key !== 'axis' && key !== 'where') return;
+      const n = i(this.values.axis);
+      this.values.at = this.values.where === 'middle' ? (box.min[n] + box.max[n]) / 2 : box.max[n];
+    },
+    useFace(face) {
+      this.face = face;
+      this.values.where = 'face';
+      this.fit = true;
+    },
+    get plane() {
+      if (this.values.where !== 'face') return planeAcross(this.values.axis, this.values.at);
+      return this.face && { origin: this.face.centre, normal: this.face.normal };
+    },
     step() {
-      const { axis, at, keep } = this.values;
-      return { type: 'mirror', parts, axis, at, copy: keep === 'both' };
+      return this.plane ? { type: 'mirror', parts, plane: this.plane, keep: this.values.keep } : null;
     },
   };
 }

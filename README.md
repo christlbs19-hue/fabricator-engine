@@ -69,6 +69,8 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | File in `src/model/` | What it does |
 |---|---|
 | `modeler.js` | The modelling itself: parts, steps, undo, files. No screen, so tests can use it |
+| `combine.js`, `symmetry.js` | Safe join and cut; mirror planes and comparing two sides |
+| `liveMirror.js` | The live mirror switch in the panel |
 | `describe.js` | Turns a shape into triangles, and says what each face and edge is |
 | `modelWorker.js`, `modelLink.js` | Run the modeler in the background |
 | `tools.js`, `toolPanel.js` | What each tool asks for, and how that is shown |

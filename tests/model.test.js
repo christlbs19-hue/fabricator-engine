@@ -12,6 +12,11 @@ const face = (m, id, wanted) => m.describe(m.part(id)).faces.find(wanted);
 const looks = (x, y, z) => (f) => f.kind === 'flat' && Math.hypot(f.normal[0] - x, f.normal[1] - y, f.normal[2] - z) < 1e-6;
 const frameOf = (f) => flatFrame(f.centre, f.normal);
 
+const across = (axis, at = 0) => {
+  const normal = [0, 1, 2].map((i) => Number('xyz'[i] === axis));
+  return { origin: normal.map((v) => v * at), normal };
+};
+
 /** A box of 60 × 40 × 10 mm, part 1. */
 function plate() {
   const m = new Modeler(cad);
@@ -101,7 +106,7 @@ test('model: move, copy, turn, mirror, join, cut and delete', () => {
   m.commit({ type: 'join', parts: m.parts.map((p) => p.id) });
   assert.equal(m.parts.length, 1);
   near(volume(m), 48000, 'joined');
-  m.commit({ type: 'mirror', parts: [1], axis: 'x', at: 30, copy: true });
+  m.commit({ type: 'mirror', parts: [1], plane: across('x', 30), keep: 'both' });
   assert.deepEqual(m.describe(m.parts[1]).min.map(Math.round), [30, -30, 0]);
   m.commit({ type: 'delete', parts: [m.parts[1].id] });
 
@@ -171,4 +176,142 @@ test('model: a motor bracket, modelled step by step, has the right volume and fi
   near(volume(third), hand, 'saved and loaded');
   assert.equal(third.parts[0].name, m.parts[0].name);
   await assert.rejects(other.openSTEP(new Blob(['hello'])), /No solid/);
+});
+
+/** Cuts a shape into blocks and returns the volume in each. Real cuts, so a broken solid shows up. */
+function slices(shape, plane, sign) {
+  const n = plane.normal.indexOf(1);
+  const at = plane.origin[n];
+  const steps = [0, 7.3, 18.9, 31.7, 200];
+  return steps.slice(1).flatMap((to, i) => [-200, 1.7].map((other) => {
+    const min = [-200, -200, -200];
+    const max = [200, 200, 200];
+    [min[n], max[n]] = [at + sign * steps[i], at + sign * to].sort((p, q) => p - q);
+    min[1 - n] = other;
+    max[1 - n] = other < 0 ? 1.7 : 200;
+    const piece = shape.intersect(cad.makeBox(min, max), { simplify: false });
+    return piece.faces.length ? cad.measureVolume(piece) : 0;
+  }));
+}
+
+function assertSymmetric(m, plane, what) {
+  let total = 0;
+  const sum = (sign) => m.parts.map((p) => slices(p.shape, plane, sign)).reduce((x, y) => x.map((v, i) => v + y[i]));
+  const [left, right] = [sum(-1), sum(1)];
+  left.forEach((v, i) => near(v + 1, right[i] + 1, `${what}: slice ${i} the same on both sides`));
+  for (const v of [...left, ...right]) total += v;
+  near(total, volume(m), `${what}: all slices together`);
+}
+
+test('mirror: across a slanted face, joined, and halves that do not touch', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'extrude', frame: GROUND, shapes: [{ kind: 'outline', points: [[0, 0], [30, 0], [0, 30]] }], distance: 10 });
+  const slope = face(m, 1, looks(Math.SQRT1_2, Math.SQRT1_2, 0));
+  m.commit({ type: 'mirror', parts: [1], plane: { origin: slope.centre, normal: slope.normal }, keep: 'joined' });
+  assert.equal(m.parts.length, 1);
+  near(volume(m), 9000, 'two triangles make a square block');
+  assert.equal(m.parts[0].shape.faces.length, 6, 'no seam');
+  assert.throws(() => m.commit({ type: 'mirror', parts: [1], plane: across('x', 50), keep: 'joined' }), /touch/);
+  m.commit({ type: 'mirror', parts: [1], plane: across('x', 50), keep: 'mirrored' });
+  assert.deepEqual(m.describe(m.parts[0]).min.map(Math.round), [70, 0, 0]);
+});
+
+test('live mirror: pushes, holes, blocks and edges happen on both sides', () => {
+  const m = plate();
+  const mirror = across('x');
+  m.commit({ type: 'push', part: 1, face: face(m, 1, looks(1, 0, 0)).id, distance: 5, mirror });
+  near(volume(m), 70 * 40 * 10, 'both ends');
+  m.commit({ type: 'push', part: 1, face: face(m, 1, looks(0, 0, 1)).id, distance: 2, mirror });
+  near(volume(m), 70 * 40 * 12, 'the top only once');
+
+  const top = () => frameOf(face(m, 1, (f) => looks(0, 0, 1)(f) && f.size[0] > 50));
+  const circle = (x, y, diameter) => ({ kind: 'circle', x, y, diameter });
+  // One hole left, one right and one in the middle: five holes in all.
+  m.commit({ type: 'extrude', part: 1, frame: top(), shapes: [circle(-25, 10, 6), circle(12, -10, 4), circle(0, 0, 8)], distance: 0, through: true, mirror });
+  let hand = 33600 - Math.PI * 12 * (2 * 9 + 2 * 4 + 16);
+  near(volume(m), hand, 'five holes');
+
+  const hole = face(m, 1, (f) => f.kind === 'round' && f.diameter === 4 && f.base[0] > 0);
+  m.commit({ type: 'push', part: 1, face: hole.id, distance: -1, mirror });
+  hand -= Math.PI * 12 * 2 * (9 - 4);
+  near(volume(m), hand, 'both holes bigger');
+
+  m.commit({ type: 'extrude', part: 1, frame: top(), shapes: [{ kind: 'rectangle', x: 30, y: -15, width: 6, height: 6 }], distance: 9, mirror });
+  hand += 2 * 36 * 9;
+  near(volume(m), hand, 'two blocks');
+
+  // An upright corner of the plate, and the rim of a hole
+  const edges = m.describe(m.part(1)).edges;
+  const corner = edges.find((e) => e.length === 12);
+  m.commit({ type: 'edges', part: 1, edges: [corner.id], style: 'round', size: 3, mirror });
+  hand -= 2 * (9 - Math.PI * 9 / 4) * 12;
+  near(volume(m), hand, 'two corners');
+  const rim = face(m, 1, (f) => f.kind === 'round' && f.diameter === 6 && f.base[1] > 5).rims
+    .find((id) => m.describe(m.part(1)).edges.some((e) => e.id === id && Math.abs(e.length - 6 * Math.PI) < 1e-3));
+  const before = volume(m);
+  m.commit({ type: 'edges', part: 1, edges: [rim], style: 'bevel', size: 1, mirror });
+  near(volume(m), before - 2 * (Math.PI / 3 * (16 + 12 + 9) - Math.PI * 9), 'two rims');
+  assert.equal(m.parts.length, 1);
+  assertSymmetric(m, mirror, 'plate');
+  m.undo();
+  near(volume(m), before, 'one undo takes back both sides');
+});
+
+test('live mirror: two parts far apart follow each other', () => {
+  const m = new Modeler(cad);
+  const mirror = across('y', 5);
+  m.commit({ type: 'box', width: 20, depth: 10, height: 10, y: 40, mirror });
+  assert.equal(m.parts.length, 2);
+  m.commit({ type: 'push', part: 1, face: face(m, 1, looks(0, 1, 0)).id, distance: 3, mirror });
+  m.commit({ type: 'edges', part: 1, edges: [m.describe(m.part(1)).edges.find((e) => e.length === 10).id], style: 'bevel', size: 2, mirror });
+  near(volume(m), 2 * (20 * 13 * 10 - 20), 'both');
+  assertSymmetric(m, mirror, 'pair');
+  m.commit({ type: 'cylinder', diameter: 10, height: 5, x: 100, y: 8, mirror });
+  assert.equal(m.parts.length, 3, 'overlapping halves become one part');
+});
+
+test('live mirror: a part with different sides is refused until one side is copied over', () => {
+  for (const [side, blocks] of [[1, 2], [-1, 0]]) {
+    const m = plate();
+    const block = { kind: 'rectangle', x: 20, y: 0, width: 5, height: 5 };
+    m.commit({ type: 'extrude', part: 1, frame: frameOf(face(m, 1, looks(0, 0, 1))), shapes: [block, { kind: 'circle', x: 0, y: 12, diameter: 6 }], distance: 4 });
+    const plane = across('x');
+    const push = () => ({ type: 'push', part: 1, face: face(m, 1, looks(1, 0, 0)).id, distance: 2, mirror: plane });
+    assert.throws(() => m.commit(push()), /both sides/);
+    m.commit({ type: 'symmetric', parts: [1], mirror: { ...plane, normal: [side, 0, 0] } });
+    near(volume(m), 24000 + Math.PI * 9 * 4 + blocks * 100, `side ${side}`);
+    assert.ok(face(m, 1, (f) => f.kind === 'round'), 'the post in the middle stays one round face');
+    m.commit(push());
+    assertSymmetric(m, plane, 'after copying over');
+  }
+  // Same middle and volume, but a Z shape: it must not pass as symmetric.
+  const z = new Modeler(cad);
+  z.commit({ type: 'extrude', frame: GROUND, distance: 5, shapes: [{ kind: 'outline', points: [[-20, 0], [5, 0], [5, 10], [20, 10], [20, 20], [-5, 20], [-5, 10], [-20, 10]] }] });
+  assert.throws(() => z.commit({ type: 'push', part: 1, face: face(z, 1, looks(0, 0, 1)).id, distance: 2, mirror: across('x') }), /both sides/);
+});
+
+test('mirror: round posts and holes cut in half by the mirror become whole again', () => {
+  for (const axis of ['x', 'y']) {
+    for (const side of [1, -1]) {
+      for (const through of [false, true]) {
+        const m = plate();
+        const round = { kind: 'circle', x: 0, y: 0, diameter: 6 };
+        const block = { kind: 'rectangle', x: 15, y: 10, width: 4, height: 4 };
+        const top = frameOf(face(m, 1, looks(0, 0, 1)));
+        m.commit({ type: 'extrude', part: 1, frame: top, shapes: [round, block], distance: 4, through });
+        const plane = across(axis);
+        m.commit({ type: 'symmetric', parts: [1], mirror: { ...plane, normal: plane.normal.map((v) => v * side) } });
+        const extra = (Math.PI * 9 + (side > 0 ? 2 : 0) * 16) * (through ? -10 : 4);
+        const what = `${axis} ${side} ${through ? 'hole' : 'post'}`;
+        near(volume(m), 24000 + extra, what);
+        assert.ok(face(m, 1, (f) => f.kind === 'round'), `${what} is one round face`);
+        assert.ok(m.parts[0].shape.faces.every((f) => cad.measureArea(f) > 0), `${what} has no face inside out`);
+        assertSymmetric(m, plane, what);
+        // The engine's clean-up once damaged the older shape too, without any message.
+        const [{ shape: old }] = m.past.at(-1);
+        const pieces = [...slices(old, plane, 1), ...slices(old, plane, -1)].reduce((x, y) => x + y);
+        near(pieces, 24000 + (Math.PI * 9 + 16) * (through ? -10 : 4), `${what}: the undo step is unharmed`);
+      }
+    }
+  }
 });

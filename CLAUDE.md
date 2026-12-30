@@ -20,6 +20,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Part two: live stress in the walking robot's legs (**built, waiting for my tablet check**)
 5. Modelling tool in the style of Plasticity, modelled on how Chili3D works
    - First version: push/pull, round/bevel, draw on faces, move/join/cut, STL and STEP (**built, waiting for my tablet check**)
+   - Mirroring: mirror on any flat face or in the middle, and live mirror (**built, waiting for my tablet check**)
+   - Next: pattern, shell, revolve, intersect, measure, slots; then pipe, sweep, loft, draft
    - Later: curved surfaces, stress tests on own shapes, own parts on the robot
 6. Export: 3D-print files, PCB files, parts list
 
@@ -91,10 +93,14 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Modelling** (`src/model/`): `modeler.js` holds the parts and runs small step objects
   (`{ type: 'push', ... }`), first as a preview, then for real. It runs in a worker. Undo keeps
   the old lists of parts. This page uses mm everywhere, like all CAD files.
+- **Live mirror repeats the action on the other side**, it doesn't copy half of the part, so you
+  can draw on both sides at once. It refuses parts whose sides differ (`symmetry.js`).
 - **Chili3D is only an example of how to work, never a source of code.** It is AGPL: copying
   code would put this whole project under that licence.
 
 ## Known simplifications
+- Live mirror: push, round/bevel, drawings and new boxes/cylinders only. Move, turn, join, cut
+  and delete work on the chosen parts alone.
 - Modelling: only flat faces and full round holes/posts can be pushed. Steps can be undone but
   not edited later. One model at a time is kept on the device.
 - Stress: solid material, small bending, one stretch ratio (0.35) for all materials, no layer
@@ -134,3 +140,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   but was 28% too high: the one spot that mattered never got finer. Only the comparison with
   CalculiX showed it. Those numbers are now in `tests/stress.test.js`.
 - **Replicad destroys a shape when it moves, mirrors, exports or groups it.** Always `clone()` first.
+- **The CAD engine's seam clean-up is dangerous:** it changes the shapes you started with (also
+  the ones kept for Undo) and can turn half a round wall inside out. Always go through
+  `src/model/combine.js`, never call `fuse`/`cut`/`intersect` directly on parts.
+- **Don't test a solid by overlapping it with an identical copy.** The engine can get that wrong
+  for a good solid. Cut it into blocks and add those up instead.
