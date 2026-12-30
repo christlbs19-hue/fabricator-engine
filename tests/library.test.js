@@ -56,7 +56,7 @@ test('library: the fit shapes are as large as the maker’s files', () => {
 test('library: main sizes and weights are those of the datasheets', () => {
   // Length × width × height in mm (any order), grams. From the makers' datasheets and shops.
   const sheet = {
-    'servo-sg90': [[32.3, 11.8, 29.9], 9, 0.8], 'servo-strong': [[54, 19.7, 41.9], 55, 3], 'servo-standard': [[55.5, 20, 41.7], 37, 1],
+    'servo-sg90': [[32.3, 11.8, 29.9], 9, 0.8], 'servo-strong': [[54, 19.7, 41.9], 55, 3], 'servo-standard': [[55.5, 20, 41.7], 37, 1], 'servo-20kg': [[54, 20, 40.5], 60, 0.5], 'servo-35kg': [[54, 20, 40.5], 60, 0.5],
     'motor-tt': [[70, 22.5, 37], 30.6, 3], 'stepper-17': [[42.3, 42.3, 55], 220, 1.1], 'stepper-28': [[42, 31, 29], 33, 1.8], 'battery-18650': [[69, 18, 18], 46, 0.6],
     pico: [[51, 21, 3.7], 3, 1.4], 'pi-4': [[88, 58, 19.5], 46, 2.6], 'distance-sound': [[45, 26, 16.5], 8.5, 1], 'wheel-65': [[65, 65, 29], 38, 0.5], 'battery-9v': [[48.5, 26.5, 17.5], 46, 0.6],
   };

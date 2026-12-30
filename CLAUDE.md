@@ -30,8 +30,8 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Undo with names, change the last step, “Edge or face?”, find a tool by goal, show one part only (**built, waiting for my tablet check**)
    - Tray/step/rim, split, remove a hole, bent sides in outlines (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
-   - Library of 90 real parts, plus parts in sizes (**built, waiting for my tablet check**). Plan: `parts-library-plan.md`
-   - Then: own parts on the robot. Plan: `own-parts-plan.md` (waiting for approval)
+   - Library of 92 real parts, plus parts in sizes (**built, waiting for my tablet check**). Plan: `parts-library-plan.md`
+   - Own parts on the six-legged robot: `own-parts-plan.md`, not built. The Machine page does it for any machine
    - Later: curved surfaces
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
@@ -76,7 +76,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 
 - **Hexapod walks as a tripod** (`hexapodGait.js`): fixed foot paths, no balance sensors.
   Its body has a free joint, so it can fall. 1 ms steps are enough here; a test checks for creep.
-- **Hexapod motors have weight** (60 g each, `motorBody` in `parts/hexapod.js`).
+- **Hexapod motors have weight** (60 g each, `motorBody` in `parts/hexapod.js`). On the Robot page real servos can go in
+  instead (`hexapodServos.js`): strength falls with speed, softness and brake as on the Machine page. The Program page still
+  has the imaginary motor, because its battery model belongs to that one.
 
 - **Programs run in real MicroPython**, inside a web worker, so Stop always works.
   One fresh worker per run: MicroPython uses globals, so two copies in one place corrupt
@@ -223,8 +225,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The hexapod walks on flat ground only, and its legs can pass through each other.
 - Bracket mass assumes solid PLA; a print with infill weighs less. The bracket is not
   on the robot yet and has no strength check.
-- One torque slider sets both motors. The limit is the same at every speed
-  (real motors get weaker as they spin faster).
+- One torque slider sets both motors of the leg. The limit is the same at every speed
+  (real motors get weaker as they spin faster). On the Robot page only with “Strength set by hand”.
 - On the single leg, motor weight isn't modelled separately. Links are solid capsules that can't bend.
 - Robot parts collide with the floor but not with each other.
 - The part values are plausible, not from a real datasheet.

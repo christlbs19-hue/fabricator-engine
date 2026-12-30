@@ -5,6 +5,7 @@ import { HEXAPOD, HEXAPOD_RANGES, GAIT } from '../src/parts/hexapod.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
 import { HexapodSim } from '../src/physics/hexapodSim.js';
 import { TripodGait } from '../src/physics/hexapodGait.js';
+import { legServo, LEG_SERVOS, mostAt } from '../src/physics/hexapodServos.js';
 
 const mujoco = await loadMujoco();
 
@@ -136,4 +137,41 @@ test('hexapod: every foot target is within reach and inside the motor limits', (
       }
     }
   }
+});
+
+test('hexapod: real servos bring their own strength, weight and speed', () => {
+  const weigh = (sim) => [...sim.model.body_mass].reduce((a, b) => a + b);
+  const sim = makeSim();
+  const before = weigh(sim);
+  const strong = legServo('servo-strong');
+  sim.setServo(strong);
+  assert.ok(Math.abs(before - weigh(sim) - 18 * (0.06 - 0.055)) < 1e-9, '18 servos of 55 g instead of 60 g');
+  assert.ok(Math.abs(mostAt(strong, 0) - 0.9218) < 1e-3, 'stuck: 9.4 kg·cm');
+  assert.ok(Math.abs(mostAt(strong, strong.free / 2) - 0.4609) < 1e-3, 'at half its speed: half of that');
+  assert.equal(mostAt(strong, 2 * strong.free), 0);
+  assert.equal(mostAt(strong, -3), strong.stall, 'it can brake with all it has');
+  // Never more than its curve allows, in any step of a walk
+  sim.walk(1, 0.5);
+  let over = 0;
+  sim.afterStep = () => { for (let a = 0; a < 18; a++) over = Math.max(over, Math.abs(sim.data.actuator_force[a]) - strong.stall); };
+  sim.advance(3);
+  assert.ok(over < 1e-9);
+  sim.setServo(null);
+  assert.ok(Math.abs(weigh(sim) - before) < 1e-9, 'and back');
+});
+
+test('hexapod: a weak servo holds a light robot, but not a heavy one', () => {
+  const walked = (id, mass) => {
+    const sim = new HexapodSim(mujoco, HEXAPOD);
+    sim.setServo(legServo(id));
+    sim.setBodyMass(mass);
+    sim.advance(1.5);
+    sim.walk(1, 0);
+    sim.advance(5);
+    return sim.readState().x;
+  };
+  assert.ok(walked('servo-sg90', 0.3) > 0.35, 'SG90 with a body of 300 g');
+  assert.ok(walked('servo-sg90', 1) < 0.1, 'SG90 with a body of 1 kg');
+  assert.ok(walked('servo-strong', 1) > 0.45, 'MG996R with a body of 1 kg');
+  for (const id of LEG_SERVOS) assert.ok(legServo(id).stall > 0.1 && legServo(id).free > 3, id);
 });

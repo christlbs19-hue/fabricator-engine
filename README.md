@@ -53,6 +53,7 @@ parts.js ──► buildModel.js ──► legSim.js ──► scene.js     (3D 
 | `src/physics/hexapodGait.js` | Where each foot should be while walking or turning |
 | `src/physics/hexapodModel.js` | Turns the parts into MJCF |
 | `src/physics/hexapodSim.js` | Runs the physics. No graphics |
+| `src/physics/hexapodServos.js` | Real servos for its legs, from the library: they get weaker the faster they turn |
 | `src/hexapod/` | The page itself: 3D view, buttons, sliders and readouts |
 | `tests/hexapod.test.js` | Checks standing, walking, turning, slipping and collapsing |
 
@@ -105,7 +106,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 
 ### The library of real parts
 
-90 parts you can buy, plus screws, gears, bearings and shafts in sizes. On the Model page: “Real part”.
+92 parts you can buy, plus screws, gears, bearings and shafts in sizes. On the Model page: “Real part”.
 
 | File | Job |
 |---|---|

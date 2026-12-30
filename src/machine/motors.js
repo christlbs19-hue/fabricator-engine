@@ -26,7 +26,7 @@ export const currentOf = ({ ohms, push }, volts, speed) => (volts - push * speed
 
 // ---- Servo ------------------------------------------------------------------------------------
 
-const FULL_AT = 6 * (Math.PI / 180); // this far from its target the little motor gets all it can
+export const FULL_AT = 6 * (Math.PI / 180); // this far from its target the little motor gets all it can
 const FULL_AT_LINE = 0.002;          // m, for a gripper
 const RESTS = 0.4 * (Math.PI / 180); // closer than this it rests, like the real ones
 

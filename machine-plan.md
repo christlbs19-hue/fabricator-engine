@@ -58,8 +58,9 @@ exercises in tablet and phone size → look at screenshots → fix → publish �
 5. - [x] Projects: several machines side by side, none overwritten
 
 ## Section 8: the walking robot
-1. - [ ] Choose the servo in the legs: true strength, speed and weight
-2. - [ ] Own shin (`own-parts-plan.md`), if there is time
+1. - [x] Choose the servo in the legs: true strength, speed and weight
+2. - [ ] Own shin (`own-parts-plan.md`): left out for now. On the Machine page you can now design every part
+   of every leg yourself, with live stress. The four-legged walker shows how
 
 ## Section 9: again from the beginning
 1. - [ ] Use everything as a new user would, on tablet and phone, and write down each problem

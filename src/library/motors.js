@@ -26,6 +26,17 @@ const servoPuts = (earX, underEars, sideY) => [
   { name: 'On its side', at: [0, sideY, underEars / 2], dir: [0, 1, 0] },
 ];
 
+/** Strong digital servos: all in the same standard size, 40 × 20 × 40.5 mm and 60 g. */
+const digital = (id, name, motor, color, about, unsure) => ({
+  id, name, words: `servo strong digital big metal gears high torque arm leg dsservo ${id.slice(6)}`, from: 'own', about, mass: 60,
+  solid: [box([-20, -10, 0], [20, 10, 36.6], '#23272e'), box([-27, -10, 26.6], [27, 10, 29.1], '#23272e'), box([-20.1, -10.1, 9], [20.1, 10.1, 24], color)],
+  moves: { solid: [upright(10, 0, 36.6, 5.9, 3.9, { color: '#d9b45a' })], at: [10, 0, 37], axis: UP },
+  holes: ears([-24.5, 24.5], [-5, 5], 26.6, 2.5, 4.3, 4),
+  puts: servoPuts(0, 26.6, 10.1), passage: SERVO_WIRE(20.1, 2),
+  motor: { type: 'servo', volts: 5, freeAmps: 0.2, range: 180, gears: 'metal', ...motor },
+  unsure, circuit: 'servo',
+});
+
 export const MOTORS = [
   {
     id: 'servo-sg90', name: 'Micro servo SG90', words: 'servo tower pro 9g small blue plastic gears arm', by: 'Gafeju', from: 'freecad',
@@ -71,6 +82,12 @@ export const MOTORS = [
     motor: { type: 'servo', volts: 4.8, stall: 9.4 * KG_CM, free: rpm(0.17), stallAmps: 2.5, freeAmps: 0.2, range: 180, gears: 'metal' },
     unsure: 'Many copies are weaker than the datasheet says.', circuit: 'servo',
   },
+  digital('servo-20kg', 'Digital servo, 20 kg (DS3218)', { stall: 18 * KG_CM, free: rpm(0.16), stallAmps: 1.8 }, '#a3262e',
+    'Twice as strong as an MG996R in the same size, with metal gears. For arms, and legs of walking robots.',
+    'Shops disagree: 18 to 19 kg·cm at 5 V. Current from one shop. The height of the ears is that of other servos of this size.'),
+  digital('servo-35kg', 'Digital servo, 35 kg (DS3235)', { stall: 29 * KG_CM, free: rpm(0.16), stallAmps: 1.9 }, '#2f5f9e',
+    'The strongest in standard size here: 35 kg·cm at 7.4 V, and 29 at 5 V, which is what our circuits give it.',
+    'The datasheet looks too good: that much strength from so little current is hardly possible. Expect less. The speed at 5 V and the height of the ears are estimates.'),
   {
     id: 'servo-round', name: 'Servo that keeps turning', words: 'continuous rotation servo springrc sm-s4303r wheel drive', by: 'obijuan', from: 'freecad',
     about: 'Looks like a servo, but turns on and on: the signal sets the speed. Easy for wheels.',

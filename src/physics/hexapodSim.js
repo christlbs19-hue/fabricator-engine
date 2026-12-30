@@ -5,7 +5,8 @@
 
 import { buildHexapodXML, JOINTS } from './hexapodModel.js';
 import { TripodGait } from './hexapodGait.js';
-import { GAIT } from '../parts/hexapod.js';
+import { mostAt } from './hexapodServos.js';
+import { GAIT, HEXAPOD } from '../parts/hexapod.js';
 
 const DEG = Math.PI / 180;
 const TOUCH_THRESHOLD = 0.05; // N
@@ -26,6 +27,7 @@ export class HexapodSim {
     const T = mujoco.mjtObj;
     this.ids = {
       body: id(T.mjOBJ_BODY, 'body'),
+      hips: robot.legs.map((_, i) => id(T.mjOBJ_BODY, `hip_${i}`)),
       thighs: robot.legs.map((_, i) => id(T.mjOBJ_BODY, `thigh_${i}`)),
       shins: robot.legs.map((_, i) => id(T.mjOBJ_BODY, `shin_${i}`)),
       feet: robot.legs.map((_, i) => id(T.mjOBJ_GEOM, `foot_${i}`)),
@@ -35,6 +37,7 @@ export class HexapodSim {
     };
     this.motorNames = robot.legs.flatMap(({ name }) => JOINTS.map((j) => `${name} ${j}`));
     this.torqueLimit = robot.motor.maxTorque;
+    this.servo = null; // a real one from hexapodServos.js, or null: strong at every speed
     this.bodyMass = robot.body.mass;
     this.afterStep = null; // legStress.js listens here
     this.stepsPerGait = Math.round(GAIT_EVERY / this.model.opt.timestep);
@@ -69,6 +72,26 @@ export class HexapodSim {
     }
   }
 
+  /** Real servos in all legs: their strength, speed and weight. null: the motor of parts/hexapod.js again. */
+  setServo(servo) {
+    const { motor, motorBody } = HEXAPOD;
+    this.servo = servo;
+    const now = servo ? { ...motor, rotorInertia: servo.inertia, stiffness: servo.stiffness, damping: servo.damping } : motor;
+    this.refit({ motor: now, motorBody: { ...motorBody, mass: servo?.mass ?? motorBody.mass } });
+    this.setTorqueLimit(servo?.stall ?? motor.maxTorque);
+  }
+
+  /** The faster a servo turns, the less it can push. Its brake works at any speed. */
+  limitServos() {
+    const { actuator_forcerange: range } = this.model;
+    const { qvel } = this.data;
+    for (let a = 0; a < this.model.nu; a++) {
+      const speed = qvel[6 + a]; // the first six are the body, which flies freely
+      range[2 * a] = -mostAt(this.servo, -speed);
+      range[2 * a + 1] = mostAt(this.servo, speed);
+    }
+  }
+
   setBodyMass(kg) {
     // WHY inertia too: this body can rotate, and a heavier box is also harder to turn.
     const b = this.ids.body;
@@ -79,17 +102,22 @@ export class HexapodSim {
     this.refreshModel();
   }
 
+  /** Other tubes in all legs. */
+  setLegTubes({ radius, massPerMetre }) {
+    const other = (part) => ({ ...part, radius, mass: massPerMetre * part.length });
+    this.refit({ thigh: other(this.robot.thigh), shin: other(this.robot.shin) });
+  }
+
   /**
-   * Other tubes in all legs, without interrupting the walk.
+   * Other parts in the legs, without interrupting the walk.
    * WHY a fresh model: MuJoCo works out weight and inertia from the shapes only while
    * reading its XML. We let it do that and copy the numbers for the changed parts.
    */
-  setLegTubes({ radius, massPerMetre }) {
-    const other = (part) => ({ ...part, radius, mass: massPerMetre * part.length });
-    this.robot = { ...this.robot, thigh: other(this.robot.thigh), shin: other(this.robot.shin) };
+  refit(change) {
+    this.robot = { ...this.robot, ...change };
     const fresh = this.mj.MjModel.from_xml_string(buildHexapodXML(this.robot));
     const { model } = this;
-    const bodies = [...this.ids.thighs, ...this.ids.shins];
+    const bodies = [...this.ids.hips, ...this.ids.thighs, ...this.ids.shins];
     const geoms = Array.from(model.geom_bodyid, (b, g) => (bodies.includes(b) ? g : -1)).filter((g) => g >= 0);
     const copy = (items, fields) => {
       for (const [field, width] of Object.entries(fields)) {
@@ -100,6 +128,7 @@ export class HexapodSim {
     };
     copy(bodies, { body_mass: 1, body_ipos: 3, body_iquat: 4, body_inertia: 3, body_sameframe: 1 });
     copy(geoms, { geom_size: 3, geom_pos: 3, geom_quat: 4, geom_rbound: 1, geom_aabb: 6, geom_sameframe: 1 });
+    for (const field of ['dof_armature', 'actuator_gainprm', 'actuator_biasprm']) model[field].set(fresh[field]);
     fresh.delete();
     this.refreshModel();
   }
@@ -129,6 +158,7 @@ export class HexapodSim {
         for (let a = 0; a < angles.length; a++) ctrl[a] = angles[a] * DEG;
       }
       this.stepCount++;
+      if (this.servo) this.limitServos();
       this.mj.mj_step(this.model, this.data);
       this.afterStep?.();
       const { qvel } = this.data;
@@ -165,7 +195,8 @@ export class HexapodSim {
       tiltDeg: Math.acos(upward) / DEG,
       // Speed along the direction the robot faces; negative = backward.
       speed: this.velocity[0] * Math.cos(heading) + this.velocity[1] * Math.sin(heading),
-      motorsAtLimit: torques.map((t) => Math.abs(t) >= 0.999 * this.torqueLimit),
+      // With a real servo the limit depends on its speed
+      motorsAtLimit: torques.map((t, a) => t !== 0 && Math.abs(t) >= 0.999 * Math.abs(this.model.actuator_forcerange[2 * a + (t > 0 ? 1 : 0)])),
       busiest: { name: this.motorNames[busiest], torque: Math.abs(torques[busiest]) },
       torqueLimit: this.torqueLimit,
       feet: this.robot.legs.map((_, i) => this.footState(i)),
