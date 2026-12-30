@@ -30,7 +30,7 @@ function realCopy(cad, shape) {
   return copy;
 }
 
-function withoutSeams(cad, shape) {
+export function withoutSeams(cad, shape) {
   if (!shape.faces.length) return shape; // nothing left
   const clean = realCopy(cad, shape).simplify();
   return isSound(cad, clean) ? clean : shape;

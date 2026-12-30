@@ -22,8 +22,10 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - First version: push/pull, round/bevel, draw on faces, move/join/cut, STL and STEP (done)
    - Mirroring: mirror on any flat face or in the middle, and live mirror (done)
    - Robot parts: repeat, hollow out, spin, overlap, measure, slots, polygons (done)
-   - Curved shapes: path (pipe, rail), blend, sloped walls (**built, waiting for my tablet check**)
-   - Later: curved surfaces, stress tests on own shapes, own parts on the robot
+   - Curved shapes: path (pipe, rail), blend, sloped walls (done)
+   - Strength test for own parts, and slopes next to rounded or bevelled edges (**built, waiting for my tablet check**)
+   - Next: own parts on the robot (own shin or thigh on the hexapod, with real weight and forces)
+   - Later: curved surfaces
 6. Export: 3D-print files, PCB files, parts list
 
 Build one milestone at a time. Show a short plan and wait for approval first.
@@ -87,6 +89,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Leg stress uses beam formulas** (`legStress.js`), not finite elements: MuJoCo gives the
   force and moment in each joint, and a tube is simple enough. It runs after every physics
   step, so short hits count too.
+- **Strength of own parts** (`analysePart.js`): the part is filled with 5,000, then 45,000 blocks.
+  The cuts follow big flat faces, so straight walls are exact; elsewhere a block counts for how
+  full it is. Solved with multigrid (`multigrid.js`). Within 12% of CalculiX for stress and 2%
+  for bending, also on turned plates. The verdict adds 18% because it can come out too low.
 - **The washer's edge is left out of the peak stress.** A stiff, sharp edge has no real answer
   there: it only grows with smaller bricks. We read half a thickness away from it.
 - **Blue map, red above the limit.** Light = high stress. Red is never used below the limit.
@@ -103,6 +109,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   code would put this whole project under that licence.
 
 ## Known simplifications
+- Strength of own parts: one force, spread evenly over the pushed faces; held faces don't move at
+  all. Sharp inside corners have more stress than shown. One part at a time, no screws or contact.
 - Live mirror: push, round/bevel, drawings and new boxes/cylinders only. Move, turn, join, cut
   and delete work on the chosen parts alone.
 - Modelling: only flat faces and full round holes/posts can be pushed. Steps can be undone but
@@ -154,3 +162,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **A pipe that folds into itself looks fine to the engine** (sound, expected volume). Only the
   geometry checks in `src/model/path.js` find it.
 - **Sloping a wall together with a hole in it can fail.** Holes and pockets are left out (`walls.js`).
+- **The engine can't slope a wall with a rounded edge, or a full cylinder.** `unround.js` takes
+  rounds and bevels off, tilts, and puts them back; it checks itself by volume. Cylinders get a
+  ring cut off. Still impossible: slot-shaped walls, and some parts with every edge rounded.
+- **Thin walls sloped too far turn inside out** and still count as sound. The volume then grows
+  where it should shrink, and that is how we notice.

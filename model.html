@@ -13,9 +13,14 @@
     <main class="modeling">
       <div class="stage">
         <canvas id="view" aria-label="3D view of your model"></canvas>
-        <dl class="hud">
+        <dl class="hud" id="numbers">
           <div><dt id="chosen-name">Model</dt><dd id="chosen-size">–</dd></div>
           <div><dt>In PLA</dt><dd id="mass">–</dd></div>
+        </dl>
+        <dl class="hud" id="strength-numbers" hidden>
+          <div><dt>Stress</dt><dd id="strength-stress">–</dd></div>
+          <div><dt>Safety</dt><dd id="strength-factor">–</dd></div>
+          <div><dt>Bends</dt><dd id="strength-bending">–</dd></div>
         </dl>
         <div class="corner-buttons" id="history">
           <button id="undo" aria-label="Undo" disabled><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
@@ -64,6 +69,39 @@
           </div>
         </section>
 
+        <section id="strength" hidden>
+          <h2>Test strength</h2>
+          <div id="strength-step" class="choice" role="radiogroup" aria-label="Step"></div>
+          <p class="status" id="strength-verdict" role="status"></p>
+          <p class="note" id="strength-note"></p>
+
+          <div id="strength-pushed" class="stack">
+            <div id="strength-force" class="inputs"></div>
+            <div id="strength-direction" class="choice thirds" role="radiogroup" aria-label="Direction of the force"></div>
+            <p class="note">As seen from the front: Left and Right are sideways, Front is towards you.</p>
+          </div>
+
+          <div id="strength-result" class="stack">
+            <div class="legend inline">
+              <p id="strength-here"></p>
+              <div class="ramp"><i id="strength-ramp"></i><i id="strength-over"></i></div>
+              <div class="ramp-text"><span>0</span><span id="strength-half"></span><span id="strength-full"></span></div>
+            </div>
+            <p class="note" id="strength-thin">Parts of this shape are only one block thick in the calculation, so the numbers are less certain. Leave extra room.</p>
+            <div id="strength-material" class="choice" role="radiogroup" aria-label="Material"></div>
+            <div id="strength-colors" class="choice" role="radiogroup" aria-label="Colour scale"></div>
+            <div id="strength-bend" class="choice" role="radiogroup" aria-label="How to draw the bending"></div>
+            <p class="note" id="strength-drawn"></p>
+            <p class="note">“Safe” means it could take at least twice this force. The safety factor includes 18% extra, because the calculated stress can be a little too low.</p>
+            <p class="note"><b>Not in this test:</b> printed layers splitting, infill, drops, wear, heat and screws. Sharp inside corners are stronger stressed than shown: round them. Don’t rely on it where a break could hurt someone.</p>
+          </div>
+
+          <div class="toolbar">
+            <button id="strength-next" class="primary"></button>
+            <button id="strength-close">Back to modelling</button>
+          </div>
+        </section>
+
         <div id="usual">
           <button id="resize">Change the diameter</button>
           <div class="toolbar" id="face-actions">
@@ -91,7 +129,10 @@
           <section>
             <p class="hint" id="hint" role="status"></p>
             <div id="pick" class="choice" role="radiogroup" aria-label="What a tap chooses"></div>
-            <button id="measure">Measure</button>
+            <div class="toolbar">
+              <button id="measure">Measure</button>
+              <button id="test-strength">Test strength</button>
+            </div>
           </section>
 
           <section id="live-mirror">

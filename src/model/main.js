@@ -14,6 +14,7 @@ import { LiveMirror } from './liveMirror.js';
 import { saveModel, loadModel } from './storage.js';
 import { add, flatFrame } from './vec.js';
 import { DRAW_NOTES, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
+import { StrengthTest } from './strengthTest.js';
 import { inWords, measureTool } from './measureTool.js';
 import * as tools from './tools.js';
 import { setupChoice } from '../ui/choice.js';
@@ -37,6 +38,7 @@ let choice = null;       // see ModelScene.showChoice
 let tool = null;         // the open tool, see tools.js
 let drawingOn = null;    // { frame, part, size, plan, layers } while drawing, see startDrawing
 let live = null;          // the live mirror, see liveMirror.js
+let strength = null;     // the strength test, see strengthTest.js
 let working = false;     // a step is being done
 
 const picture = (id) => scene.parts.get(id)?.picture;
@@ -89,6 +91,10 @@ function changeTool(values, key) {
 
 /** Blue helpers: the mirror of the open tool or else the live one, and a line to spin around. */
 function showGuides() {
+  if (strength.active) {
+    scene.showMirror(null);
+    return;
+  }
   scene.showMirror(tool?.title === 'Mirror' ? tool.plane : live.plane);
   const { frame, plan } = drawingOn ?? {};
   const upright = plan === 'spin' && [-150, 150].map((v) => add(frame.origin, frame.y, v));
@@ -216,6 +222,7 @@ async function measureTap(hit) {
 }
 
 async function tap(spot, pointerType) {
+  if (strength.active) return strength.tap(spot, pointerType);
   if (tool?.picks) return measureTap(scene.hit(spot, pointerType, pick === 'parts'));
   // While placing a mirror, a tap on a flat face puts the mirror there.
   if (tool?.useFace) {
@@ -382,15 +389,19 @@ function showPanel() {
   const drawing = drawingOn !== null;
   const several = (choice?.parts?.length ?? 0) > 1;
   el('drawing').hidden = !drawing;
-  el('views').hidden = el('history').hidden = drawing;
-  el('usual').hidden = drawing;
+  const testing = strength.active;
+  el('views').hidden = drawing;
+  el('history').hidden = drawing || testing;
+  el('usual').hidden = drawing || testing;
+  el('strength').hidden = el('strength-numbers').hidden = !testing;
+  el('numbers').hidden = testing;
   el('part-actions').hidden = !choice?.parts || Boolean(tool);
   el('join').hidden = el('cut').hidden = el('overlap').hidden = !several;
   el('cut-note').hidden = !several;
   el('draw-here').hidden = el('hollow').hidden = chosenFace()?.kind !== 'flat' || Boolean(tool?.hidesChoice);
   const face = chosenFace();
   el('slope').hidden = el('draw-here').hidden || Math.abs(face.normal[2]) > 0.99;
-  el('measure').hidden = Boolean(tool);
+  el('measure').hidden = el('test-strength').hidden = Boolean(tool);
   el('resize').hidden = !roundAtRim();
   el('add').hidden = Boolean(tool);
   if (!el('hint').dataset.state) say(null);
@@ -424,6 +435,13 @@ function setupButtons() {
   button('add-blend', () => { choose(null); startDrawing(GROUND, null, 60, 'blend'); });
   button('slope', () => { if (chosenFace()) openTool(tools.slopeTool(choice.part, choice.face)); });
   button('measure', () => { choose(null); openTool(measureTool()); });
+  button('test-strength', () => {
+    if (!scene.parts.size) return say('Add a part first.');
+    const parts = choice?.parts ?? (choice ? [choice.part] : allParts());
+    choose(null);
+    strength.open(parts.length === 1 ? parts[0] : null);
+    showPanel();
+  });
   button('hollow', () => { if (chosenFace()) openTool(tools.shellTool(choice.part, choice.face)); });
   button('draw-here', () => {
     const face = chosenFace();
@@ -512,6 +530,7 @@ function setupButtons() {
   window.addEventListener('keydown', (e) => {
     const typing = e.target.matches?.('input[type="text"]');
     if (e.key === 'Enter' && tool && (typing || e.target === document.body)) finishTool();
+    else if (strength.active) { if (e.key === 'Escape') strength.close(); }
     else if (e.key === 'Escape') el(drawingOn ? 'draw-cancel' : 'cancel').click();
     else if (typing || drawingOn) return;
     else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); el(e.shiftKey ? 'redo' : 'undo').click(); }
@@ -520,6 +539,7 @@ function setupButtons() {
 }
 
 async function start() {
+  strength = new StrengthTest(scene, { onClose: showPanel });
   setupButtons();
   const saved = await loadModel().catch(() => null); // private windows may refuse
   let opened = false;

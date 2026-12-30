@@ -12,10 +12,11 @@
 // WHY clone() so often: Replicad destroys a shape when it moves or groups it, and Undo
 // needs the old one.
 
-import { cut, isSound, join, joinHalves, overlap } from './combine.js';
+import { cut, isSound, join, joinHalves, overlap, withoutSeams } from './combine.js';
 import { describe, describeFace } from './describe.js';
 import { PathError, roundedPath } from './path.js';
-import { outerWalls } from './walls.js';
+import { roundAgain, squareOff, tilt } from './unround.js';
+import { isRoundWall, outerWalls, tiltRoundWall } from './walls.js';
 import { partPlaces, PatternError } from './pattern.js';
 import { corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
 import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
@@ -32,7 +33,7 @@ const PLAIN_ERRORS = {
   revolve: 'This drawing can’t be spun. Try another drawing or line.',
   path: 'This shape can’t follow this path. Try a wider bend or a smaller shape.',
   loft: 'These shapes can’t be blended. Try simpler ones.',
-  slope: 'This slope isn’t possible here. Try a smaller angle or a single wall.',
+  slope: 'This slope isn’t possible here.',
   shell: 'These walls don’t fit. Try thinner ones.',
 };
 
@@ -388,12 +389,69 @@ export class Modeler {
   }
 
   sloped({ shape }, walls, angle, stays) {
+    const at = (degrees) => this.slopedShape(shape, walls, degrees, stays);
+    const result = at(angle);
+    if (result) return result;
+    // Say what does fit, instead of letting people guess.
+    let [fits, fails] = [0, Math.abs(angle)];
+    const least = at(Math.sign(angle) * Math.min(0.5, fails / 2));
+    if (!least) fails = 0;
+    least?.delete();
+    while (fails - fits > 0.5) {
+      const middle = (fits + fails) / 2;
+      const attempt = at(Math.sign(angle) * middle);
+      attempt?.delete();
+      if (attempt) fits = middle;
+      else fails = middle;
+    }
+    const most = Math.floor(fits * 2) / 2;
+    if (most > 0) throw new ModelError(`At most ${most} degrees fits here.`);
+    throw new ModelError('This can’t be tilted, because of the shapes around it. Try a single wall, or tilt it before you add those shapes.');
+  }
+
+  /** Tilts walls, or returns null. Rounded and bevelled edges come off first, see unround.js. */
+  slopedShape(shape, walls, angle, stays) {
     const [min, max] = shape.boundingBox.bounds;
-    const level = new this.cad.Plane([0, 0, stays === 'top' ? max[2] : min[2]], [1, 0, 0], [0, 0, 1]);
-    const result = shape.draft(angle, (f) => f.inList(walls), level);
-    const [was, now] = [shape, result].map((s) => this.cad.measureVolume(s));
-    if (!(now > 0.02 * was && now < 10 * was) || !isSound(this.cad, result)) throw new Error('nonsense result');
-    return result;
+    const level = stays === 'top' ? max[2] : min[2];
+    const was = this.cad.measureVolume(shape);
+    const plane = new this.cad.Plane([0, 0, level], [1, 0, 0], [0, 0, 1]);
+    const upright = walls.every((w) => Math.abs(w.normalAt().z) < 1e-3);
+    const attempts = [
+      () => this.squared(shape, walls, true),
+      () => this.squared(shape, walls, false),
+      () => ({ shape, walls, blends: [], order: [] }),
+    ];
+    for (const attempt of attempts) {
+      try {
+        const square = attempt();
+        if (!square) continue;
+        const straight = square.walls.filter((w) => !isRoundWall(w));
+        let tilted = square.shape;
+        if (straight.length) tilted = tilted.draft(angle, (f) => f.inList(straight), plane);
+        for (const wall of square.walls.filter(isRoundWall)) {
+          tilted = tiltRoundWall(tilted, wall, angle, level, { cad: this.cad, cut, join });
+        }
+        const ids = new Set(walls.map((w) => w.hashCode));
+        const moved = (face) => (ids.has(face.id) ? tilt(face.plane, angle, level) : face.plane);
+        const radius = (rim) => rim.radius - Math.tan((angle * Math.PI) / 180) * (rim.z - level);
+        const result = square.blends.length ? roundAgain(this.cad, tilted, square, moved, radius) : tilted;
+        const now = this.cad.measureVolume(result);
+        // A thin wall that is tilted too far turns inside out. Then the part gets bigger
+        // where it should get smaller.
+        const sense = !upright || (now > was) === ((angle > 0) === (stays === 'top'));
+        if (sense && now > 0.02 * was && now < 10 * was && isSound(this.cad, result)) return result;
+      } catch { /* the next way may work */ }
+    }
+    return null;
+  }
+
+  /** Remembers the squared-off shape while you try angles, because making it takes a moment. */
+  squared(shape, walls, bevels) {
+    const key = `${bevels} ${walls.map((w) => w.hashCode)}`;
+    if (this.lastSquared?.of !== shape) this.lastSquared = { of: shape, found: new Map() };
+    const { found } = this.lastSquared;
+    if (!found.has(key)) found.set(key, squareOff(this.cad, withoutSeams, shape, walls, bevels));
+    return found.get(key);
   }
 
   /** Hollow out a part: the chosen face becomes the opening, the outside stays as it is. */

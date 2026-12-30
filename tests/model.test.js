@@ -17,6 +17,13 @@ const across = (axis, at = 0) => {
   return { origin: normal.map((v) => v * at), normal };
 };
 
+/** Edges of part 1 whose two ends fit a condition. */
+const pointsOn = (picture, { start, count }) => Array.from({ length: count }, (_, i) => Array.from(picture.lines.subarray(3 * (start + i), 3 * (start + i) + 3)));
+const edgesWhere = (m, fits) => {
+  const picture = m.describe(m.part(1));
+  return picture.edges.filter((e) => fits([pointsOn(picture, e)[0], pointsOn(picture, e).at(-1)])).map((e) => e.id);
+};
+
 /** A box of 60 × 40 × 10 mm, part 1. */
 function plate() {
   const m = new Modeler(cad);
@@ -551,4 +558,66 @@ test('slope: outer walls tilt, holes and the inside stay straight', () => {
   near(volume(open), frustum(60, 40, 1) - 56 * 36 * 8, 'an open box keeps its inside');
   assert.throws(() => plate().commit({ ...all, angle: 60 }), /45/);
   assert.throws(() => m.commit({ ...all, mirror: across('z', 5) }), /top to bottom/);
+});
+
+test('slope: adapts to rounded and bevelled edges, in any combination', () => {
+  const angle = 5;
+  const upright = (m) => edgesWhere(m, ([a, b]) => Math.abs(a[2] - b[2]) > 5);
+  const onTop = (m) => edgesWhere(m, ([a, b]) => a[2] > 9.99 && b[2] > 9.99);
+  const front = (m) => edgesWhere(m, ([a, b]) => a[2] > 9.99 && b[2] > 9.99 && a[1] < -19.99 && b[1] < -19.99);
+  const cases = {
+    'top edge of the wall rounded': [[front, 'round', 2]],
+    'top edge of the wall bevelled': [[front, 'bevel', 2]],
+    'whole top rounded': [[onTop, 'round', 2]],
+    'whole top bevelled': [[onTop, 'bevel', 2]],
+    'upright edges rounded': [[upright, 'round', 3]],
+    'upright and top rounded': [[upright, 'round', 4], [onTop, 'round', 2]],
+    'upright rounded, top bevelled': [[upright, 'round', 4], [onTop, 'bevel', 2]],
+  };
+  for (const [name, trims] of Object.entries(cases)) {
+    // The answer must be the same as for tilting first and rounding later.
+    const trim = (m) => trims.forEach(([which, style, size]) => m.commit({ type: 'edges', part: 1, edges: which(m), style, size }));
+    const slope = (m, one) => m.commit({ type: 'slope', part: 1, angle, stays: 'top', face: one ? face(m, 1, looks(0, -1, 0)).id : null });
+    for (const one of [true, false]) {
+      const [trimmedFirst, slopedFirst] = [plate(), plate()];
+      trim(trimmedFirst);
+      slope(trimmedFirst, one);
+      slope(slopedFirst, one);
+      trim(slopedFirst);
+      near(volume(trimmedFirst), volume(slopedFirst), `${name}, ${one ? 'one wall' : 'all walls'}`);
+    }
+  }
+});
+
+test('slope: round walls, with and without a rounded rim', () => {
+  const k = Math.tan((5 * Math.PI) / 180) * 20;
+  const make = () => { const m = new Modeler(cad); m.commit({ type: 'cylinder', diameter: 20, height: 20 }); return m; };
+  const slope = { type: 'slope', part: 1, face: null, angle: 5, stays: 'bottom' };
+  const cone = (a, b) => (Math.PI * 20 / 3) * (a * a + a * b + b * b);
+  const m = make();
+  m.commit(slope);
+  near(volume(m), cone(10, 10 - k), 'cone');
+  const wider = make();
+  wider.commit({ ...slope, angle: -5 });
+  near(volume(wider), cone(10, 10 + k), 'wider at the top');
+  const rounded = make();
+  const rim = (p) => edgesWhere(p, ([a]) => a[2] > 19.9);
+  rounded.commit({ type: 'edges', part: 1, edges: rim(rounded), style: 'round', size: 2 });
+  rounded.commit(slope);
+  m.commit({ type: 'edges', part: 1, edges: rim(m), style: 'round', size: 2 });
+  near(volume(rounded), volume(m), 'rounded rim');
+  // Change your mind: the angle counts from upright, not from the last tilt.
+  const again = plate();
+  again.commit({ ...slope, angle: 8 });
+  again.commit({ ...slope, angle: 3 });
+  const once = plate();
+  once.commit({ ...slope, angle: 3 });
+  near(volume(again), volume(once), 'tilted twice');
+});
+
+test('slope: says how far a thin wall can go, and never turns it inside out', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 40, depth: 30, height: 20 });
+  m.commit({ type: 'shell', part: 1, face: face(m, 1, looks(0, 0, 1)).id, thickness: 1 });
+  assert.throws(() => m.commit({ type: 'slope', part: 1, face: null, angle: 10, stays: 'bottom' }), /At most 2\.5 degrees/);
 });
