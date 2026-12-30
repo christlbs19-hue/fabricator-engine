@@ -39,6 +39,13 @@ export function powerNets(circuit, nets) {
     if (type === 'battery' && grounded) add(`${id}.+`, BATTERIES[values.kind].volts);
     if (type === 'supply' && grounded) add(`${id}.+`, values.volts);
   }
+  for (const { id, type } of circuit.parts) {
+    // Only if something is connected to it
+    const used = (pin) => nets.list[nets.of.get(`${id}.${pin}`)].pins.length > 1;
+    if (type !== 'pico' || nets.of.get(`${id}.GND`) !== nets.zero) continue;
+    if (used('VBUS')) add(`${id}.VBUS`, 5);
+    if (used('3V3')) add(`${id}.3V3`, 3.3);
+  }
   for (const { id, type, values } of circuit.parts) if (type === 'regulator') add(`${id}.OUT`, REGULATORS[values.kind].volts);
   return names;
 }
@@ -126,6 +133,7 @@ function decorate(shape, part, nets, power) {
 function texts(shape, part, body) {
   const label = labelOf(part);
   const kind = PARTS[part.type];
+  if (part.type === 'pico') return [{ x: body.left - 2, y: body.top - 4, text: part.id, anchor: 'end' }];
   if (kind.symbol.tall) return [{ x: body.left, y: body.top - 4, text: part.id, anchor: 'start' }, ...(part.type === 'regulator' || part.type === 'servo' ? [{ x: body.left + 8 + part.id.length * LETTER, y: body.top - 4, text: label, anchor: 'start' }] : [])];
   if (part.type === 'relay') return [{ x: -30, y: body.top - 10, text: `${part.id}  ${label}`, anchor: 'start' }];
   if (part.type === 'potentiometer' && shape.ways.A[1]) {

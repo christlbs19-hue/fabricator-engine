@@ -104,13 +104,18 @@ parts + wires ──► nets.js ──► simulation.js ──► solver.js (vol
 | `models.js`, `solver.js` | How each part behaves, and the mathematics that solves the whole circuit |
 | `simulation.js` | Connects both to the page: running, measuring, breaking |
 | `symbols.js`, `values.js` | The drawing of each part; reading and writing `4k7`, `100 nF` |
-| `examples.js` | 14 finished circuits |
+| `examples.js` | 18 finished circuits |
+| `pico/device.js` | The Raspberry Pi Pico as a part: its power supply and pins |
+| `pico/virtualPico.js`, `machine.py`, `_circuit.py` | Runs real MicroPython; its pins are those of the circuit |
+| `pico/simplePython.js` | Puts `await` into ordinary programs, so that `time.sleep()` and `while True:` work |
+| `pico/runner.js`, `panel.js`, `programs.js` | Keeps programs and circuit in step; the editor; programs to start from |
 | `main.js`, `circuitView.js`, `scope.js`, `store.js` | The page: building with fingers, the graph, saving |
 | `schematic.js`, `schematicSvg.js`, `diagramPage.js`, `tidy.js` | The professional diagram, and “Tidy up” |
 | `board.js`, `router.js`, `autoBoard.js`, `boardPage.js`, `boardSvg.js` | Placing parts, drawing tracks, checking the distances |
 | `footprints.js`, `silk.js`, `strokeFont.js` | Holes and outlines of the real parts, and the print on the board |
 | `gerber.js`, `zip.js`, `kicadBoard.js`, `kicadSchematic.js`, `spice.js`, `partsList.js` | Files for factories, KiCad and SPICE; shopping list and advice |
 | `../../tests/circuit.test.js` | Checks the simulation against formulas and against ngspice |
+| `../../tests/circuitPico.test.js` | Checks programs together with circuits |
 | `../../tests/circuitBoard.test.js` | Checks diagrams, boards and files, also with random circuits |
 
 The arrangement of the diagram comes from [elkjs](https://github.com/kieler/elkjs) (Eclipse Public

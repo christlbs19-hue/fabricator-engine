@@ -10,6 +10,8 @@ import { CircuitView } from './circuitView.js';
 import { EXAMPLES, openExample } from './examples.js';
 import { freeName, pinsOf, splitPin } from './nets.js';
 import { GROUPS, PARTS, searchParts } from './parts.js';
+import { setupPicoPanel } from './pico/panel.js';
+import { PicoRunner } from './pico/runner.js';
 import { arranger, setupDiagram } from './diagramPage.js';
 import { setupBoard } from './boardPage.js';
 import { tidy } from './tidy.js';
@@ -79,6 +81,7 @@ function open(next, message) {
   chosen = null;
   waiting = null;
   history.clear();
+  picos.stopAll();
   sim.reset();
   peaks.clear();
   diagram.reset();
@@ -247,16 +250,23 @@ function showPanel() {
     el('chosen-about').textContent = kind.about;
     el('chosen-fields').replaceChildren(...kind.fields.map((field) => fieldFor(part, field)));
     if (part.type === 'button') el('chosen-fields').append(holdButton(part));
-    el('chosen-graph').replaceChildren(...graphButtons(pinsOf(part)));
+    el('chosen-graph').replaceChildren(...graphButtons(interesting(part).map((name) => `${part.id}.${name}`)));
   } else if (wire) {
     el('chosen-title').textContent = 'Wire';
     el('chosen-about').textContent = `From ${pinName(wire.a)} to ${pinName(wire.b)}.`;
     el('chosen-fields').replaceChildren();
     el('chosen-graph').replaceChildren(...graphButtons([wire.a]));
   }
+  picoPanel.choose(part?.type === 'pico' ? part : null);
   el('turn').hidden = el('copy').hidden = !part;
   showParts();
   showFacts();
+}
+
+/** The pins worth showing. A Pico has 30: then only the connected ones. */
+function interesting(part) {
+  const { pins } = PARTS[part.type];
+  return pins.length < 20 ? pins : pins.filter((pin) => sim.nets.list[sim.nets.of.get(`${part.id}.${pin}`)].pins.length > 1);
 }
 
 function fieldFor(part, field) {
@@ -334,7 +344,7 @@ function showFacts() {
       if (part.type === 'motor' && m.device?.speed) facts.push(['Speed', `${Math.round((m.device.speed.now * 60) / 2 / Math.PI)} turns/min`]);
     } else if (m && part.type !== 'ground') {
       if (part.type === 'servo') facts.push(['Angle', `${Math.round(m.device?.angle ?? 0)}°`]);
-      for (const pin of pins) facts.push([pin.replace('~', 'not '), `${write(tidyVolts(m.volts(pin)), 'V')} · ${write(tiny(m.amps(pin)), 'A', 2)}`]);
+      for (const pin of interesting(part)) facts.push([pin.replace('~', 'not '), `${write(tidyVolts(m.volts(pin)), 'V')} · ${write(tiny(m.amps(pin)), 'A', 2)}`]);
     }
   } else if (chosen?.wire) {
     const amps = sim.wireCurrents().get(chosen.wire) ?? 0;
@@ -448,6 +458,19 @@ function showKept() {
   }), ...(list.length ? [] : [Object.assign(document.createElement('p'), { className: 'note', textContent: 'No other circuits on this device yet. The examples are under “Add a part”.' })]));
 }
 
+// ---- Programs of the Picos ---------------------------------------------------------------------
+
+const picos = new PicoRunner((id) => picoPanel.update(id));
+const picoPanel = setupPicoPanel({
+  runner: picos,
+  power: () => { if (!powered) power(true); },
+  change(part, code, whole) {
+    if (whole) edit = null; // choosing another program is a step of its own
+    setValue(part, { key: 'code', kind: 'code' }, code);
+    if (whole) edit = null;
+  },
+});
+
 // ---- Build, Diagram, Board ---------------------------------------------------------------------
 
 let page = 'build';
@@ -497,7 +520,7 @@ function setupButtons() {
   click('fit', () => view.fit());
   click('tidy', tidyUp);
   setupChoice('page-choice', [['build', 'Build'], ['diagram', 'Diagram'], ['board', 'Board']], page, openPage);
-  click('power', () => { power(!powered); if (!powered) { sim.reset(); refresh(); scope.clear(); } });
+  click('power', () => { power(!powered); if (!powered) { picos.stopAll(); sim.reset(); refresh(); scope.clear(); } });
   click('chosen-close', () => choose(null));
   click('turn', () => { const { part } = chosen; change(`Turn ${part.id}`, () => { part.turn = (part.turn + 1) % 4; }); });
   click('copy', () => {
@@ -522,7 +545,7 @@ function setupButtons() {
     el('graph-pause').setAttribute('aria-pressed', paused);
     el('graph-pause').textContent = paused ? 'Go on' : 'Pause';
   });
-  click('restart', () => { sim.reset(); scope.clear(); refresh(); power(true); flash('Started again: all capacitors are empty.'); });
+  click('restart', () => { picos.stopAll(); sim.reset(); scope.clear(); refresh(); power(true); flash('Started again: all capacitors are empty.'); });
   click('new', () => { store(); open({ name: freshName('My circuit'), parts: [], wires: [], graph: [] }, 'An empty circuit. Start with a battery.'); group = 'Power'; showParts(); });
   click('open', () => { el('open-list').hidden = !el('open-list').hidden; showKept(); });
   click('save-file', () => { store(); saveFile(new Blob([JSON.stringify(plain(circuit), null, 1)], { type: 'application/json' }), `${fileName()}.json`); });
@@ -586,6 +609,7 @@ function frame(now) {
   const seconds = Math.min(0.05, (now - last) / 1000);
   last = now;
   if (!powered || document.hidden || !seconds || page !== 'build') return;
+  picos.tick(sim);
   sim.advance(seconds, { millis: 9 });
   if (sim.brokeNow?.length) { const [part] = sim.brokeNow; view.show(circuit, sim.nets); flash(`${part.id} broke!`); choose({ part }); }
   view.animate(sim, seconds);

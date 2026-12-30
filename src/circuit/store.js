@@ -29,6 +29,7 @@ export function readCircuit(text) {
       const v = p.values?.[key];
       if (type === 'choice' ? options.some(([o]) => o === v) : Number.isFinite(v)) values[key] = type === 'choice' ? v : Math.min(max, Math.max(min, v));
     }
+    if (typeof kind.values.code === 'string' && typeof p.values?.code === 'string') values.code = p.values.code.slice(0, 50_000);
     const near = (v) => (Number.isFinite(v) ? Math.max(-4900, Math.min(4900, Math.round(v / 10) * 10)) : 0);
     return { id, type: p.type, x: near(p.x), y: near(p.y), turn: ((Math.round(p.turn) || 0) % 4 + 4) % 4, values };
   });

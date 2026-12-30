@@ -11,7 +11,7 @@ export const splitPin = (id) => { const i = id.indexOf('.'); return [id.slice(0,
 export const pinsOf = (part) => PARTS[part.type].pins.map((pin) => pinId(part, pin));
 
 /** Parts that can be the 0 V of the circuit, best first. */
-const ZERO = ['ground', 'battery', 'supply', 'signal'];
+const ZERO = ['ground', 'battery', 'supply', 'pico', 'signal'];
 
 /**
  * Returns { of: Map pin → net number, list: [{ pins }], zero: number of the 0 V net or -1,

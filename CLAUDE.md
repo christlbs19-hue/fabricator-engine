@@ -137,6 +137,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   equal the circuit. If not, it is drawn in another way, in the end with names instead of lines.
 - **Boards are always checked by separate code** (`check` in `board.js`), which measures every
   distance again and doesn't trust the router.
+- **Ordinary Pico programs run in circuits** (`time.sleep`, `while True:`). `simplePython.js` puts in
+  `await` where a program waits. The Program page (the robot) still asks for `asyncio`.
 - **Same circuit, same board:** the placing uses fixed “random” numbers.
 - **Files of the circuit page were tested with the real programs:** KiCad 7 reads the same
   connections from every example, its rule check finds nothing on the boards, and gerbv shows the
@@ -145,6 +147,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 ## Known simplifications
 - Circuits: no heat building up over time, no resistance or noise in wires, all parts of a kind are
   equal. Chips are simple models (logic levels and output resistance). “Broken” rules are cautious typical limits.
+- Pico in a circuit: a pin that a program reads is up to 0.06 s old, so very fast conversations between
+  pins (reading a keypad row by row) don't work. Signals faster than 1000 per second are shown as
+  1000 per second. No I2C, SPI, UART. A function that sleeps can't be called inside `[… for … in …]`.
 - Boards: only parts with legs, two sides, no large ground area, no holes for heat. Nothing was
   ordered from a factory yet, so the first real board should be a small, cheap one.
 - Strength of own parts: one force, spread evenly over the pushed faces; held faces don't move at
@@ -170,6 +175,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The part values are plausible, not from a real datasheet.
 
 ## What I've learned
+- **`device.pins` already means something in the simulation** (the number of pins). A second use of
+  that name was silently overwritten. Look for a name before using it.
 - **Test with random circuits too.** All 14 examples were drawn right, but 1 in 50 random ones wasn't.
 - **Compare with a program you didn't write.** ngspice found a diode leaking backwards; KiCad's
   library showed that my relay was mirrored. My own tests had missed both.

@@ -13,6 +13,8 @@
 // m has the measured numbers: m.volts(pin, pin), m.amps(pin), m.watts, m.device.
 
 import * as M from './models.js';
+import { GPIO, PICO_PINS, picoCheck, picoDevice } from './pico/device.js';
+import { PROGRAMS } from './pico/programs.js';
 import { SYMBOLS, box } from './symbols.js';
 import { write } from './values.js';
 
@@ -117,6 +119,9 @@ function inverters({ title, name, words, about, steady }) {
     inputs: all.map((i) => `${i}A`),
   });
 }
+
+// Which leg of the real board is which pin. GND has eight. Not used: RUN, 3V3_EN, ADC_VREF, AGND.
+const PICO_LEGS = [1, 2, 4, 5, 6, 7, 9, 10, 11, 12, 14, 15, 16, 17, 19, 20, 21, 22, 24, 25, 26, 27, 29, 31, 32, 34, 36, 39, 40, [3, 8, 13, 18, 23, 28, 38]];
 
 export const PARTS = {
   // ---- Power ---------------------------------------------------------------------------------
@@ -446,6 +451,13 @@ export const PARTS = {
     },
     check: supplyCheck(3, 15), inputs: ['CLK', 'STOP', 'SHOW', 'RESET'],
   }),
+  pico: {
+    name: 'Raspberry Pi Pico', group: 'Chips', words: 'microcontroller arduino computer program python code rp2040 board', letter: 'U',
+    about: 'A small computer that runs your own Python program. Its pins work with 3.3 V and give at most 12 mA each.',
+    symbol: box('Pico', { left: PICO_PINS.slice(0, 13), right: PICO_PINS.slice(13, 26), top: ['VBUS', null, 'VSYS', null, '3V3'], bottom: ['GND'], wide: 100 }, Object.fromEntries(PICO_PINS.map((pin, i) => [pin, pin === 'GND' ? '3,8…' : PICO_LEGS[i]]))),
+    pins: PICO_PINS, fields: [choice('power', 'Power', [['usb', 'USB cable'], ['pins', 'From VSYS']])], values: { power: 'usb', code: PROGRAMS.blink.code },
+    model: (p) => picoDevice(p), label: () => 'Pico', check: (m) => picoCheck(m, write), foot: 'pico', pads: PICO_LEGS, inputs: [], gpio: GPIO,
+  },
   digit: {
     ...chip({
       title: '', name: 'Digit', group: 'Light, motion', words: 'seven segment 7 display number', about: 'Seven LEDs in the shape of an 8. All minus sides are on K. Each segment needs its own resistor, unless the chip limits the current.',

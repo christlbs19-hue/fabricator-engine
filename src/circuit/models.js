@@ -282,7 +282,7 @@ export function together(pins, list) {
 
 /** DC motor: a coil, plus a voltage of its own that grows with the speed. */
 export function motor(p, { ohms, henry, perVolt, inertia, friction }) {
-  const flow = new Memory(0, 5e-4);
+  const flow = new Memory(0, 4e-3); // A: not finer, so that fast switching stays quick to calculate
   const speed = new Memory(0, 0.5); // rad/s
   const push = 1 / perVolt; // V per rad/s, and N·m per A: for a motor these are the same number
   const line = (s) => {

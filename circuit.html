@@ -81,6 +81,25 @@
           <p class="problem" id="chosen-problem" role="status" hidden></p>
           <button id="replace" hidden>Put in a new one</button>
           <div id="chosen-fields" class="stack"></div>
+          <div id="pico" class="stack" hidden>
+            <label class="picker">Program <select id="pico-program"></select></label>
+            <div class="toolbar three">
+              <button id="pico-run" class="primary">Run</button>
+              <button id="pico-stop">Stop</button>
+              <button id="indent">Indent</button>
+            </div>
+            <p class="state" id="pico-state" role="status"></p>
+            <pre id="pico-messages" class="messages" tabindex="0" aria-label="Messages of the program" hidden></pre>
+            <div class="editor">
+              <pre id="line-numbers" aria-hidden="true"></pre>
+              <div class="code-area">
+                <pre id="code-colors" aria-hidden="true"></pre>
+                <textarea id="code" aria-label="Python program" spellcheck="false" autocapitalize="off"
+                          autocomplete="off" autocorrect="off" wrap="off"></textarea>
+              </div>
+            </div>
+            <p class="note">MicroPython, the same as on a real Pico. Copy the program to a real one and it does the same. Not here yet: I2C, SPI and UART.</p>
+          </div>
           <dl class="facts" id="chosen-facts"></dl>
           <div class="toolbar three" id="part-tools">
             <button id="turn">Turn</button>

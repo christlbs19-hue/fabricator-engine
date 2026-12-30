@@ -99,7 +99,7 @@ export class CircuitView {
     const label = labelOf(part);
     // Where the name goes: to the right of a part whose wires go up and down, above a chip
     const upright = !kind.symbol.tall && Object.values(shape.ways).every(([dx]) => !dx);
-    const [tx, ty, anchor] = kind.symbol.tall ? [size.left + 20, size.top + (shape.pins.VCC || part.type === 'regulator' ? 14 : -5), 'start']
+    const [tx, ty, anchor] = kind.symbol.tall ? [size.left + 20, size.top + (shape.pins.VCC || ['regulator', 'pico'].includes(part.type) ? 14 : -5), 'start']
       : upright ? [Math.max(20, part.type === 'led' ? 24 : 20), 2, 'start'] : [0, size.bottom + EDGE + 5, 'middle'];
     // Pins stick out of the card, so that a finger finds them
     const inner = { x: size.left + 11, y: size.top + 11, w: w - 22, h: h - 22 };
@@ -113,6 +113,7 @@ export class CircuitView {
         : part.type === 'servo' ? '<g class="horn"><path d="M0 0V-24"/><circle r="4"/></g>' : '';
       let drawing = toSvg(shape);
       if (part.type === 'digit') drawing += digitSvg();
+      if (part.type === 'pico') drawing += '<circle class="board-led" cx="-28" cy="-128" r="3.5" opacity="0.15"/>';
       card.innerHTML = `${glow}${back}<g class="${kind.symbol.tall ? 'symbol chip' : 'symbol'}">${drawing}</g>${contactSvg(part)}${moving}
         ${Object.entries(shape.pins).map(([name, [x, y]]) => `<circle class="pin${wired.has(`${part.id}.${name}`) ? '' : ' loose'}" data-pin="${name}" cx="${x}" cy="${y}" r="4.2"/>`).join('')}
         ${part.type === 'ground' ? '' : `<text class="name" x="${tx}" y="${ty}" style="text-anchor:${anchor}">${part.id}${label && (!kind.symbol.tall || part.type === 'regulator') ? ` · ${label}` : ''}</text>`}
@@ -190,6 +191,7 @@ export class CircuitView {
       if (part.type === 'led') card.querySelector('.glow').setAttribute('opacity', part.broken ? 0 : brightness(m.amps('+')).toFixed(2));
       if (part.type === 'lamp') card.querySelector('.glow').setAttribute('opacity', part.broken ? 0 : Math.min(1, m.watts / 0.6).toFixed(2));
       if (part.type === 'digit') for (const s of card.querySelectorAll('[data-segment]')) s.style.opacity = 0.12 + 0.88 * (part.broken ? 0 : brightness(m.amps(s.dataset.segment)));
+      if (part.type === 'pico') card.querySelector('.board-led').setAttribute('opacity', (0.15 + 0.85 * (m.device?.led ?? 0)).toFixed(2));
       if (part.type === 'buzzer') card.classList.toggle('beeping', m.volts('+', '−') > 2.5);
       if (part.type === 'motor') {
         // As fast as it looks good: a real 6000 turns per minute would be a blur

@@ -4,6 +4,7 @@
 // tests/circuit.test.js checks that every one of them does what its text says.
 
 import { PARTS } from './parts.js';
+import { PROGRAMS } from './pico/programs.js';
 
 const R = (ohms) => ({ ohms });
 
@@ -94,6 +95,26 @@ export const EXAMPLES = {
     name: 'Relay', about: 'A small current through the coil switches a separate, larger one. The two sides don’t touch.',
     parts: { BT1: ['battery', -170, 0, 0, { kind: 'usb' }], SW1: ['switch', -100, -70], K1: ['relay', 0, 0], D1: ['diode', -70, 0, 3], BT2: ['battery', 170, 0], LA1: ['lamp', 100, -70, 0], R1: ['resistor', 90, 60, 0, R(30)] },
     wires: 'BT1.+-SW1.1 SW1.2-K1.C1 K1.C2-BT1.− D1.−-K1.C1 D1.+-K1.C2 K1.NO-LA1.1 LA1.2-BT2.+ BT2.−-R1.2 R1.1-K1.COM', graph: ['K1.C1'],
+  },
+  picoBlink: {
+    name: 'Pico: blink', about: 'A Raspberry Pi Pico runs a Python program. Tap the Pico to change the program, then press Run.',
+    parts: { U1: ['pico', -40, 0, 0, { code: PROGRAMS.blink.code }], R1: ['resistor', 90, -80, 0, R(150)], D1: ['led', 150, 0, 1] },
+    wires: 'U1.GP15-R1.1 R1.2-D1.+ D1.−-U1.GND', graph: ['U1.GP15'],
+  },
+  picoButton: {
+    name: 'Pico: button', about: 'Press the button and the program switches the light. The Pico needs no extra resistor for the button: it has one inside.',
+    parts: { U1: ['pico', -40, 0, 0, { code: PROGRAMS.button.code }], SW1: ['button', 100, -170], R1: ['resistor', 90, -80, 0, R(150)], D1: ['led', 150, 0, 1, { color: 'yellow' }], GND1: ['ground', 180, -130], GND2: ['ground', 150, 70], GND3: ['ground', -40, 190] },
+    wires: 'U1.GP14-SW1.1 SW1.2-GND1.0V U1.GP15-R1.1 R1.2-D1.+ D1.−-GND2.0V U1.GND-GND3.0V', graph: ['U1.GP14', 'U1.GP15'],
+  },
+  picoServo: {
+    name: 'Pico: knob and servo', about: 'Turn the knob. The program measures its voltage and sends pulses to the servo.',
+    parts: { U1: ['pico', -40, 0, 0, { code: PROGRAMS.knob.code }], RV1: ['potentiometer', 110, 80, 3, { ohms: 10000, turn: 50 }], SV1: ['servo', 180, -60], GND1: ['ground', 110, 150], GND2: ['ground', 100, 10], GND3: ['ground', -40, 190] },
+    wires: 'U1.GP26-RV1.W U1.3V3-RV1.B RV1.A-GND1.0V U1.GP16-SV1.Signal U1.VBUS-SV1.+ SV1.−-GND2.0V U1.GND-GND3.0V', graph: ['U1.GP26', 'U1.GP16'],
+  },
+  picoMotor: {
+    name: 'Pico: motor speed', about: 'A pin is far too weak for a motor. So it switches a transistor, and the motor gets its current from its own battery.',
+    parts: { U1: ['pico', -60, 0, 0, { code: PROGRAMS.motor.code }], R1: ['resistor', 70, -40, 0, R(220)], R2: ['resistor', 110, 40, 1, R(10000)], Q1: ['nmos', 170, -40], M1: ['motor', 180, -120, 1], D1: ['diode', 240, -120, 3, { kind: '1N5819' }], BT1: ['battery', 320, -60], GND1: ['ground', -60, 190], GND2: ['ground', 110, 100], GND3: ['ground', 180, 40], GND4: ['ground', 320, 20] },
+    wires: 'U1.GP17-R1.1 R1.2-Q1.G R1.2-R2.1 R2.2-GND2.0V Q1.S-GND3.0V M1.2-Q1.D M1.1-BT1.+ D1.+-M1.2 D1.−-M1.1 BT1.−-GND4.0V U1.GND-GND1.0V', graph: ['U1.GP17', 'Q1.D'],
   },
 };
 EXAMPLES.relay.parts.R1[4] = { ohms: 33, watts: '1' };

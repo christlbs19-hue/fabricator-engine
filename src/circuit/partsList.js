@@ -36,11 +36,17 @@ export function advice(circuit) {
   const say = (part, text) => found.push({ part: part?.id, text });
   const has = (...types) => circuit.parts.filter((p) => types.includes(p.type));
   if (!circuit.parts.length) return [];
-  if (!has('battery', 'supply', 'signal').length) say(null, 'There is no battery or other source yet.');
+  const usb = has('pico').filter((p) => p.values.power === 'usb');
+  if (!has('battery', 'supply', 'signal').length && !usb.length) say(null, 'There is no battery or other source yet.');
   const sources = has('battery', 'supply');
   const joined = sources.length > 1 && sources.some((s) => sources.some((o) => o !== s && net(s, '+') === net(o, '+')));
   if (joined) say(sources[1], 'Two sources are connected plus to plus. They would push current into each other: use one.');
 
+  for (const part of has('pico')) {
+    if (part.values.power === 'pins' && crowd(net(part, 'VSYS')).length < 2) say(part, `${part.id} has no power: connect 1.8 to 5.5 V to VSYS, or choose the USB cable.`);
+    if (part.values.power === 'usb' && sources.some((s) => [net(part, 'VBUS'), net(part, '3V3')].includes(net(s, '+')))) say(part, `${part.id} gets power from USB, and a battery is connected to the same place. Connect the battery to VSYS instead, through a Schottky diode.`);
+    if (sources.length && !sources.some((s) => net(s, '−') === net(part, 'GND'))) say(part, `Connect GND of ${part.id} to the minus of the battery. Without that they can’t understand each other.`);
+  }
   for (const part of circuit.parts) {
     const kind = PARTS[part.type];
     const alone = kind.pins.filter((pin) => crowd(net(part, pin)).length < 2);

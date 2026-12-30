@@ -27,7 +27,7 @@ tablet and phone size → look at screenshots → fix → publish → check the 
 ## Section 3: circuits (the big new part)
 1. - [x] **Research:** open-source circuit simulators, part libraries, circuit-board formats, licences
 2. - [x] **Parts library:** power, resistor, capacitor, LED, diode, button, potentiometer, transistor,
-       motor, regulator, timer chip, logic chips, op-amp. Boards like the Pico: not yet
+       motor, regulator, timer chip, logic chips, op-amp, Raspberry Pi Pico with your own Python program
 3. - [x] **Node editor:** place parts, connect their pins with a finger, change values, undo, saved on the device
 4. - [x] **Real simulation:** voltages and currents from physics laws, compared with formulas and known circuits
 5. - [x] **See it work:** current moving in the wires, LEDs that light up or burn out, a live graph
