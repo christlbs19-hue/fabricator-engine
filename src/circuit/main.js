@@ -11,7 +11,7 @@ import { sliderField, valueField } from '../ui/valueField.js';
 import { CircuitView } from './circuitView.js';
 import { EXAMPLES, openExample } from './examples.js';
 import { freeName, pinsOf, splitPin } from './nets.js';
-import { GROUPS, PARTS, searchParts } from './parts.js';
+import { BATTERIES, GROUPS, PARTS, searchParts } from './parts.js';
 import { setupPicoPanel } from './pico/panel.js';
 import { PicoRunner } from './pico/runner.js';
 import { arranger } from './arranger.js';
@@ -380,7 +380,7 @@ const tiny = (amps) => (Math.abs(amps) < 1e-7 ? 0 : amps);
 const tidyVolts = (v) => (Math.abs(v) < 5e-4 ? 0 : v);
 
 function batteryHours(part, amps) {
-  const mah = { block: 500, coin: 220, lipo1: 1000, lipo2: 1500 }[part.values.kind] ?? (part.values.kind === 'usb' ? 0 : 2000);
+  const { mah } = BATTERIES[part.values.kind];
   if (!mah || amps < 1e-5) return '';
   const hours = mah / 1000 / amps;
   return hours < 1 ? `${Math.max(1, Math.round(hours * 60))} minutes` : hours < 48 ? `${Math.round(hours)} hours` : hours < 24 * 700 ? `${Math.round(hours / 24)} days` : 'years';

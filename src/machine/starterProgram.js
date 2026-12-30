@@ -6,32 +6,34 @@ const rows = (name, items) => [`${name} = [`, ...items.map(([code, note]) => `  
 
 const MOTOR = `class Motor:
     """A motor on a driver with an "enable" pin: a and b choose the way, PWM the speed."""
-    def __init__(self, enable, a, b, ahead=1):
+    def __init__(self, enable, a, b, ahead=1, most=100):
         self.pwm = PWM(Pin(enable))
         self.pwm.freq(500)
         self.a = Pin(a, Pin.OUT)
         self.b = Pin(b, Pin.OUT)
         self.ahead = ahead          # -1: it sits the other way round
+        self.most = most            # % of the battery's voltage that this motor can take
 
     def run(self, percent):
         """100 is full speed ahead, -100 full speed back."""
-        percent = max(-100, min(100, percent)) * self.ahead
+        percent = max(-100, min(100, percent)) * self.ahead * self.most / 100
         self.a.value(percent > 0)
         self.b.value(percent < 0)
         self.pwm.duty_u16(int(abs(percent) / 100 * 65535))`;
 
 const STRONG = `class StrongMotor:
     """A motor on a driver with two pins: PWM on a is one way, on b the other."""
-    def __init__(self, a, b, ahead=1):
+    def __init__(self, a, b, ahead=1, most=100):
         self.a = PWM(Pin(a))
         self.b = PWM(Pin(b))
         self.a.freq(500)
         self.b.freq(500)
         self.ahead = ahead          # -1: it sits the other way round
+        self.most = most            # % of the battery's voltage that this motor can take
 
     def run(self, percent):
         """100 is full speed ahead, -100 full speed back."""
-        percent = max(-100, min(100, percent)) * self.ahead
+        percent = max(-100, min(100, percent)) * self.ahead * self.most / 100
         self.a.duty_u16(int(max(0, percent) / 100 * 65535))
         self.b.duty_u16(int(max(0, -percent) / 100 * 65535))`;
 
@@ -135,7 +137,7 @@ export function starterProgram(plan) {
   if (plan.screen) setup.push('screen = SSD1306_I2C(128, 64, i2c)');
   const made = (m) => {
     const ahead = wheelOf(m)?.ahead === -1 ? ', ahead=-1' : '';
-    if (m.pins) return `${m.pins.length === 2 ? 'StrongMotor' : 'Motor'}(${m.pins.join(', ')}${ahead})`;
+    if (m.pins) return `${m.pins.length === 2 ? 'StrongMotor' : 'Motor'}(${m.pins.join(', ')}${ahead}${m.most < 100 ? `, most=${m.most}` : ''})`;
     return `RoundServo(${m.pin}${ahead})`;
   };
   const movers = [...plan.motors, ...round];

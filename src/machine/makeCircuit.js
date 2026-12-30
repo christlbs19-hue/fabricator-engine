@@ -7,7 +7,7 @@
 //   PWM          pins 0–1, 2–3, … share one rhythm, so motors and servos stay in different pairs
 
 import { splitPin } from '../circuit/nets.js';
-import { PARTS } from '../circuit/parts.js';
+import { BATTERIES, PARTS } from '../circuit/parts.js';
 import { turned } from '../circuit/symbols.js';
 import { partOf } from '../library/catalogue.js';
 import { roleOf } from './machineCircuit.js';
@@ -70,6 +70,8 @@ export function makeCircuit(sim, wheels, nameOf) {
   const battery = own && own.volts >= least ? own.kind : strong ? 'lipo3' : 'lipo2';
   const bt = add('battery', { kind: battery });
   earth(`${bt}.−`);
+  /** Pulses may give a motor only this share of the battery, in %, or it wears out. lost: V in its driver. */
+  const mostFor = ({ motor }, lost) => Math.min(100, 5 * Math.floor((20 * motor.volts) / (BATTERIES[battery].volts - lost)));
   const fiveVolts = () => { const id = add('converter', { volts: '5' }); wire(`${bt}.+`, `${id}.IN`); earth(`${id}.GND`); return `${id}.OUT`; };
   const pico = add('pico', { power: 'pins' });
   wire(fiveVolts(), `${pico}.VSYS`);
@@ -120,7 +122,7 @@ export function makeCircuit(sim, wheels, nameOf) {
       [[enable, 'ENA', 'ENB'], [a, 'IN1', 'IN3'], [b, 'IN2', 'IN4']].forEach(([n, ...names]) => wire(gp(n), `${chip}.${names[k]}`));
       wire(`${chip}.OUT${1 + 2 * k}`, `${m}.1`);
       wire(`${chip}.OUT${2 + 2 * k}`, `${m}.2`);
-      plan.motors.push({ drive: d, name: nameOf(d.id), pins: [enable, a, b] });
+      plan.motors.push({ drive: d, name: nameOf(d.id), pins: [enable, a, b], most: mostFor(d, 1.8) });
     });
   }
   for (const d of [...motors.filter(big), ...coils]) {
@@ -135,7 +137,7 @@ export function makeCircuit(sim, wheels, nameOf) {
     if (coil) earth(`${chip}.IN2`); else wire(gp(pins[1]), `${chip}.IN2`);
     wire(`${chip}.OUT1`, `${m}.1`);
     wire(`${chip}.OUT2`, `${m}.2`);
-    plan[coil ? 'coils' : 'motors'].push({ drive: d, name: nameOf(d.id), pins: coil ? pins.slice(0, 1) : pins });
+    plan[coil ? 'coils' : 'motors'].push({ drive: d, name: nameOf(d.id), pins: coil ? pins.slice(0, 1) : pins, most: coil ? 100 : mostFor(d, 0.3) });
   }
   for (const d of steppers) {
     const pins = driverPins(2);
