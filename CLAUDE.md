@@ -30,10 +30,11 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Undo with names, change the last step, “Edge or face?”, find a tool by goal, show one part only (**built, waiting for my tablet check**)
    - Tray/step/rim, split, remove a hole, bent sides in outlines (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
-   - Next: library of real parts (servos, sensors, boards). Plan: `parts-library-plan.md` (waiting for approval)
+   - Library of 90 real parts, plus parts in sizes (**built, waiting for my tablet check**). Plan: `parts-library-plan.md`
    - Then: own parts on the robot. Plan: `own-parts-plan.md` (waiting for approval)
    - Later: curved surfaces
-6. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
+6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step
+7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
 Build one milestone at a time. Show a short plan and wait for approval first.
 
@@ -142,8 +143,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   distance again and doesn't trust the router.
 - **Ordinary Pico programs work** (`time.sleep`, `while True:`). `simplePython.js` puts in
   `await` where a program waits. The Program page (the robot) uses the same file, so there is one rule everywhere.
-- **Menu with four pages, in order of use** (Model, Circuit, Program, Robot). More names don't fit on a
-  phone. The leg and the bracket are experiments: they are on the start page.
+- **Only four pages in the menu:** more names don't fit on a phone. The leg and the bracket are experiments:
+  they are on the start page.
 - **No tour, but “Try it”** (`firstSteps.js`): the first time, the page asks for one real action after
   another. Only with a fresh example, never on top of someone's own work.
 - **Tools have a picture above the name** (`tiles`), all drawn by us in `icons.js`. The main action is
@@ -155,7 +156,23 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   connections from every example, its rule check finds nothing on the boards, and gerbv shows the
   factory files. Hole positions were compared with KiCad's library. After changing these files, do that again.
 
+- **Real parts are plain data** (`src/library/`): an exact simple shape for fitting, and the maker's own
+  3D file only as a picture. Numbers that no datasheet gives are marked `unsure` and shown as estimates.
+  Only files with a permitting licence, makers named on `parts.html`.
+- **The Machine page finds the joints itself** (`assemble.js`, rules at the top): parts that touch are fixed,
+  shafts in holes at least 0.15 mm wider turn. A fixed contact that would lock a motor becomes “Not joined”.
+  Everything can be changed by hand.
+- **Every piece is its own body in MuJoCo**, also when fixed to its neighbour, so the force between any two
+  pieces can be read. At the start no body is turned: its own directions are those of the room.
+- **Motors get their force through `qfrc_applied`** in every step, from the datasheet's stall and free
+  values. So they get weaker with speed and with low voltage.
+- **A belt isn't a part.** Two toothed pulleys in one line get a belt, unless you take it off.
+- **Menu:** Model, Circuit, Machine, Robot. Program is linked from the Robot and start pages.
+
 ## Known simplifications
+- Machines: parts don't bend while they move, gears and joints have no play, belts don't slip or stretch,
+  gears only work if both turn on the same part. Own parts bump with a smooth cover if they are
+  hollow-shaped. Motor inertia is an estimate (0.04 s to spin up). The magnets' pull of a stepper is ideal.
 - Circuits: no heat building up over time, no resistance or noise in wires, all parts of a kind are
   equal. Chips are simple models (logic levels and output resistance). “Broken” rules are cautious typical limits.
 - Impossible wirings (48 V into a chip's output) can have no answer. The simulation then goes on with rough
@@ -188,6 +205,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The part values are plausible, not from a real datasheet.
 
 ## What I've learned
+- **Soft joints cheat.** MuJoCo's equality constraints gave way under load until `solimp` was set to
+  0.9999. Gears then pass on the full force.
+- **Two halves of one part must never bump into each other**, or a gripper is stuck in itself.
 - **Test again after the last small fix.** Twice in one night a small change broke something else, and only
   repeating all exercises showed it.
 - **Random use finds other mistakes than planned use.** Press and drag anywhere, with a fixed random seed.

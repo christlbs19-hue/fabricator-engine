@@ -6,6 +6,7 @@
 /** pictures: what describe() gives for each part. */
 export const recordOf = (pictures) => ({
   version: 1,
+  saved: Date.now(),
   parts: pictures.map(({ id, name, real, place, volume, min, max, vertices, triangles, normals, lines, faces }) => (real
     ? { id, name, real, place }
     : { id, name, volume, min, max, vertices, triangles, normals, lines, faces: faces.map(({ rims, ...f }) => f) })),

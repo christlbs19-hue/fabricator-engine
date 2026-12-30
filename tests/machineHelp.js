@@ -82,6 +82,18 @@ export function gearPair(motor = 'stepper-17') {
   return { b, plate, motor: m, small, large, shaft };
 }
 
+/** A motor with a small belt pulley, and a large one on a loose shaft 60 mm away. */
+export function beltPair() {
+  const b = new Builder();
+  b.plate(140, 60, 5, { at: [20, 0, 40], holes: [[40, 0, 5.4]] });
+  const m = b.on('motor-micro', { point: [0, 0, 40], normal: [0, 0, -1] }, 'Shaft through');
+  b.room([m]);
+  const small = b.on('pulley-20x7x3', b.shaftOf(m), 0, { distance: 6 });
+  b.on('shaft-5x30', { point: [60, 0, 45], normal: [0, 0, 1] }, 'In a hole', { distance: -5 });
+  const large = b.on('pulley-60x7x5', { point: [60, 0, b.m.part(small).place.at[2]], normal: [0, 0, 1] }, 0, { distance: -0.5 });
+  return { b, motor: m, small, large };
+}
+
 /**
  * Four bars, lying flat: a servo that keeps turning drives a short crank; a bar joins it to a long
  * lever. All pins are steel shafts, tight in one part and loose in the other.

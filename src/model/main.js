@@ -13,7 +13,8 @@ import { Handles } from './handles.js';
 import { SketchPad } from './sketchPad.js';
 import { ToolPanel } from './toolPanel.js';
 import { LiveMirror } from './liveMirror.js';
-import { saveModel, loadModel } from './storage.js';
+import { saveModel, loadModel, loadRecord, saveRecord } from './storage.js';
+import { recordOf } from '../machine/record.js';
 import { add, flatFrame } from './vec.js';
 import { DRAW_NOTES, outlineInputs, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
 import { drawingSizes } from './dimensions.js';
@@ -273,6 +274,7 @@ function receive({ parts, select, undo, redo }) {
 async function save() {
   try {
     await saveModel(await link.ask('save'));
+    await saveRecord(recordOf([...scene.parts].map(([id, { name, picture: p }]) => ({ ...p, id, name }))));
   } catch (error) {
     say(`Not saved on this device: ${error.message}`);
   }
@@ -821,6 +823,7 @@ async function start() {
   scene.look('corner');
   say(null);
   el('loading').remove();
+  if (!saved || !opened || !(await loadRecord().catch(() => null))) save(); // the Machine page needs it too
 }
 
 start().then(keepOffline).catch((error) => {

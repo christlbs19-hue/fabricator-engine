@@ -59,4 +59,11 @@ export function holesOf(piece) {
   return (piece.card.bores ?? []).map(({ at, dir, d, length }) => ({ at: spotOf(piece.place, at), axis: wayOf(piece.place, dir).map((v) => -v), d, from: 0, to: length }));
 }
 
+/** What a moving half is called: "Micro servo SG90 (shaft)". */
+export function halfName(piece) {
+  if (piece.half === 'still') return '';
+  const { moves, bearing, motor } = piece.card;
+  return moves.ball ? ' (ball)' : bearing ? ' (inner ring)' : motor?.linear ? ' (jaw)' : moves.spring ? ' (top)' : ' (shaft)';
+}
+
 const alongAxis = ({ base, axis, diameter, height }) => ({ at: base, axis, d: diameter, from: 0, to: height });

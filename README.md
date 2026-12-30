@@ -11,6 +11,7 @@ contact decide where they actually *end up*. Nothing is animated by hand.
 | `index.html` | Start: choose what to make, or go on where you stopped |
 | `model.html` | Shape parts, test their strength, save them for 3D printing |
 | `circuit.html` | Build circuits that run, get the diagram and a circuit board |
+| `machine.html` | Your own parts with real motors, servos and wheels: see what moves, with real physics |
 | `electronics.html` | Program the six-legged robot in Python |
 | `hexapod.html` | Walk with the robot |
 | `leg.html`, `bracket.html` | Two small experiments |
@@ -101,6 +102,40 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `storage.js` | Keeps your model on this device |
 | `../../tests/sizes.test.js` | Checks that a typed size comes out exactly |
 | `../../tests/model.test.js` | Checks every tool against volumes worked out by hand |
+
+### The library of real parts
+
+90 parts you can buy, plus screws, gears, bearings and shafts in sizes. On the Model page: “Real part”.
+
+| File | Job |
+|---|---|
+| `src/library/motors.js`, `boards.js`, `mechanics.js` | One card per part: size, holes, weight, what it can do. Start here to add one |
+| `src/library/catalogue.js` | Finds a part; the list of sources and licences |
+| `src/library/solids.js`, `fitShape.js` | The simple exact shape of a part, and making room for it |
+| `src/library/place.js`, `gears.js`, `look.js` | Placing parts; tooth shapes; loading the makers' 3D pictures |
+| `public/library/`, `tools/library/` | The light 3D files, and the scripts that made them |
+| `src/model/realPanel.js`, `realTools.js` | The list and the tools on the Model page |
+| `tests/library.test.js` | Compares every part with its datasheet |
+
+### The machine page
+
+`machine.html` takes what you built on the Model page and lets it move.
+
+```
+Model page ──► record.js ──► assemble.js ──► machineModel.js ──► machineSim.js ──► machineScene.js
+               (shapes)      (what holds     (robot as XML)      (physics)         (3D picture)
+                              what?)
+```
+
+| File in `src/machine/` | Job |
+|---|---|
+| `pieces.js`, `touch.js` | Cuts a machine into pieces that can move, and finds where they touch |
+| `assemble.js`, `belts.js` | What is fixed, turns or slides; gears and belts |
+| `massOf.js`, `collide.js` | True weight and balance; simple shapes to bump with |
+| `machineModel.js`, `machineSim.js` | Turns it into MJCF, and runs it. No graphics |
+| `motors.js` | How dc motors, servos and steppers behave, from their datasheet numbers |
+| `main.js`, `motorPanel.js`, `jointPanel.js`, `worldPanel.js`, `wheels.js`, `store.js` | The page itself |
+| `tests/machine.test.js`, `machineHelp.js` | Checks movement against formulas and datasheets |
 
 ### The circuit page
 

@@ -3,7 +3,7 @@
 // Many of these come in sizes. Then the size is in the id: "screw-m3x10", "bearing-608",
 // "gear-20x1x6x5" (20 teeth, size 1, 6 mm wide, hole of 5 mm). partOf() in catalogue.js reads it.
 
-import { gearOutline, rackOutline } from './gears.js';
+import { gearOutline, pulleyOutline, rackOutline } from './gears.js';
 import { ball, block, box, prism, rod, upright } from './solids.js';
 
 const UP = [0, 0, 1];
@@ -34,12 +34,12 @@ export const MECHANICS = [
   {
     id: 'pulley-gt2-20', group: 'gears', name: 'Belt pulley, smooth', words: 'pulley belt gt2 idler smooth 20', ...free('Márcio Pessoa'), about: 'Guides a belt. With a smooth ring, so the back of the belt runs on it.', mass: 5, unsure: LIGHT,
     solid: [upright(0, 0, 0.2, 18, 1), upright(0, 0, 1.2, 12.25, 6.4), upright(0, 0, 7.6, 18, 1)], holes: [], bores: [{ at: [0, 0, 0], dir: DOWN, d: 5, length: 8.75 }],
-    puts: [{ name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.3 }], pulley: { d: 12.73, teeth: 20 },
+    puts: [{ name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.3 }], pulley: { d: 12.73, teeth: 20, smooth: true },
   },
   {
     id: 'pulley-gt2-16', group: 'gears', name: 'Belt pulley, 16 teeth', words: 'pulley belt gt2 timing 16 motor', ...free('Daniel Stauffer'), about: 'For a toothed belt with 2 mm between the teeth, on a 5 mm shaft.', mass: 6, unsure: LIGHT,
     solid: [upright(0, 0, 0, 13, 7.5), upright(0, 0, 7.5, 9.7, 6.3), upright(0, 0, 13.8, 13, 1.2)], holes: [], bores: [{ at: [0, 0, 0], dir: DOWN, d: 5, length: 15 }],
-    puts: [{ name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.5 }], pulley: { d: 10.19, teeth: 16 },
+    puts: [{ name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.5 }], pulley: { d: 10.19, teeth: 16, from: 7.5, width: 6.3 },
   },
   {
     id: 'coupling-5-8', group: 'gears', name: 'Shaft coupling 5 to 8 mm', words: 'coupling shaft connector flexible 5 8', ...free('Daniel Stauffer'), about: 'Joins a motor shaft of 5 mm to a shaft of 8 mm.', mass: 32, unsure: LIGHT,
@@ -176,6 +176,17 @@ export const SIZED = {
       solid: [prism(rackOutline(teeth, size, back), 0, width, { color: '#d9a441' })], holes: [], puts: [{ name: 'Flat', at: [0, 0, 0], dir: DOWN }, { name: 'On its back', at: [0, -1.25 * size - back, width / 2], dir: [0, -1, 0] }], rack: { teeth, size, width },
     };
   },
+  pulley(teeth, width, bore) {
+    const d = (teeth * 2) / Math.PI;
+    if (!Number.isInteger(teeth) || !between(teeth, 12, 200) || !between(width, 3, 30) || !between(bore, 0, d - 5)) return null;
+    const rim = d + 3;
+    return {
+      group: 'gears', name: `Belt pulley, ${teeth} teeth`, words: 'pulley belt gt2 timing wheel teeth transmission printed', about: `For a toothed belt (GT2, 2 mm between the teeth) up to ${width - 1} mm wide. Put two in one line, and the Machine page runs a belt around them. ${PRINTED}`, print: true,
+      solid: [upright(0, 0, 0, rim, 1.2, { bore, color: '#d9a441' }), prism(pulleyOutline(teeth), 1.2, width, { bore, color: '#d9a441' }), upright(0, 0, 1.2 + width, rim, 1.2, { bore, color: '#d9a441' })],
+      holes: [], bores: bore ? [{ at: [0, 0, 0], dir: DOWN, d: bore, length: width + 2.4 }] : [],
+      puts: [...(bore ? [{ name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.5 }] : []), { name: 'Flat', at: [0, 0, 0], dir: DOWN }], pulley: { d, teeth, from: 1.2, width },
+    };
+  },
   spring(d, length, strength) {
     if (!between(d, 4, 40) || !between(length, 8, 120) || !between(strength, 0.05, 20)) return null;
     const wire = Math.max(0.6, d * 0.12);
@@ -196,5 +207,6 @@ export const SIZED_CHOICES = {
   shaft: { name: 'Steel shaft', fields: [{ label: 'Diameter', value: 5, min: 2, max: 20 }, { label: 'Length', value: 60, min: 5, max: 500 }], write: (d, l) => `shaft-${d}x${l}` },
   gear: { name: 'Gear', fields: [{ label: 'Teeth', value: 20, min: 8, max: 120, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.4, max: 5, step: 0.25 }, { label: 'Width', value: 6, min: 1, max: 60 }, { label: 'Hole', value: 5, min: 0, max: 100 }], write: (...n) => `gear-${n.join('x')}` },
   rack: { name: 'Rack (straight gear)', fields: [{ label: 'Teeth', value: 15, min: 3, max: 100, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.4, max: 5, step: 0.25 }, { label: 'Width', value: 6, min: 1, max: 60 }], write: (...n) => `rack-${n.join('x')}` },
+  pulley: { name: 'Belt pulley', fields: [{ label: 'Teeth', value: 40, min: 12, max: 200, step: 1, unit: '' }, { label: 'Belt width', value: 7, min: 3, max: 30 }, { label: 'Hole', value: 5, min: 0, max: 100 }], write: (...n) => `pulley-${n.join('x')}` },
   spring: { name: 'Spring', fields: [{ label: 'Diameter', value: 10, min: 4, max: 40 }, { label: 'Length', value: 25, min: 8, max: 120 }, { label: 'Strength', unit: 'N per mm', value: 1, min: 0.05, max: 20, step: 0.1 }], write: (...n) => `spring-${n.join('x')}` },
 };

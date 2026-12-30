@@ -24,3 +24,7 @@ async function use(mode, action) {
 
 export const saveModel = (text) => use('readwrite', (store) => store.put(text, 'current'));
 export const loadModel = () => use('readonly', (store) => store.get('current'));
+
+/** The same model for the Machine page: only shapes and places (see machine/record.js). */
+export const saveRecord = (record) => use('readwrite', (store) => store.put(record, 'machine'));
+export const loadRecord = () => use('readonly', (store) => store.get('machine'));

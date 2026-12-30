@@ -26,17 +26,17 @@ exercises in tablet and phone size → look at screenshots → fix → publish �
 4. - [x] Pulleys, shafts, springs, ball caster
 
 ## Section 3: what holds what
-1. - [ ] Find out by itself which parts touch, and where
-2. - [ ] Real parts with a moving half: servo arm, motor shaft, bearing ring
-3. - [ ] Fixed, turns, slides: found automatically, and you can change it
-4. - [ ] Loops, like a four-bar linkage
+1. - [x] Find out by itself which parts touch, and where
+2. - [x] Real parts with a moving half: servo arm, motor shaft, bearing ring
+3. - [x] Fixed, turns, slides: found automatically, and you can change it
+4. - [x] Loops, like a four-bar linkage
 
 ## Section 4: the Machine page, with real physics
-1. - [ ] Your own parts and the real ones as bodies with their true weight and balance
-2. - [ ] Motors, servos and steppers that behave like the real ones: weaker when faster, weaker at low voltage
-3. - [ ] Drive by hand: a slider for each motor
-4. - [ ] Floor, slope, things to lift and bump into; push it with your finger
-5. - [ ] Bearings, wheels, gears and belts that pass on movement
+1. - [x] Your own parts and the real ones as bodies with their true weight and balance
+2. - [x] Motors, servos and steppers that behave like the real ones: weaker when faster, weaker at low voltage
+3. - [x] Drive by hand: a slider for each motor
+4. - [x] Floor, slope, things to lift and bump into; push it with your finger
+5. - [x] Bearings, wheels, gears and belts that pass on movement
 
 ## Section 5: mechanics and electronics together
 1. - [ ] The circuit drives the motors, and the motors feed back into the circuit (current, voltage dips)

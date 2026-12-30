@@ -176,8 +176,8 @@ export function coversXML(parts) {
 
 // ---- Gears --------------------------------------------------------------------------------
 
-/** Gears that turn on the same frame: one follows the other. */
-function couple({ meshes, tree }, joints) {
+/** Gears and belt pulleys that turn on the same frame: one follows the other. */
+function couple({ meshes, belts, tree }, joints) {
   const list = [];
   const notes = [];
   for (const twin of joints.filter((j) => j.joint.b.half === 'twin')) {
@@ -194,21 +194,25 @@ function couple({ meshes, tree }, joints) {
     while (base.parent && base.link.kind === 'fixed') base = hangs.get(base.parent);
     return { info: joints.find((j) => j.piece === t.piece), base: base.piece };
   };
-  for (const { a, b } of meshes) {
+  for (const pair of [...meshes, ...belts.filter((x) => x.on)]) {
+    const { a, b, belt } = pair;
     const [one, two] = [moverOf(a), moverOf(b)];
     const names = `${a.name} and ${b.name}`;
+    const fit = belt ? 'a belt could join them' : 'their teeth fit';
     if (!one && !two) continue;
-    if (!one || !two || one.base !== two.base) { notes.push(`${names}: their teeth fit, but they don’t turn on the same part. That can’t be calculated yet.`); continue; }
+    if (!one || !two || one.base !== two.base) { notes.push(`${names}: ${fit}, but they don’t turn on the same part. That can’t be calculated yet.`); continue; }
     const along = (m, axis) => dot(m.info.joint.axis, axis) * (m.info.joint.back ? -1 : 1);
     const radius = (p) => (p.card.gear.teeth * p.card.gear.size) / 2;
     let ratio;
-    if (b.card.gear) ratio = (-radius(a) / radius(b)) * Math.sign(along(one, a.place.z)) * Math.sign(along(two, a.place.z));
+    if (belt) ratio = (a.card.pulley.d / b.card.pulley.d) * Math.sign(along(one, a.place.z)) * Math.sign(along(two, a.place.z)); // both turn the same way
+    else if (b.card.gear) ratio = (-radius(a) / radius(b)) * Math.sign(along(one, a.place.z)) * Math.sign(along(two, a.place.z));
     else if (two.info.kind === 'slides') {
       // The rack lies at −y of the gear; the tooth there moves along z × (−y) = +x of the rack
       ratio = radius(a) * MM * Math.sign(along(one, b.place.z)) * along(two, b.place.x);
     }
-    if (!ratio || one.info.kind !== 'turns') { notes.push(`${names}: their teeth fit, but one of them can’t move the right way.`); continue; }
+    if (!ratio || one.info.kind !== 'turns') { notes.push(`${names}: ${fit}, but one of them can’t move the right way.`); continue; }
     list.push(`<joint name="gear${list.length}" joint1="${two.info.name}" joint2="${one.info.name}" polycoef="0 ${n(ratio)} 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
+    Object.assign(pair, { works: true, base: one.base });
   }
   return { list, notes };
 }

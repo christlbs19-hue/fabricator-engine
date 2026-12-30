@@ -1,6 +1,7 @@
 // Checks what holds what, and that machines move like the sums in a textbook say.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { beltPath } from '../src/machine/belts.js';
 import { packRecord, unpackRecord } from '../src/machine/record.js';
 import { massOfMesh, massOfSolids, massAt } from '../src/machine/massOf.js';
 import { MachineSim } from '../src/machine/machineSim.js';
@@ -9,7 +10,7 @@ import { MOTORS } from '../src/library/motors.js';
 import { box, upright, rod } from '../src/library/solids.js';
 import { HERE, spun } from '../src/library/place.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
-import { Builder, FRONT, car, fourBar, gearPair, servoArm } from './machineHelp.js';
+import { Builder, FRONT, beltPair, car, fourBar, gearPair, servoArm } from './machineHelp.js';
 
 const mj = await loadMujoco();
 const near = (a, b, within, what = 'value') => assert.ok(Math.abs(a - b) <= within, `${what}: ${a} instead of ${b}`);
@@ -300,4 +301,46 @@ test('machine: parts that lie in each other are found', () => {
   const sim = make(b);
   assert.ok(sim.assembled.contacts[0].deep > 1);
   sim.delete();
+});
+
+test('machine: a belt between two pulleys in one line', () => {
+  const { b, motor, small, large } = beltPair();
+  const sim = make(b);
+  assert.deepEqual(sim.built.notes, []);
+  const [belt] = sim.assembled.belts;
+  assert.equal(belt.id, `${small}~${large}`);
+  // Length by the formula of the handbooks: 2C + π(D + d)/2 + (D − d)² / 4C
+  const [d, D] = [40 / Math.PI, 120 / Math.PI];
+  near(belt.length, 120 + (Math.PI * (D + d)) / 2 + (D - d) ** 2 / 240, 0.1, 'length of the belt');
+  const path = beltPath(belt);
+  near(path.reduce((sum, p, i) => sum + Math.hypot(...p.map((v, k) => v - path[(i + 1) % path.length][k])), 0), belt.length, 0.4, 'the drawn belt');
+  sim.drives[0].command = 1;
+  sim.advance(1);
+  const other = sim.joints.find((j) => !j.motor);
+  const speeds = [sim.drives[0].speed, sim.data.qvel[other.dof] * (other.joint.axis[2] > 0 !== other.joint.back ? 1 : -1)];
+  near(Math.abs(speeds[1] / speeds[0]), 1 / 3, 1e-3, 'three times as many teeth, three times slower');
+  // Both the same way round, seen from above
+  const turnOf = (key) => { const id = [...sim.bodies].find(([p]) => p.key === key)[1]; return sim.data.cvel[6 * id + 2]; };
+  assert.ok(turnOf(String(large)) * turnOf(String(small)) > 0);
+  // Without the belt only the small one turns
+  const without = make(b, { noBelts: { [belt.id]: true } });
+  without.drives[0].command = 1;
+  without.advance(1);
+  near(without.data.qvel[without.joints.find((j) => !j.motor).dof], 0, 1e-3);
+});
+
+test('machine: things to lift, hit and push', () => {
+  const { b } = car();
+  const wall = { id: 1, kind: 'box', size: [12, 400, 120], grams: 1000, still: true, at: [-300, 0] };
+  const block = { id: 2, kind: 'box', size: [30, 30, 30], grams: 17, at: [-160, 0] };
+  const sim = make(b, { things: [wall, block] });
+  const x = (id) => sim.data.xpos[3 * sim.things.get(id)] * 1000;
+  near(x(2), -160, 0.5, 'the block stands where you put it');
+  for (const d of sim.drives) d.command = 1; // towards −x
+  sim.advance(2);
+  if (x(2) > -165) { for (const d of sim.drives) d.command = -1; sim.advance(4); }
+  assert.ok(x(2) < -200, `the car pushes the block away: ${x(2)}`);
+  near(x(1), -300, 1e-6, 'the wall stays');
+  const front = Math.min(...[...sim.bodies.values()].map((k) => sim.data.xpos[3 * k])) * 1000;
+  assert.ok(front > -300, 'and nothing goes through it');
 });

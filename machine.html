@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#14171c" />
+    <title>Machine · Fabricator Engine</title>
+    <!-- icon -->
+  </head>
+  <body>
+    <!-- navigation -->
+    <main class="machine">
+      <div class="stage">
+        <canvas id="view" aria-label="3D view of your machine"></canvas>
+        <dl class="hud">
+          <div><dt>Weight</dt><dd id="weight">–</dd></div>
+          <div id="speed-box"><dt>Speed</dt><dd id="speed">–</dd></div>
+          <div><dt>Current</dt><dd id="amps">–</dd></div>
+        </dl>
+        <div class="corner-buttons">
+          <button id="play" aria-label="Pause" data-icon="pause"></button>
+          <button id="reset" aria-label="Back to the start" data-icon="again"></button>
+        </div>
+        <div class="view-buttons" role="group" aria-label="Look from">
+          <button id="view-corner" data-icon="fit">Fit</button>
+        </div>
+        <div class="pad" id="pad" role="group" aria-label="Hold to drive" hidden>
+          <button id="left" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5M4 9h10a6 6 0 010 12h-3"/></svg></button>
+          <button id="forward" aria-label="Forward"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V5M5 12l7-7 7 7"/></svg></button>
+          <button id="right" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 14l5-5-5-5M20 9H10a6 6 0 000 12h3"/></svg></button>
+          <button id="back" aria-label="Back"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15M5 12l7 7 7-7"/></svg></button>
+        </div>
+        <p id="flash" role="status" hidden></p>
+        <p id="loading">Loading physics engine…</p>
+      </div>
+
+      <section class="panel">
+        <div class="tabs" role="tablist" aria-label="Parts of this page">
+          <button role="tab" aria-controls="tab-move">Move</button>
+          <button role="tab" aria-controls="tab-joints">Joints</button>
+          <button role="tab" aria-controls="tab-world">World</button>
+        </div>
+
+        <div id="tab-move" role="tabpanel" aria-label="Move">
+          <p class="status" id="state" role="status">–</p>
+          <ul id="notes" class="note" hidden></ul>
+          <section id="motors"></section>
+          <p class="note" id="no-motors" hidden>Nothing drives this machine yet. Add a servo or a motor on the <a href="./model.html">Model page</a>, under “Real part”.</p>
+          <p class="note">Drag the machine with a finger to pull at it. Drag next to it to look around. Nothing here is animated: if a motor is too weak, it doesn’t move.</p>
+        </div>
+
+        <div id="tab-joints" role="tabpanel" aria-label="Joints" hidden>
+          <section id="joint" hidden>
+            <h2 id="joint-title"></h2>
+            <p class="note" id="joint-why"></p>
+            <div id="joint-kind" class="choice" role="radiogroup" aria-label="How they are joined"></div>
+            <div id="joint-axis" class="choice" role="radiogroup" aria-label="Along which line"></div>
+            <div class="toolbar">
+              <button id="joint-auto">As found</button>
+              <button id="joint-close">Close</button>
+            </div>
+          </section>
+          <section>
+            <h2>What can move</h2>
+            <div id="moving" class="rows"></div>
+          </section>
+          <section>
+            <h2 id="held-title">What is held together</h2>
+            <div id="held" class="rows"></div>
+          </section>
+          <p class="note">Parts that touch count as fixed, as if they were glued or screwed. Motors, bearings, rails, and shafts in a wider hole let things move. Tap a line to change it, or tap a part on the picture to see only its lines.</p>
+        </div>
+
+        <div id="tab-world" role="tabpanel" aria-label="World" hidden>
+          <section>
+            <h2>How it stands</h2>
+            <div id="stand" class="choice" role="radiogroup" aria-label="How it stands"></div>
+            <label>Slope <output id="slope-value"></output><input id="slope" type="range" /></label>
+            <label>Grip of the floor <output id="grip-value"></output><input id="grip" type="range" /></label>
+          </section>
+          <section>
+            <h2>Put something there</h2>
+            <div class="tiles" id="things"></div>
+            <button id="clear-things" data-icon="bin" hidden>Take everything away</button>
+          </section>
+          <section id="materials-box">
+            <h2>What your own parts are made of</h2>
+            <div id="materials" class="rows"></div>
+            <p class="note">Solid, not hollow. A print with less filling weighs less.</p>
+          </section>
+          <p class="note"><b>Not in this simulation:</b> play in joints and gears, wires that pull, air, belts that slip, and how much parts bend while they move.</p>
+        </div>
+      </section>
+    </main>
+    <script type="module" src="/src/machine/main.js"></script>
+  </body>
+</html>

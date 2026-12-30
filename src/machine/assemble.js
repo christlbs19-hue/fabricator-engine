@@ -12,6 +12,7 @@
 import { add, dot, length, sub, unit } from '../model/vec.js';
 import { wayOf, spotOf } from '../library/place.js';
 import { gearDistance } from '../library/gears.js';
+import { beltsOf } from './belts.js';
 import { keyOf, piecesOf } from './pieces.js';
 import { pinInHole, touching } from './touch.js';
 
@@ -19,7 +20,7 @@ const PRESSED = 0.15; // mm: a hole with less space than this around a shaft hol
 
 export const KINDS = { fixed: 'Fixed', turns: 'Turns', slides: 'Slides', loose: 'Not joined' };
 
-/** settings.joins: { "3|5": { kind, axis? } }, what the person chose. stand: 'auto', 'table' or 'free'. */
+/** settings.joins: { "3|5": { kind, axis? } }, what the person chose. noBelts: { id: true }. stand: 'auto', 'table' or 'free'. */
 export function assemble(record, settings = {}) {
   const pieces = piecesOf(record);
   const byKey = new Map(pieces.map((p) => [p.key, p]));
@@ -32,7 +33,7 @@ export function assemble(record, settings = {}) {
   const { tree, loops } = grow(pieces, contacts, real, groups, rootOf, stand);
   return {
     pieces, contacts, groups: [...groups.values()], joints: real, tree, loops, stand,
-    meshes: meshing(pieces, tree), stuck: joints.filter((j) => j.stuck),
+    meshes: meshing(pieces), belts: beltsOf(pieces, settings.noBelts), stuck: joints.filter((j) => j.stuck),
   };
 }
 
@@ -122,7 +123,7 @@ function guess({ a, b, pin, area }, ride) {
   if (teeth(a) && teeth(b)) return { kind: 'loose', rank: 0, why: 'Their teeth pass on the movement.' };
   if (pin) {
     const [ownHole, turning] = [a.mesh || b.mesh, [a, b].some((p) => p.half === 'moves')];
-    if ([a, b].some((p) => p.card?.pulley && !/teeth/.test(p.card.name))) return { kind: 'turns', rank: 2, why: 'A smooth pulley turns on its shaft.' };
+    if ([a, b].some((p) => p.card?.pulley?.smooth)) return { kind: 'turns', rank: 2, why: 'A smooth pulley turns on its shaft.' };
     // A shaft in a wide hole turns; a motor's shaft is pressed or glued into what it moves.
     if (ownHole && !turning && !rolls(a) && !rolls(b) && pin.space >= PRESSED) return { kind: 'turns', rank: 2, why: `The hole is ${pin.space.toFixed(1)} mm wider.` };
     return { kind: 'fixed', rank: turning && ownHole ? 3.5 : 2 };
@@ -280,7 +281,7 @@ function grow(pieces, contacts, joints, groups, rootOf, stand) {
 // ---- Teeth --------------------------------------------------------------------------------
 
 /** Pairs of gears (or a gear and a rack) whose teeth are in each other: { a, b, ratio }. */
-function meshing(pieces, tree) {
+function meshing(pieces) {
   const found = [];
   const toothed = pieces.filter((p) => p.card?.gear || p.card?.rack);
   toothed.forEach((a, i) => {

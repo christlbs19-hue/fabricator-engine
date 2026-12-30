@@ -51,3 +51,19 @@ export function rackOutline(teeth, size, back) {
   }
   return points;
 }
+
+/** A pulley for the usual toothed belt (GT2, 2 mm between the teeth): round grooves in a drum. */
+export function pulleyOutline(teeth) {
+  const outside = (teeth * 2) / Math.PI / 2 - 0.254; // the belt's cord runs a little outside the drum
+  const groove = 0.6; // half as wide as a tooth of the belt, with room for printing
+  const half = groove / outside;
+  const points = [];
+  for (let n = 0; n < teeth; n++) {
+    const middle = (2 * Math.PI * n) / teeth;
+    for (const [side, deep] of [[-1, 0], [-0.7, 0.55], [0, 0.8], [0.7, 0.55], [1, 0]]) {
+      const [r, a] = [outside - deep, middle + side * half];
+      points.push([r * Math.cos(a), r * Math.sin(a)]);
+    }
+  }
+  return points;
+}

@@ -12,6 +12,7 @@ const ENGINES = {
   'bracket.html': ['replicad_single'],
   'circuit.html': [],
   'parts.html': [],
+  'machine.html': ['mujoco'],
   'model.html': [], // its engine runs in a worker, which can't use an early download
 };
 const loadEnginesEarly = {
@@ -39,10 +40,10 @@ const loadEnginesEarly = {
 const PAGES = [
   ['model.html', 'Model', 'model'],
   ['circuit.html', 'Circuit', 'circuit'],
-  ['electronics.html', 'Program', 'program'],
+  ['machine.html', 'Machine', 'machine'],
   ['hexapod.html', 'Robot', 'robot'],
 ];
-const EXPERIMENTS = [['leg.html', 'Leg', 'leg'], ['bracket.html', 'Bracket', 'bracket']];
+const EXPERIMENTS = [['electronics.html', 'Program', 'program'], ['leg.html', 'Leg', 'leg'], ['bracket.html', 'Bracket', 'bracket']];
 const LOGO = '<path d="M7 4l9 7-7 9"/><circle cx="7" cy="4" r="2.5"/><circle cx="16" cy="11" r="2.5"/><circle cx="9" cy="20" r="2.5"/>';
 const navigation = {
   name: 'navigation',
