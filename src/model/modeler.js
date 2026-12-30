@@ -64,7 +64,7 @@ export class Modeler {
   constructor(cad) {
     this.cad = cad;
     this.parts = []; // { id, name, shape }. A list is never changed, only replaced
-    this.past = [];
+    this.past = []; // { parts, what }: how it was before each step, and which step that was
     this.future = [];
     this.nextId = 1;
     this.tried = null;
@@ -87,12 +87,12 @@ export class Modeler {
 
   commit(step) {
     const { parts, select } = this.preview(step);
-    this.replace(parts);
+    this.replace(parts, step);
     return select;
   }
 
-  replace(parts) {
-    this.past.push(this.parts);
+  replace(parts, what) {
+    this.past.push({ parts: this.parts, what });
     if (this.past.length > MOST_UNDO) this.past.shift();
     this.future = [];
     this.parts = parts;
@@ -102,19 +102,21 @@ export class Modeler {
 
   undo() {
     if (!this.past.length) return;
-    this.future.push(this.parts);
-    this.parts = this.past.pop();
+    const { parts, what } = this.past.pop();
+    this.future.push({ parts: this.parts, what });
+    this.parts = parts;
   }
 
   redo() {
     if (!this.future.length) return;
-    this.past.push(this.parts);
-    this.parts = this.future.pop();
+    const { parts, what } = this.future.pop();
+    this.past.push({ parts: this.parts, what });
+    this.parts = parts;
   }
 
   /** The CAD engine keeps shapes until told otherwise. Drop those no list needs any more. */
   cleanUp() {
-    const lists = [this.parts, ...this.past, ...this.future, this.tried?.parts ?? []];
+    const lists = [this.parts, ...[...this.past, ...this.future].map((h) => h.parts), this.tried?.parts ?? []];
     const needed = new Set(lists.flat().map((p) => p.shape));
     for (const shape of this.shapes) {
       if (needed.has(shape)) continue;
@@ -692,7 +694,7 @@ export class Modeler {
       const part = { ...this.newPart(this.cad.deserializeShape(shape), 'Part'), name };
       this.shapes.add(part.shape);
       return part;
-    }));
+    }), { type: 'open' });
   }
 
   async openSTEP(blob) {
@@ -703,7 +705,7 @@ export class Modeler {
     if (!solids.length) throw new ModelError('No solid part found in this file.');
     const made = solids.map((s) => this.newPart(s, 'Part'));
     for (const { shape } of made) this.shapes.add(shape);
-    this.replace([...this.parts, ...made]);
+    this.replace([...this.parts, ...made], { type: 'open' });
   }
 
   exportSTL(ids) {

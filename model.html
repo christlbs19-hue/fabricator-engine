@@ -33,6 +33,9 @@
           <button id="view-front">Front</button>
           <button id="view-right">Right</button>
         </div>
+        <button id="show-all" class="on-picture" hidden>Show all parts</button>
+        <button id="other-choice" class="on-picture" hidden></button>
+        <p id="flash" role="status" hidden></p>
         <p id="loading">Loading CAD engine… (about 7 MB the first time)</p>
       </div>
 
@@ -107,6 +110,18 @@
         </section>
 
         <div id="usual">
+          <section id="find-tool">
+            <button id="find" aria-expanded="false" aria-controls="finder"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg>What do you want to make?</button>
+            <div id="finder" hidden>
+              <input id="find-text" type="search" placeholder="hole, soft corners, tray…" autocomplete="off" aria-label="What do you want to make?" />
+              <div id="find-results"></div>
+              <p class="note" id="find-none" hidden>Nothing found. Try a simpler word, like “round” or “cut”.</p>
+            </div>
+          </section>
+          <section id="last-step" class="line" hidden>
+            <p><span class="note">Last step</span><br><b id="last-name"></b></p>
+            <button id="change-last">Change</button>
+          </section>
           <button id="resize">Change the diameter</button>
           <div class="toolbar" id="face-actions">
             <button id="draw-here">Draw on this face</button>
@@ -126,6 +141,7 @@
               <button id="join">Join</button>
               <button id="cut">Cut</button>
               <button id="overlap">Overlap</button>
+              <button id="focus">Only this</button>
             </div>
             <p class="note" id="cut-note">Cut keeps the part you tapped first and removes the shape of the others from it. Overlap keeps only what they share.</p>
           </section>

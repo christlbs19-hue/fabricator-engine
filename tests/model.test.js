@@ -357,7 +357,7 @@ test('mirror: round posts and holes cut in half by the mirror become whole again
         assert.ok(m.parts[0].shape.faces.every((f) => cad.measureArea(f) > 0), `${what} has no face inside out`);
         assertSymmetric(m, plane, what);
         // The engine's clean-up once damaged the older shape too, without any message.
-        const [{ shape: old }] = m.past.at(-1);
+        const [{ shape: old }] = m.past.at(-1).parts;
         const pieces = [...slices(old, plane, 1), ...slices(old, plane, -1)].reduce((x, y) => x + y);
         near(pieces, 24000 + (Math.PI * 9 + 16) * (through ? -10 : 4), `${what}: the undo step is unharmed`);
       }

@@ -1,0 +1,128 @@
+// toolFinder.js — "What do you want to make?" Finds a tool by what it is good for, in your own
+// words. If the tool needs something chosen first, it says what to tap and then opens by itself.
+
+const el = (id) => document.getElementById(id);
+
+/**
+ * button: the button that starts it. needs: what must be chosen first (see NEEDS).
+ * words: what people may call it, also in other CAD programs.
+ */
+const GOALS = [
+  { title: 'Make a hole', words: 'hole drill screw opening bore pocket cut out', button: 'draw-here', needs: 'face', then: 'Draw a circle, then choose “Cut through”.' },
+  { title: 'Make it bigger or smaller', words: 'size resize scale longer shorter taller wider thicker thinner extend push pull offset stretch', needs: 'face', then: 'Drag the arrow, or tap the size.' },
+  { title: 'Soft corners', words: 'round rounded fillet smooth soft corner edge radius', needs: 'edge', then: 'Drag the arrow to round it.' },
+  { title: 'Cut the corners off', words: 'bevel chamfer slanted corner edge cut off', needs: 'edge', then: 'Choose “Bevel”, then drag the arrow.' },
+  { title: 'Make a tray, box or case', words: 'tray case box hollow shell container cup walls enclosure housing empty inside thin', button: 'hollow', needs: 'face', then: 'The face you tap becomes the opening.' },
+  { title: 'Add a shape on top, or cut one in', words: 'add boss post pocket slot groove rim sketch draw extrude shape cut', button: 'draw-here', needs: 'face', then: 'Draw a shape, then choose its height.' },
+  { title: 'Lean the walls', words: 'lean slope tilt draft taper angle mould slanted wall', button: 'slope', needs: 'wall', then: 'Type the angle.' },
+  { title: 'Wheel, knob or bottle', words: 'wheel knob bottle pulley spin revolve lathe turn round ring cone vase', button: 'add-spin' },
+  { title: 'Pipe, handle or hook', words: 'pipe tube handle hook cable wire guide rail sweep path bend frame', button: 'add-path' },
+  { title: 'Blend one shape into another', words: 'blend loft adapter funnel transition square to round', button: 'add-blend' },
+  { title: 'Draw a new part', words: 'draw sketch new part plate outline shape extrude flat', button: 'add-drawing' },
+  { title: 'New box', words: 'box cube block new start plate', button: 'add-box' },
+  { title: 'New cylinder', words: 'cylinder rod disc round new post', button: 'add-cylinder' },
+  { title: 'Same on both sides', words: 'mirror symmetry symmetric both sides live reflect', show: 'live-mirror', then: 'Choose the direction of the live mirror.' },
+  { title: 'Mirrored copy', words: 'mirror copy flip reflect left right', button: 'mirror', needs: 'part' },
+  { title: 'Many of the same', words: 'repeat pattern array row grid circle many copies several holes', button: 'repeat', needs: 'part', then: 'For repeated holes: draw the hole and choose “Row” or “Circle” there.' },
+  { title: 'Copy a part', words: 'copy duplicate again second', button: 'copy', needs: 'part' },
+  { title: 'Move a part', words: 'move place position shift drag', button: 'move', needs: 'part' },
+  { title: 'Turn a part', words: 'turn rotate angle lay flat', button: 'rotate', needs: 'part' },
+  { title: 'Make one part out of several', words: 'join union merge combine glue weld together fuse', button: 'join', needs: 'parts' },
+  { title: 'Take one shape out of another', words: 'cut subtract difference remove boolean', button: 'cut', needs: 'parts' },
+  { title: 'Keep only what two parts share', words: 'overlap intersect common boolean', button: 'overlap', needs: 'parts' },
+  { title: 'How far is it?', words: 'measure distance size how far long ruler angle', button: 'measure' },
+  { title: 'Will it break?', words: 'strength strong break stress force load weight bend test fem', button: 'test-strength' },
+  { title: 'Print it', words: 'print stl export save 3d printer slicer', button: 'stl' },
+  { title: 'Use it in another program', words: 'step export save cad file backup fusion onshape freecad plasticity', button: 'step' },
+  { title: 'Delete a part', words: 'delete remove erase trash', button: 'delete', needs: 'part' },
+];
+
+const NEEDS = {
+  face: 'Now tap a flat face.',
+  wall: 'Now tap an upright wall.',
+  edge: 'Now tap an edge.',
+  part: 'Now tap a part.',
+  parts: 'Now tap two parts.',
+};
+
+/** The goals that fit best, best first. Every word that was typed must fit somewhere. */
+export function findGoals(text) {
+  const typed = text.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !['a', 'the', 'an', 'it', 'to', 'my', 'make', 'of', 'in', 'on'].includes(w));
+  if (!typed.length) return GOALS;
+  return GOALS.map((goal) => {
+    const title = goal.title.toLowerCase().split(/[^a-z0-9]+/);
+    const words = goal.words.split(' ');
+    const points = typed.map((w) => {
+      if (title.some((x) => x.startsWith(w))) return 4;
+      if (words.includes(w)) return 3;
+      // "rounding" should find "round", and "hol" should find "hole".
+      if ([...title, ...words].some((x) => x.startsWith(w) || (x.length > 3 && w.startsWith(x)))) return 2;
+      return 0;
+    });
+    return { goal, points: points.includes(0) ? 0 : points.reduce((a, b) => a + b, 0) };
+  }).filter(({ points }) => points).sort((a, b) => b.points - a.points).map(({ goal }) => goal);
+}
+
+export class ToolFinder {
+  /** has(need): is that chosen now? prepare(need): get the page ready to choose it. say(text, stay) */
+  constructor({ has, prepare, say }) {
+    Object.assign(this, { has, prepare, say, waiting: null });
+    el('find').addEventListener('click', () => this.toggle(el('finder').hidden));
+    el('find-text').addEventListener('input', () => this.list());
+    el('find-text').addEventListener('keydown', (e) => {
+      e.stopPropagation(); // the page has its own meaning for Enter and Escape
+      if (e.key === 'Escape') this.toggle(false);
+      if (e.key === 'Enter') el('find-results').querySelector('button')?.click();
+    });
+  }
+
+  toggle(open) {
+    el('finder').hidden = !open;
+    el('find').setAttribute('aria-expanded', String(open));
+    if (!open) return;
+    el('find-text').value = '';
+    this.list();
+    el('find-text').focus();
+  }
+
+  list() {
+    const goals = findGoals(el('find-text').value);
+    el('find-results').replaceChildren(...goals.map((goal) => {
+      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: goal.title });
+      button.addEventListener('click', () => this.start(goal));
+      return button;
+    }));
+    el('find-none').hidden = goals.length > 0;
+  }
+
+  /** What to do for this goal, or what to tap first. */
+  async start(goal) {
+    this.toggle(false);
+    if (goal.show) {
+      el(goal.show).scrollIntoView({ block: 'center' });
+      this.say(goal.then);
+    } else if (!goal.needs) el(goal.button).click();
+    else if (this.has(goal.needs)) this.open(goal);
+    else {
+      await this.prepare(goal.needs);
+      if (this.has(goal.needs)) return this.open(goal);
+      this.waiting = goal;
+      this.say([NEEDS[goal.needs], goal.then].filter(Boolean).join(' '), true);
+    }
+  }
+
+  open(goal) {
+    this.waiting = null;
+    if (goal.button) el(goal.button).click();
+    this.say(goal.then ?? null);
+  }
+
+  /** Something was chosen. Is it what we were waiting for? */
+  chosen() {
+    if (this.waiting && this.has(this.waiting.needs)) this.open(this.waiting);
+  }
+
+  forget() {
+    this.waiting = null;
+  }
+}

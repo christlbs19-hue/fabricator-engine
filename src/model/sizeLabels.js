@@ -50,7 +50,7 @@ export class SizeLabels {
     });
     // What the labels must not cover.
     const stage = el('sizes').getBoundingClientRect();
-    this.taken = [...document.querySelectorAll('.stage .hud div, .stage .corner-buttons, .stage .view-buttons')]
+    this.taken = [...document.querySelectorAll('.stage .hud div, .stage .corner-buttons, .stage .view-buttons, .stage .on-picture')]
       .map((e) => e.getBoundingClientRect()).filter((r) => r.width)
       .map((r) => ({ left: r.left - stage.left, right: r.right - stage.left, top: r.top - stage.top, bottom: r.bottom - stage.top }));
     this.scene.redraw();

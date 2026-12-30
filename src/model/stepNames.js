@@ -1,0 +1,33 @@
+// stepNames.js — what a step is called: "Undo: Round 5 mm". Steps are described in modeler.js.
+
+const mm = (v) => `${Math.round(Math.abs(v) * 100) / 100} mm`;
+const degrees = (v) => `${Math.round(Math.abs(v) * 10) / 10}°`;
+const several = (list, one) => (list?.length > 1 ? `${list.length} ${one}s` : one);
+
+const NAMES = {
+  box: () => 'New box',
+  cylinder: () => 'New cylinder',
+  push: ({ distance }) => `${distance > 0 ? 'Pull out' : 'Push in'} ${mm(distance)}`,
+  edges: ({ style, size }) => `${style === 'round' ? 'Round' : 'Bevel'} ${mm(size)}`,
+  extrude: ({ part, distance, through }) => {
+    if (through) return 'Cut through';
+    return `${part === null ? 'Height' : distance > 0 ? 'Add' : 'Cut'} ${mm(distance)}`;
+  },
+  revolve: () => 'Spin',
+  path: () => 'Pipe or rail',
+  loft: () => 'Blend',
+  slope: ({ angle }) => `Slope ${degrees(angle)}`,
+  shell: ({ thickness }) => `Hollow out, walls ${mm(thickness)}`,
+  move: ({ copy }) => (copy ? 'Copy' : 'Move'),
+  rotate: ({ angle }) => `Turn ${degrees(angle)}`,
+  mirror: () => 'Mirror',
+  symmetric: () => 'Copy one side over',
+  pattern: () => 'Repeat',
+  join: () => 'Join',
+  cut: () => 'Cut',
+  overlap: () => 'Overlap',
+  delete: ({ parts }) => `Delete ${several(parts, 'part')}`,
+  open: () => 'Open file',
+};
+
+export const nameOf = (step) => NAMES[step.type]?.(step) ?? 'Step';

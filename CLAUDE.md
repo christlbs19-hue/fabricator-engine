@@ -26,6 +26,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
    - Strength test for own parts, and slopes next to rounded or bevelled edges (**built, waiting for my tablet check**)
    - Sizes that break a shape are refused, and the page offers the largest that fits (works for me)
    - Sizes on the model: tap one, type a new size or a sum like `50-8` (**built, waiting for my tablet check**)
+   - Undo with names, change the last step, “Edge or face?”, find a tool by goal, show one part only (**built, waiting for my tablet check**)
    - Ideas and their ranking: `cad-research-findings.md`
    - Next: own parts on the robot (own shin or thigh on the hexapod, with real weight and forces)
    - Later: curved surfaces
@@ -114,6 +115,12 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Sizes on the model** (`dimensions.js`, `sizeLabels.js`): a size of a face runs to the far side
   of the part, which stays put. They are HTML buttons over the 3D view and must never cover an
   arrow or another part you may want to tap.
+
+- **Change last step** undoes it and opens the same tool object again. That works because undo
+  gives back the very same shapes, so face and edge ids stay right. Cancel does redo. Only
+  steps of tools that are still in memory can be changed, so not after a reload.
+- **An unclear tap is not blocked by a question:** the best guess is chosen, and a button offers
+  the other one ("Face instead").
 
 ## Known simplifications
 - Strength of own parts: one force, spread evenly over the pushed faces; held faces don't move at

@@ -3,6 +3,7 @@
 
 import { loadCad } from '../cad/loadCad.js';
 import { Modeler, ModelError } from './modeler.js';
+import { nameOf } from './stepNames.js';
 
 const ready = loadCad().then((cad) => new Modeler(cad));
 let onScreen = new Map(); // part id → the shape the page already has
@@ -15,11 +16,17 @@ function news(modeler, select) {
     picture: onScreen.get(part.id) === part.shape ? null : modeler.describe(part),
   }));
   onScreen = new Map(modeler.parts.map((p) => [p.id, p.shape]));
-  return { parts, select, canUndo: modeler.past.length > 0, canRedo: modeler.future.length > 0 };
+  // The page gave each step it did an id, to know which one can be undone or redone now.
+  const last = (list) => list.length > 0 && { name: nameOf(list.at(-1).what), id: list.at(-1).what.id };
+  return { parts, select, undo: last(modeler.past), redo: last(modeler.future) };
 }
 
 const ANSWERS = {
-  commit: (m, { step }) => news(m, m.commit(step)),
+  commit(m, { step, id }) {
+    const select = m.commit(step);
+    m.past.at(-1).what = { ...step, id };
+    return news(m, select);
+  },
   preview(m, { step }) {
     const { parts } = m.preview(step);
     const same = new Set(m.parts.map((p) => p.shape));

@@ -50,6 +50,14 @@ export class ModelScene {
     });
     this.lineMaterial = new LineMaterial({ color: ACCENT, linewidth: 5, depthTest: false });
 
+    // What the finger is on right now, before it is chosen.
+    this.touchFace = new THREE.MeshBasicMaterial({
+      color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
+    });
+    this.touchLine = new LineMaterial({ color: 0xffffff, linewidth: 7, depthTest: false, transparent: true });
+    this.touched = new THREE.Group();
+    this.focus = null; // the only part to show, or null for all
+
     this.parts = new Map(); // id → { name, picture, group }
     this.highlight = new THREE.Group();
     this.previews = new THREE.Group();
@@ -61,7 +69,7 @@ export class ModelScene {
     this.mirrorEdge = new THREE.LineBasicMaterial({ color: 0x5aa2ff });
     this.line = new THREE.Group();
     this.guideMaterial = new LineMaterial({ color: 0x5aa2ff, linewidth: 3, depthTest: false, transparent: true });
-    this.scene.add(this.highlight, this.previews, this.extras, this.mirror, this.line);
+    this.scene.add(this.highlight, this.previews, this.extras, this.mirror, this.line, this.touched);
     this.beforeDraw = []; // things to do before every picture
     this.look('corner', { min: [-40, -40, 0], max: [40, 40, 30] });
   }
@@ -114,6 +122,8 @@ export class ModelScene {
     }
     for (const [id, { group }] of this.parts) if (next.get(id)?.group !== group) this.remove(group);
     this.parts = next;
+    this.touched.clear();
+    if (!next.has(this.focus)) this.focus = null;
     this.clearPreview();
   }
 
@@ -132,7 +142,25 @@ export class ModelScene {
 
   clearPreview() {
     for (const group of [...this.previews.children]) this.remove(group);
-    for (const { group } of this.parts.values()) group.visible = true;
+    for (const [id, { group }] of this.parts) group.visible = this.shows(id);
+    this.redraw();
+  }
+
+  shows(id) {
+    return this.focus === null || this.focus === id;
+  }
+
+  /** Show only this part, or null for all. */
+  focusOn(id) {
+    this.focus = id;
+    this.clearPreview();
+  }
+
+  /** Light up what is under the finger. hit: see hit(), or null. whole: the part counts, not the face. */
+  showTouched(hit, whole = false) {
+    if (!hit && !this.touched.children.length) return;
+    for (const child of [...this.touched.children]) this.remove(child);
+    if (hit) this.markChoice(whole ? { part: hit.part, whole } : { part: hit.part, face: hit.face, edges: hit.edge === undefined ? [] : [hit.edge] }, this.touched, this.touchFace, this.touchLine);
     this.redraw();
   }
 
@@ -147,24 +175,24 @@ export class ModelScene {
     for (const [id, { group }] of this.parts) {
       group.children[0].material = choices.some((c) => c.parts?.includes(id)) ? this.chosenMaterial : this.material;
     }
-    for (const choice of choices) this.markChoice(choice);
+    for (const choice of choices) this.markChoice(choice, this.highlight, this.faceMaterial, this.lineMaterial);
     this.redraw();
   }
 
-  markChoice(choice) {
+  markChoice(choice, group, faceMaterial, lineMaterial) {
     const picture = this.parts.get(choice.part)?.picture;
-    if (picture && choice.face !== undefined) {
-      const { start, count } = picture.faces.find((f) => f.id === choice.face);
+    if (picture && (choice.whole || choice.face !== undefined)) {
+      const { start, count } = choice.whole ? { start: 0, count: picture.triangles.length } : picture.faces.find((f) => f.id === choice.face);
       const shape = new THREE.BufferGeometry();
       shape.setAttribute('position', new THREE.BufferAttribute(picture.vertices, 3));
       shape.setAttribute('normal', new THREE.BufferAttribute(picture.normals, 3));
       shape.setIndex(new THREE.BufferAttribute(picture.triangles.slice(start, start + count), 1));
-      this.highlight.add(new THREE.Mesh(shape, this.faceMaterial));
+      group.add(new THREE.Mesh(shape, faceMaterial));
     }
     for (const id of choice.edges ?? []) {
       const { start, count } = picture.edges.find((e) => e.id === id);
       const shape = new LineSegmentsGeometry().setPositions(picture.lines.slice(3 * start, 3 * (start + count)));
-      this.highlight.add(new LineSegments2(shape, this.lineMaterial));
+      group.add(new LineSegments2(shape, lineMaterial));
     }
   }
 
@@ -226,23 +254,36 @@ export class ModelScene {
 
   /** Returns { part, face } or { part, edge } or null. An edge wins if it is close enough. */
   hit(spot, pointerType, facesOnly = false) {
-    const meshes = [...this.parts].map(([id, { group }]) => Object.assign(group.children[0], { partId: id }));
+    return this.hits(spot, pointerType, facesOnly).best;
+  }
+
+  /** The best guess of what is meant, and other: what else it could be, or null. */
+  hits(spot, pointerType, facesOnly = false) {
+    const meshes = [...this.parts].filter(([id]) => this.shows(id)).map(([id, { group }]) => Object.assign(group.children[0], { partId: id }));
     const [first] = this.rayAt(spot).intersectObjects(meshes);
-    if (!facesOnly) {
-      const edge = this.nearestEdge(spot, EDGE_REACH[pointerType] ?? EDGE_REACH.touch, first?.distance ?? Infinity);
-      if (edge) return edge;
+    let face = null;
+    if (first) {
+      const part = first.object.partId;
+      const corner = 3 * first.faceIndex;
+      face = { part, face: this.parts.get(part).picture.faces.find((f) => corner >= f.start && corner < f.start + f.count).id };
     }
-    if (!first) return null;
-    const part = first.object.partId;
-    const corner = 3 * first.faceIndex;
-    const face = this.parts.get(part).picture.faces.find((f) => corner >= f.start && corner < f.start + f.count);
-    return { part, face: face.id };
+    if (facesOnly) return { best: face, other: null };
+    const reach = EDGE_REACH[pointerType] ?? EDGE_REACH.touch;
+    const near = this.nearestEdge(spot, reach, first?.distance ?? Infinity);
+    if (!near) return { best: face, other: null };
+    const edge = { part: near.part, edge: near.edge };
+    if (!face) return { best: edge, other: null };
+    // Between two edges, and on neither: then you mean the narrow face between them.
+    const between = near.several && near.far > reach / 3;
+    const other = pointerType === 'mouse' ? null : between ? edge : face; // a mouse is exact enough
+    return { best: between ? face : edge, other };
   }
 
   nearestEdge(spot, reach, surface) {
     let best = null;
     const inReach = new Set();
     for (const [part, { picture }] of this.parts) {
+      if (!this.shows(part)) continue;
       for (const { id, start, count } of picture.edges) {
         for (let n = start; n < start + count; n += 2) {
           const [a, b] = [n, n + 1].map((k) => this.toScreen(picture.lines.subarray(3 * k, 3 * k + 3)));
@@ -259,14 +300,12 @@ export class ModelScene {
         }
       }
     }
-    // Between two edges, and on neither: then you mean the narrow face between them.
-    if (surface < Infinity && inReach.size > 1 && best.far > reach / 3) return null;
-    return best && { part: best.part, edge: best.edge };
+    return best && { ...best, several: inReach.size > 1 };
   }
 
   // ---- Looking around ----------------------------------------------------------------
 
-  bounds(ids = [...this.parts.keys()]) {
+  bounds(ids = [...this.parts.keys()].filter((id) => this.shows(id))) {
     const boxes = ids.map((id) => this.parts.get(id)?.picture).filter(Boolean);
     if (!boxes.length) return { min: [-40, -40, 0], max: [40, 40, 30] };
     return {

@@ -16,6 +16,7 @@ import { add, flatFrame } from './vec.js';
 import { DRAW_NOTES, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
 import { drawingSizes } from './dimensions.js';
 import { SizeLabels } from './sizeLabels.js';
+import { ToolFinder } from './toolFinder.js';
 import { StrengthTest } from './strengthTest.js';
 import { inWords, measureTool } from './measureTool.js';
 import * as tools from './tools.js';
@@ -42,6 +43,11 @@ let drawingOn = null;    // { frame, part, size, plan, layers } while drawing, s
 let live = null;          // the live mirror, see liveMirror.js
 let strength = null;     // the strength test, see strengthTest.js
 let working = false;     // a step is being done
+let changing = null;     // the finished step that is open again, see changeLast()
+
+/** Tools that did a step, by the id of that step: enough to open it again. */
+const finished = new Map(); // id → { tool, choice, mirror }
+let lastStep = null;        // { name, id } of the step that Undo would take back
 
 const picture = (id) => scene.parts.get(id)?.picture;
 const chosenFace = () => picture(choice?.part)?.faces.find((f) => f.id === choice.face);
@@ -49,6 +55,8 @@ const chosenFace = () => picture(choice?.part)?.faces.find((f) => f.id === choic
 const roundAtRim = () => (choice?.edges?.length === 1
   ? picture(choice.part).faces.find((f) => f.rims?.includes(choice.edges[0])) : undefined);
 const allParts = () => [...scene.parts.keys()];
+/** The live mirror. A step that is changed keeps the mirror it was made with. */
+const mirrorNow = () => (changing ? changing.mirror : live.plane);
 const round = (mm) => Math.round(Math.round(mm / snap) * snap * 1000) / 1000;
 
 // ---- Tools ------------------------------------------------------------------------
@@ -71,7 +79,7 @@ function showSizes() {
   if (strength.active) labels.show([]);
   else if (drawingOn) labels.show(pad.newest ? drawingSizes(drawingOn.frame, () => pad.newest ?? { kind: 'outline', points: [[0, 0]] }) : []);
   else if (one !== null) {
-    labels.show(tools.partSizes(one, picture(one), () => live.plane, (next) => {
+    labels.show(tools.partSizes(one, picture(one), mirrorNow, (next) => {
       if (next) openTool(next);
       else say('This part has no flat side there. Tap its round wall under “Faces and edges” to change the diameter.');
     }), allParts().filter((id) => id !== one).map(picture));
@@ -84,6 +92,7 @@ function fail(message, fits) {
 }
 
 function openTool(next) {
+  if (next !== changing?.tool) changing = null;
   tool = next;
   panel.show(tool);
   fail(null);
@@ -128,7 +137,7 @@ function showGuides() {
     scene.showMirror(null);
     return;
   }
-  scene.showMirror(tool?.title === 'Mirror' ? tool.plane : live.plane);
+  scene.showMirror(tool?.title === 'Mirror' ? tool.plane : mirrorNow());
   const { frame, plan } = drawingOn ?? {};
   const upright = plan === 'spin' && [-150, 150].map((v) => add(frame.origin, frame.y, v));
   scene.showLine(tool?.line ?? upright ?? null);
@@ -142,7 +151,7 @@ function moveHighlight() {
 
 async function tryTool() {
   const mine = tool;
-  const step = live.apply(tool?.step() ?? null);
+  const step = live.apply(tool?.step() ?? null, mirrorNow());
   panel.setReady(step !== null || Boolean(tool?.passive));
   link.dropPreviews();
   if (!step) {
@@ -169,16 +178,36 @@ async function tryTool() {
 /** Does what the open tool shows. Returns false if that wasn't possible. */
 async function finishTool() {
   if (working) return false;
-  const step = live.apply(tool?.step());
+  const step = live.apply(tool?.step(), mirrorNow());
   if (!step) {
     if (tool?.passive) choose(null);
     else openTool(null);
     return true;
   }
   const { part, face } = tool;
-  if (!await change('commit', { step }, fail)) return false;
+  const id = ++stepId;
+  finished.set(id, { tool, choice, mirror: mirrorNow() });
+  if (!await change('commit', { step, id }, fail)) return false;
   if (face && pick === 'parts' && picture(part)) choose({ parts: [part] }); // on with the next size
   return true;
+}
+
+let stepId = 0;
+
+/**
+ * Open the last step again with its numbers. WHY this is safe: undo brings back the very same
+ * shapes, so everything the tool remembers about them is still true.
+ */
+async function changeLast() {
+  if (working || (tool?.step() && !await finishTool())) return;
+  const before = finished.get(lastStep?.id);
+  if (!before || !await change('undo')) return;
+  changing = before;
+  choice = before.choice;
+  scene.showChoice(choice);
+  openTool(before.tool);
+  moveHighlight();
+  el('tool-title').textContent = `Change: ${before.tool.title}`;
 }
 
 /** Everything that changes the model comes through here. */
@@ -188,8 +217,11 @@ async function change(what, extra, onError = say) {
   link.dropPreviews();
   document.body.classList.add('working');
   try {
+    const undone = lastStep;
     receive(await link.ask(what, extra));
     say(null);
+    if (what === 'undo') flash(`Undone: ${undone?.name}`);
+    else if (lastStep) flash(lastStep.name);
     save();
     return true;
   } catch (error) {
@@ -202,10 +234,15 @@ async function change(what, extra, onError = say) {
   }
 }
 
-function receive({ parts, select, canUndo, canRedo }) {
+function receive({ parts, select, undo, redo }) {
   scene.setParts(parts);
-  el('undo').disabled = !canUndo;
-  el('redo').disabled = !canRedo;
+  if (select?.parts && !select.parts.includes(scene.focus)) scene.focusOn(null); // or new parts would be invisible
+  lastStep = undo || null;
+  for (const [id, step] of [['undo', undo], ['redo', redo]]) {
+    el(id).disabled = !step;
+    el(id).title = `${id === 'undo' ? 'Undo' : 'Redo'}${step ? `: ${step.name}` : ''}`;
+    el(id).setAttribute('aria-label', el(id).title);
+  }
   const wholeParts = select?.parts !== undefined;
   choose(select && (wholeParts ? pick === 'parts' : true) ? select : null);
 }
@@ -221,12 +258,26 @@ async function save() {
 // ---- Choosing -----------------------------------------------------------------------
 
 function choose(next) {
+  el('other-choice').hidden = true;
   choice = next;
   scene.showChoice(choice);
   const face = chosenFace();
-  if (face && face.kind !== 'other') openTool(tools.pushTool(choice.part, face, picture(choice.part), () => live.plane));
+  if (face && face.kind !== 'other') openTool(tools.pushTool(choice.part, face, picture(choice.part), mirrorNow));
   else if (choice?.edges) openTool(tools.edgeTool(choice.part, choice.edges, picture(choice.part)));
   else openTool(null);
+  finder.chosen();
+}
+
+/** A finger is not exact. If the tap could also mean something else, offer that. */
+function offerOther(other, instead) {
+  if (!other || (choice?.edges?.length ?? 1) > 1 || !choice) return;
+  const button = el('other-choice');
+  button.textContent = other.face === undefined ? 'Edge instead' : 'Face instead';
+  button.hidden = false;
+  button.onclick = () => {
+    choose(other.face === undefined ? { part: other.part, edges: [other.edge] } : other);
+    offerOther(instead, other);
+  };
 }
 
 /** Measuring: the first two taps choose, the third starts again. */
@@ -271,7 +322,7 @@ async function tap(spot, pointerType) {
     tryTool();
     return;
   }
-  let hit = scene.hit(spot, pointerType, pick === 'parts');
+  let { best: hit, other } = scene.hits(spot, pointerType, pick === 'parts');
   // More edges of the same part join the ones already chosen.
   if (choice?.edges && hit?.edge !== undefined && hit.part === choice.part) {
     const { edges } = choice;
@@ -284,9 +335,13 @@ async function tap(spot, pointerType) {
     showPanel();
     return;
   }
+  if (!hit && finder.waiting) { // tapping next to everything: never mind
+    finder.forget();
+    flash(null);
+  }
   if (tool?.step()) {
     if (!await finishTool()) return;
-    hit = scene.hit(spot, pointerType, pick === 'parts'); // the shape has changed
+    ({ best: hit, other } = scene.hits(spot, pointerType, pick === 'parts')); // the shape has changed
   }
   if (pick === 'parts') {
     const parts = choice?.parts ?? [];
@@ -296,6 +351,7 @@ async function tap(spot, pointerType) {
   } else if (!hit) choose(null);
   else if (hit.edge !== undefined) choose({ part: hit.part, edges: [hit.edge] });
   else choose(hit.part === choice?.part && hit.face === choice?.face ? null : hit);
+  if (pick === 'faces') offerOther(other, hit);
 }
 
 function listenForTaps() {
@@ -305,11 +361,27 @@ function listenForTaps() {
   view.addEventListener('pointerdown', (e) => {
     fingers.add(e.pointerId);
     down = fingers.size === 1 && !drawingOn ? { x: e.offsetX, y: e.offsetY } : null;
+    showTouched(down, e.pointerType);
   });
+  // Show what a tap would choose, already while the finger is down or the mouse is over it.
+  const showTouched = (spot, pointerType) => {
+    const facesOnly = pick === 'parts' || Boolean(tool?.useFace);
+    const hit = spot && !working && !drawingOn ? scene.hit(spot, pointerType, facesOnly) : null;
+    scene.showTouched(hit, pick === 'parts' && !strength.active);
+  };
+  let hover = null;
+  view.addEventListener('pointermove', (e) => {
+    if (down && Math.hypot(e.offsetX - down.x, e.offsetY - down.y) > TAP) scene.showTouched(null);
+    if (e.pointerType !== 'mouse' || e.buttons) return;
+    if (!hover) requestAnimationFrame(() => { showTouched(hover, 'mouse'); hover = null; });
+    hover = { x: e.offsetX, y: e.offsetY };
+  });
+  view.addEventListener('pointerleave', () => { hover = null; scene.showTouched(null); });
   const up = (e) => {
     fingers.delete(e.pointerId);
     const from = down;
     down = null;
+    scene.showTouched(null);
     if (e.type !== 'pointerup' || !from || drawingOn || working || e.button > 0) return;
     if (Math.hypot(e.offsetX - from.x, e.offsetY - from.y) > TAP) return;
     tap(from, e.pointerType);
@@ -400,6 +472,16 @@ function say(message) {
   el('hint').dataset.state = message ? 'bad' : '';
 }
 
+let flashing = 0;
+
+/** A short message on the picture. stay: until the next one. */
+function flash(message, stay = false) {
+  clearTimeout(flashing);
+  el('flash').textContent = message ?? '';
+  el('flash').hidden = !message;
+  if (message && !stay) flashing = setTimeout(() => { el('flash').hidden = true; }, 2600);
+}
+
 const mm = (v) => String(Math.round(v * 100) / 100);
 
 function describeChoice() {
@@ -450,6 +532,11 @@ function showPanel() {
   el('measure').hidden = el('test-strength').hidden = Boolean(tool);
   el('resize').hidden = !roundAtRim();
   el('add').hidden = Boolean(tool);
+  el('last-step').hidden = !lastStep || Boolean(tool?.step());
+  el('last-name').textContent = lastStep?.name ?? '';
+  el('change-last').hidden = !finished.has(lastStep?.id);
+  el('focus').hidden = choice?.parts?.length !== 1 || scene.parts.size < 2 || scene.focus !== null;
+  el('show-all').hidden = scene.focus === null || drawing || testing;
   if (!el('hint').dataset.state) say(null);
 }
 
@@ -458,13 +545,58 @@ const place = (size) => (scene.parts.size ? Math.ceil(scene.bounds().max[0]) + 1
 
 /** Buttons first finish what is open, so nothing gets lost. */
 const button = (id, action) => el(id).addEventListener('click', async () => {
+  finder.forget();
   if (working || (tool?.step() && !await finishTool())) return;
   action();
 });
 
+const finder = new ToolFinder({
+  say: flash,
+  has(need) {
+    const face = chosenFace();
+    if (need === 'face') return face?.kind === 'flat';
+    if (need === 'wall') return face?.kind === 'flat' && Math.abs(face.normal[2]) <= 0.99;
+    if (need === 'edge') return Boolean(choice?.edges);
+    return (choice?.parts?.length ?? 0) >= (need === 'parts' ? 2 : 1);
+  },
+  async prepare(need) {
+    if (tool?.step()) await finishTool();
+    const whole = need.startsWith('part');
+    setPick(whole ? 'parts' : 'faces');
+    // With only one part there is nothing to ask.
+    if (need === 'part' && scene.parts.size === 1) choose({ parts: allParts() });
+  },
+});
+
+function setPick(what) {
+  if (pick === what) return;
+  pick = what;
+  for (const input of el('pick').querySelectorAll('input')) input.checked = input.value === what;
+  choose(null);
+}
+
 function setupButtons() {
   el('done').addEventListener('click', finishTool);
-  el('cancel').addEventListener('click', () => { link.dropPreviews(); scene.clearPreview(); choose(null); });
+  el('cancel').addEventListener('click', async () => {
+    finder.forget();
+    flash(null);
+    link.dropPreviews();
+    scene.clearPreview();
+    const again = changing !== null; // cancelling a change brings the old step back
+    choose(null);
+    if (again) change('redo');
+  });
+  el('change-last').addEventListener('click', changeLast);
+  button('focus', () => {
+    const [part] = choice.parts;
+    scene.focusOn(part);
+    scene.look('corner');
+    showPanel();
+  });
+  el('show-all').addEventListener('click', () => {
+    scene.focusOn(null);
+    showPanel();
+  });
 
   button('add-box', () => { choose(null); openTool(tools.boxTool(place)); });
   button('add-cylinder', () => { choose(null); openTool(tools.cylinderTool(place)); });
@@ -557,6 +689,8 @@ function setupButtons() {
   button('clear', () => { if (scene.parts.size) change('commit', { step: { type: 'delete', parts: allParts() } }); });
 
   setupChoice('pick', [['faces', 'Faces and edges'], ['parts', 'Whole parts']], pick, async (what) => {
+    finder.forget();
+    flash(null);
     if (tool?.step()) await finishTool();
     pick = what;
     choose(null);
@@ -564,7 +698,11 @@ function setupButtons() {
   live = new LiveMirror({
     snap: () => snap,
     box: () => scene.bounds(choice?.parts ?? (choice ? [choice.part] : undefined)),
-    onChange: () => { showGuides(); tryTool(); },
+    onChange: () => {
+      if (changing) changing.mirror = live.plane;
+      showGuides();
+      tryTool();
+    },
     copyOver: async (mirror) => {
       if (working || (tool?.step() && !await finishTool())) return;
       const chosen = choice?.parts ?? (choice ? [choice.part] : allParts());

@@ -43,7 +43,7 @@ export class LiveMirror {
   }
 
   /** The step, done on both sides if the mirror is on. */
-  apply(step) {
-    return step && this.plane && MIRRORED.has(step.type) ? { ...step, mirror: this.plane } : step;
+  apply(step, plane = this.plane) {
+    return step && plane && MIRRORED.has(step.type) ? { ...step, mirror: plane } : step;
   }
 }
