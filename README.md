@@ -104,6 +104,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `teeth.js` | Puts a gear on the teeth of another one, and a nut on its rod |
 | `goals.js`, `riders.js`, `electronics.js` | What a tap means when you put a part somewhere; what comes along; free places for the electronics |
 | `modelScene.js`, `handles.js`, `sketchPad.js` | The 3D view, the arrows and drawing |
+| `sizeTool.js` | The squares that change a size: of a part, a new box or cylinder, or a drawing |
 | `storage.js` | Keeps your model on this device |
 | `../../tests/ease.test.js` | Whole jobs: holes, putting parts together, a small car |
 | `../../tests/sizes.test.js` | Checks that a typed size comes out exactly |

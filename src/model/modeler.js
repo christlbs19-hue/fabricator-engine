@@ -28,7 +28,7 @@ import { limitsOf } from '../library/solids.js';
 import { carried, HERE, mirrored, movement, shifted, spun, wayOf } from '../library/place.js';
 import { hung, ridersOf } from './riders.js';
 import { bendPoint, bentPoints, corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
-import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
+import { areTwins, mirrorPoint, reflect, twinEdge, twinFace } from './symmetry.js';
 import { add, cross, dot, flatFrame, fromFrame, length, sub } from './vec.js';
 
 const MOST_UNDO = 40;
@@ -41,6 +41,7 @@ const NOT_THE_SAME = 'This part isn’t the same on both sides of the mirror. Un
 const PLAIN_ERRORS = {
   edges: 'That size doesn’t fit on this edge. Try a smaller one.',
   push: 'This face can’t move that far.',
+  size: 'This part can’t get that size. Try a smaller change.',
   extrude: 'This drawing can’t become a solid. Do its lines cross?',
   revolve: 'This drawing can’t be spun. Try another drawing or line.',
   path: 'This shape can’t follow this path. Try a wider bend or a smaller shape.',
@@ -324,6 +325,108 @@ export class Modeler {
       if (!this.parts.some((p) => p.shape === shape) && this.broke(part.shape, shape)) throw new Error('broken result');
     }
     return { parts, select: this.sameFace(parts.find((p) => p.id === id), find) };
+  }
+
+  /**
+   * A whole part gets another size. sides: [{ axis: 0, 1 or 2, sign, distance }], everything flat at that
+   * end moves out. round: { axis, distance }, the wall around it. Then all of it by scale, away from foot.
+   *
+   * WHY not each push with its own mirror: after the first foot of a table the two sides differ for a moment.
+   */
+  do_size({ part: id, sides = [], round = null, scale = 1, foot, mirror }) {
+    const { parts: before } = this;
+    const other = mirror && this.otherSide(this.own(id), mirror);
+    if (mirror && !other) throw new ModelError(NOT_THE_SAME);
+    const across = (axis) => mirror && Math.abs(mirror.normal[axis]) > 0.5;
+    const facing = sides.map((s) => (across(s.axis) ? { ...s, sign: -s.sign } : s));
+    try {
+      if (other?.id === id) this.resize(id, { sides: [...sides, ...facing.filter((s) => across(s.axis))], round, scale, foot });
+      else {
+        this.resize(id, { sides, round, scale, foot });
+        if (other) this.resize(other.id, { sides: facing, round, scale, foot: foot && mirrorPoint(mirror, foot) });
+      }
+      return { parts: this.parts, select: { parts: [id] } };
+    } finally {
+      this.parts = before;
+    }
+  }
+
+  resize(id, { sides, round, scale, foot }) {
+    const box = () => this.own(id).shape.boundingBox.bounds;
+    for (const { axis, sign, distance } of sides) if (Math.abs(distance) >= SMALLEST) this.moveSide(id, axis, sign, distance);
+    if (round) {
+      const [low, high] = box();
+      const wide = Math.max(...[0, 1, 2].filter((i) => i !== round.axis).map((i) => high[i] - low[i]));
+      this.pushAll(id, round.distance, (f) => f.kind === 'round' && !f.hole && Math.abs(f.axis[round.axis]) > 1 - 1e-6 && Math.abs(f.diameter - wide) < 2e-3);
+    }
+    if (scale === 1) return;
+    const [low, high] = box();
+    positive(...high.map((v, i) => scale * (v - low[i])));
+    const part = this.own(id);
+    this.keepFor(this.swap(part, part.shape.clone().scale(scale, foot)));
+  }
+
+  /**
+   * One side of a part moves, and what is on it comes along: rounded edges, feet. WHY not only push its
+   * face: above a rounded edge that would leave a step. So the part is parted where it is straight,
+   * and there it gets longer or shorter.
+   */
+  moveSide(id, axis, sign, distance) {
+    const part = this.own(id);
+    const [low, high] = part.shape.boundingBox.bounds;
+    // Straight is where every wall runs along the axis. All other faces are in the way, from their begin to their end.
+    const inTheWay = part.shape.faces.filter((face) => !runsAlong(face, axis)).map((face) => face.boundingBox.bounds.map((p) => p[axis])).sort((a, b) => a[0] - b[0]);
+    const straight = [];
+    let end = low[axis];
+    for (const [from, to] of [...inTheWay, [high[axis], high[axis]]]) {
+      if (from - end > 0.05) straight.push([end, from]);
+      end = Math.max(end, to);
+    }
+    if (sign > 0) straight.reverse(); // close to the side that moves, so the rest stays
+    const less = Math.max(0, -distance);
+    const edge = (sign > 0 ? high : low)[axis];
+    const place = straight.find(([from, to]) => to - from > less + (straight.length > 1 || to - from < high[axis] - low[axis] - 0.01 ? -1e-4 : 0.0999));
+    // Nothing is on that side, or it slants all the way: then its face can simply move
+    if (!straight.length || (place && Math.abs(place[sign > 0 ? 1 : 0] - edge) < 1e-3)) {
+      this.pushAll(id, distance, (f) => f.kind === 'flat' && f.normal[axis] * sign > 1 - 1e-6 && Math.abs(f.centre[axis] - edge) < 1e-3);
+      const now = this.own(id).shape.boundingBox.bounds[sign > 0 ? 1 : 0][axis];
+      if (Math.abs(now - edge - sign * distance) > 1e-3) throw new Error('that side is still there');
+      return;
+    }
+    if (!place) {
+      const most = Math.floor(10 * Math.max(...straight.map(([from, to]) => to - from)) - (less >= high[axis] - low[axis] - 0.1 ? 1 : 0) + 1e-4) / 10;
+      throw new ModelError(`This side can go in at most ${most} mm, or it would cut into something.`, { fits: -most });
+    }
+    const middle = (place[0] + place[1]) / 2;
+    const way = [0, 1, 2].map((i) => (i === axis ? sign : 0));
+    const at = (v) => [0, 1, 2].map((i) => (i === axis ? v : 0));
+    const outer = overlap(this.cad, part.shape, this.halfSpace(part, { origin: at(middle + (sign * less) / 2), normal: way }));
+    const inner = overlap(this.cad, part.shape, this.halfSpace(part, { origin: at(middle - (sign * less) / 2), normal: way.map((v) => -v) }));
+    const fill = less ? [] : outer.faces.filter((face) => {
+      const { info } = this.faceOf({ shape: outer }, face.hashCode);
+      return info.kind === 'flat' && info.normal[axis] * sign < -1 + 1e-6 && Math.abs(info.centre[axis] - middle) < 1e-3;
+    }).map((face) => this.cad.basicFaceExtrusion(face.clone(), new this.cad.Vector(way.map((v) => v * distance))));
+    const moved = outer.clone().translate(...way.map((v) => v * distance));
+    const shape = [...fill, moved].reduce((all, piece) => join(this.cad, all, piece), inner);
+    if (this.broke(part.shape, shape)) throw new Error('broken result');
+    this.keepFor(this.swap(part, shape));
+  }
+
+  /** Pushes every face that fits, one after the other: a table has four feet. */
+  pushAll(id, distance, fits) {
+    for (let n = 0; n < 100; n++) {
+      const part = this.own(id);
+      const face = part.shape.faces.find((f) => fits(this.faceOf(part, f.hashCode).info));
+      if (!face && !n) throw new ModelError('There is no such side to move.');
+      if (!face) return;
+      this.keepFor(this.do_push({ part: id, face: face.hashCode, distance }).parts);
+    }
+  }
+
+  /** On with these parts, inside one step. Their shapes are cleaned up like all others. */
+  keepFor(parts) {
+    for (const { shape } of parts) this.shapes.add(shape);
+    this.parts = parts;
   }
 
   /**
@@ -1189,6 +1292,12 @@ function sameSides(card) {
 function boxesMeet(a, b) {
   const [[p, q], [r, s]] = [a, b].map((shape) => shape.boundingBox.bounds);
   return [0, 1, 2].every((i) => p[i] < s[i] && r[i] < q[i]);
+}
+
+/** Does this wall run along x, y or z, so that cutting it anywhere gives the same line? */
+function runsAlong(face, axis) {
+  const spots = face.geomType === 'PLANE' ? [undefined] : [0.1, 0.5, 0.9].flatMap((u) => [0.1, 0.5, 0.9].map((v) => face.pointOnSurface(u, v)));
+  return spots.every((spot) => Math.abs(face.normalAt(spot).toTuple()[axis]) < 1e-6);
 }
 
 function positive(...sizes) {

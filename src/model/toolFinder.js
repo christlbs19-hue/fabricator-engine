@@ -9,7 +9,8 @@ const el = (id) => document.getElementById(id);
  */
 const GOALS = [
   { title: 'Make a hole', words: 'hole drill screw opening bore pocket cut out', button: 'hole', needs: 'face', then: 'Choose the screw. Tap the face again for more holes.' },
-  { title: 'Make it bigger or smaller', words: 'size resize scale longer shorter taller wider thicker thinner extend push pull offset stretch', needs: 'face', then: 'Drag the arrow, or tap the size.' },
+  { title: 'Make it bigger or smaller', words: 'size resize scale gizmo handle bigger smaller stretch longer shorter wider percent drag', button: 'change-size', needs: 'part' },
+  { title: 'Make one side longer or shorter', words: 'size resize scale longer shorter taller wider thicker thinner extend push pull offset stretch', needs: 'face', then: 'Drag the arrow, or tap the size.' },
   { title: 'Soft corners', words: 'round rounded fillet smooth soft corner edge radius', needs: 'edge', then: 'Drag the arrow to round it. “All like it” takes more edges.' },
   { title: 'Cut the corners off', words: 'bevel chamfer slanted corner edge cut off', needs: 'edge', then: 'Choose “Bevel”, then drag the arrow.' },
   { title: 'Make a tray, box or case', words: 'tray case box hollow shell container cup walls enclosure housing empty inside thin', button: 'hollow', needs: 'face', then: 'The face you tap becomes the opening.' },

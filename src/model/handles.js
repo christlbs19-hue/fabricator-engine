@@ -1,4 +1,5 @@
 // handles.js — what you can drag in the picture. An arrow changes one number along one direction.
+// A square (grip: true) does the same for a size, see sizeTool.js.
 // A dot (slide: true) slides freely over the floor or, if you look from the side, up and sideways.
 
 import * as THREE from 'three';
@@ -7,11 +8,12 @@ const REACH = 34;      // px around the arrow's head that count as touching it
 const TAP = 6;         // px a finger may slide and still be a tap
 const DOT_REACH = 26;  // px around a dot
 const LENGTH = 74;     // px on the screen, whatever the zoom
-const COLORS = { main: 0xffffff, /* orange would vanish on a chosen face */ x: 0xff7a7a, y: 0x5fd39a, z: 0x5b9dff };
+const GRIP = 0.25;     // side of a square, as part of LENGTH
+const COLORS = { main: 0xffffff, all: 0xffc83d, /* orange would vanish on a chosen face */ x: 0xff7a7a, y: 0x5fd39a, z: 0x5b9dff };
 
 export class Handles {
-  /** onTap(spot, event): an arrow or dot was only tapped. Then you mean what is behind it. */
-  constructor(scene, onTap = () => {}) {
+  /** onDrop(arrow): the finger let go after dragging. onTap(spot, event): an arrow or dot was only tapped. Then you mean what is behind it. */
+  constructor(scene, onTap = () => {}, onDrop = () => {}) {
     this.scene = scene;
     this.onTap = onTap;
     this.arrows = [];
@@ -22,7 +24,9 @@ export class Handles {
 
     // "capture": we must hear about a touch before the camera controls do.
     canvas.addEventListener('pointerdown', (e) => {
-      if (this.dragging || !e.isPrimary) return;
+      // A second finger would draw a new shape, or tap something, while the first one still drags
+      if (this.dragging) { e.stopImmediatePropagation(); return; }
+      if (!e.isPrimary) return;
       const spot = { x: e.offsetX, y: e.offsetY };
       const arrow = this.nearest(spot);
       if (!arrow) return;
@@ -44,15 +48,16 @@ export class Handles {
         return;
       }
       const pixels = (e.offsetX - spot.x) * along.x + (e.offsetY - spot.y) * along.y;
-      arrow.onDrag(start + pixels / along.size);
+      arrow.onDrag(start + ((arrow.rate ?? 1) * pixels) / along.size);
     }, true);
     const stop = (e) => {
       if (!this.dragging || e.pointerId !== this.dragging.pointer) return;
       e.stopImmediatePropagation();
-      const { moved, spot } = this.dragging;
+      const { moved, spot, arrow } = this.dragging;
       this.dragging = null;
       controls.enabled = true;
-      if (!moved && e.type === 'pointerup') this.onTap(spot, e);
+      if (moved) onDrop(arrow);
+      else if (e.type === 'pointerup') this.onTap(spot, e);
     };
     canvas.addEventListener('pointerup', stop, true);
     canvas.addEventListener('pointercancel', stop, true);
@@ -60,6 +65,7 @@ export class Handles {
 
   /**
    * arrows: [{ at: () => [x, y, z], direction, color, value: () => mm, onDrag(mm) }]
+   * grip: a square instead of an arrow. rate: value for each mm, 1 if not given. all: the one for everything. flat: on a drawing
    * or, for a dot: { slide: true, at, value: () => [x, y, z],
    *         onDrag([x, y, z], axes) }   axes: which two of them it slides along now
    *         normal: it slides on this flat place only. quiet: just a ring, to see what is inside
@@ -73,6 +79,15 @@ export class Handles {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(0.09, 24), material);
         const mesh = new THREE.Group().add(ring, ...(arrow.quiet ? [] : [dot]));
         mesh.traverse((o) => { o.renderOrder = 11; });
+        this.group.add(mesh);
+        return { ...arrow, mesh };
+      }
+      if (arrow.grip) {
+        material.color.set(COLORS[arrow.all ? 'all' : 'main']);
+        const edge = new THREE.Mesh(new THREE.PlaneGeometry(GRIP + 0.07, GRIP + 0.07), new THREE.MeshBasicMaterial({ color: 0x14181e, depthTest: false, transparent: true }));
+        const square = new THREE.Mesh(new THREE.PlaneGeometry(GRIP, GRIP), material);
+        [edge.renderOrder, square.renderOrder] = arrow.all ? [14, 15] : [12, 13];
+        const mesh = new THREE.Group().add(edge, square);
         this.group.add(mesh);
         return { ...arrow, mesh };
       }
@@ -95,8 +110,14 @@ export class Handles {
 
   /** Before every picture: keep the arrows the same size on the screen. */
   place() {
-    for (const { mesh, at, slide } of this.arrows) {
-      if (slide) mesh.quaternion.copy(this.scene.camera.quaternion); // always seen from the front
+    for (const { mesh, at, slide, grip, all, flat, direction } of this.arrows) {
+      // Squares on the far side are fainter, or you couldn't tell which side they belong to
+      if (grip && !all && !flat) {
+        const away = new THREE.Vector3(...direction).dot(this.scene.camera.position.clone().sub(new THREE.Vector3(...at()))) < 0;
+        for (const { material } of mesh.children) material.opacity = away ? 0.4 : 1;
+        mesh.userData.away = away;
+      }
+      if (slide || grip) mesh.quaternion.copy(this.scene.camera.quaternion); // always seen from the front
       mesh.position.set(...at());
       mesh.scale.setScalar(LENGTH * this.scene.mmPerPixel(at()));
     }
@@ -109,8 +130,8 @@ export class Handles {
     }));
   }
 
-  tip({ mesh, direction, slide }) {
-    if (slide) return mesh.position.clone();
+  tip({ mesh, direction, slide, grip }) {
+    if (slide || grip) return mesh.position.clone();
     return mesh.position.clone().addScaledVector(new THREE.Vector3(...direction), 0.85 * mesh.scale.x);
   }
 
@@ -119,8 +140,8 @@ export class Handles {
     let best = null;
     for (const arrow of this.arrows) {
       const p = this.scene.toScreen(this.tip(arrow).toArray());
-      const far = Math.hypot(p.x - spot.x, p.y - spot.y);
-      if (far < (arrow.slide ? DOT_REACH : REACH) && (!best || far < best.far)) best = { far, arrow };
+      const far = Math.hypot(p.x - spot.x, p.y - spot.y) + (arrow.mesh.userData.away ? 10 : 0); // the one you see better wins
+      if (far < (arrow.slide || arrow.grip ? DOT_REACH : REACH) && (!best || far < best.far)) best = { far, arrow };
     }
     return best?.arrow ?? null;
   }

@@ -77,7 +77,8 @@ export class ToolPanel {
   }
 
   /** fits: a value that would work, for the tool's "limit" field. */
-  fail(message, fits = null) {
+  fail(message, wanted = null) {
+    const fits = wanted !== null && this.tool?.fitting && this.tool.limit ? this.tool.fitting(wanted) : wanted;
     el('tool-error').textContent = message ?? '';
     el('tool-error').hidden = !message;
     const field = message && fits !== null && this.tool?.fields.find((f) => f.key === this.tool.limit);

@@ -126,6 +126,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Chili3D is only an example of how to work, never a source of code.** It is AGPL: copying
   code would put this whole project under that licence.
 
+- **Squares for size** (`sizeTool.js`, `moveSide()` in `modeler.js`): a white one moves a side, the yellow one scales everything. A side takes what
+  is on it along (rounded edges, feet): the part is parted where all its walls run straight, and gets longer or shorter there. Holes stay round.
 - **Sizes on the model** (`dimensions.js`, `sizeLabels.js`): a size of a face runs to the far side
   of the part, which stays put. They are HTML buttons over the 3D view and must never cover an
   arrow or another part you may want to tap.

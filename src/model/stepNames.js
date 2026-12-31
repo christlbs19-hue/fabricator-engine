@@ -10,6 +10,7 @@ const NAMES = {
   box: () => 'New box',
   cylinder: () => 'New cylinder',
   push: ({ distance }) => `${distance > 0 ? 'Pull out' : 'Push in'} ${mm(distance)}`,
+  size: ({ scale }) => (scale !== 1 ? `Size ${Math.round(100 * scale)}%` : 'Size'),
   edges: ({ style, size }) => `${style === 'round' ? 'Round' : 'Bevel'} ${mm(size)}`,
   extrude: ({ part, distance, through }) => {
     if (through) return 'Cut through';

@@ -7,13 +7,15 @@
 //   step():  the step to do, or null while there is nothing to do yet
 //   limit:   the key of the field that can be too big; then the page offers what does fit
 //   sizes(): the numbers that also stand on the model, see dimensions.js
+//   again:   the part stays chosen afterwards, on with the next size
 //   quick:   ready with one size typed on the model, so ✓ there does the step
 //   idle:    opened by itself when you chose something. As long as step() is null it is only an offer
 //   catches: { box, others }: while dragging, x, y and z catch on what lines up, see align.js
 // "values" holds the numbers. The page changes them and asks for step() again.
 
-import { boxLines, diameterLines, endFaces, SIDES, sidesMoving, thicknessAt, thicknessLines } from './dimensions.js';
+import { boxLines, diameterLines, SIDES, sidesMoving, thicknessAt, thicknessLines } from './dimensions.js';
 import { centreOf } from './shapes.js';
+import { boxGrips, cylinderGrips } from './sizeTool.js';
 import { add, cross, dot, fromFrame, length, sub, unit } from './vec.js';
 
 const middle = ({ min, max }) => min.map((v, i) => (v + max[i]) / 2);
@@ -50,6 +52,7 @@ export function boxTool(place) {
       return ['width', 'depth', 'height'].map((key, i) =>
         sizeOf(values, key, SIDES[i].label, { min: 0.1, lines: () => boxLines(box(), i) }));
     },
+    arrows() { return boxGrips(this.values); },
     step() { return { type: 'box', ...this.values }; },
   }, place, 'width');
 }
@@ -79,6 +82,7 @@ export function cylinderTool(place) {
         sizeOf(values, 'height', 'Height', { min: 0.1, lines: upright }),
       ];
     },
+    arrows() { return cylinderGrips(this.values); },
     step() { return { type: 'cylinder', ...this.values }; },
   }, place, 'diameter');
 }
@@ -133,48 +137,6 @@ export function pushTool(part, face, picture, mirror) {
     },
     step() {
       return signed(this.distance) ? { type: 'push', part, face: face.id, distance: this.distance } : null;
-    },
-  };
-}
-
-/** Width, depth and height of a whole part. choose(tool): one was tapped. */
-export function partSizes(part, picture, mirror, choose) {
-  return SIDES.map(({ label }, i) => ({
-    label,
-    value: () => picture.max[i] - picture.min[i],
-    lines: () => boxLines(picture, i),
-    tap: () => choose(sideTool(part, picture, i, mirror)),
-  }));
-}
-
-/** Change the width, depth or height of a part, by moving one of its two sides. Or null. */
-export function sideTool(part, picture, i, mirror) {
-  const ends = endFaces(picture, i);
-  const sides = ['high', 'low'].filter((side) => ends[side]);
-  if (!sides.length) return null;
-  const name = SIDES[i];
-  return {
-    title: `Change the ${name.label.toLowerCase()}`,
-    note: 'The other side stays where it is. Tap the size on the model to type a new one.',
-    quick: true,
-    part,
-    limit: 'distance',
-    values: { side: sides[0], distance: 0 },
-    choices: [{ key: 'side', label: 'Which side moves', options: sides.map((side) => [side, `${name[side]} moves`]) }],
-    fields: [{ key: 'distance', label: 'Move it by' }],
-    changed(key) { if (key === 'side') this.values.distance = 0; },
-    get face() { return ends[this.values.side]; },
-    sizes() {
-      const { values } = this;
-      return [{ label: name.label, ...thicknessSize(this.face, picture, mirror, () => values.distance, (distance) => ({ distance })) }];
-    },
-    arrows() {
-      const { face, values } = this;
-      return [{ at: () => add(face.centre, face.normal, values.distance), direction: face.normal, value: () => values.distance, onDrag: (distance) => ({ distance }) }];
-    },
-    step() {
-      const { distance } = this.values;
-      return signed(distance) ? { type: 'push', part, face: this.face.id, distance } : null;
     },
   };
 }

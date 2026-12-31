@@ -41,6 +41,7 @@ import { bottomOf, carriersOf, ridersOf, wholes, withRiders } from './riders.js'
 import { againstTool, placeTool, roomTool, sizeTool } from './realTools.js';
 import { holesTool } from './holesTool.js';
 import { alikeEdges } from './alike.js';
+import { drawingGrips, partSizes, resizeTool } from './sizeTool.js';
 import * as tools from './tools.js';
 import { setupChoice } from '../ui/choice.js';
 import { saveFile } from '../ui/saveFile.js';
@@ -106,7 +107,13 @@ const round = (mm) => Math.round(Math.round(mm / snap) * snap * 1000) / 1000;
 // ---- Tools ------------------------------------------------------------------------
 
 const panel = new ToolPanel({ onChange: (key, value) => changeTool({ [key]: value }, key), snap: () => snap });
-const handles = new Handles(scene, (spot, e) => { if (!working && !drawingOn) tap(spot, e.pointerType, e.shiftKey); });
+const handles = new Handles(scene, (spot, e) => { if (!working && !drawingOn) tap(spot, e.pointerType, e.shiftKey); }, ({ grip }) => {
+  // It may have grown out of the picture. Not while dragging: then the square would run away from the finger
+  const box = grip && !drawingOn && tool && scene.previewBox();
+  if (!box) return;
+  tool.fit = true; // the last shape may still be on its way
+  scene.keepInView([{ min: box.min.toArray(), max: box.max.toArray() }]);
+});
 const labels = new SizeLabels(scene, handles, {
   snap: () => snap,
   onChange: (size, value) => {
@@ -120,14 +127,12 @@ const labels = new SizeLabels(scene, handles, {
 /** The sizes that stand on the model right now. */
 function showSizes() {
   const one = choice?.parts?.length === 1 && !busy() ? choice.parts[0] : null;
+  if (drawingOn) showDrawingGrips();
   if (strength.active) labels.show([]);
   else if (drawingOn) labels.show(pad.newest ? drawingSizes(drawingOn.frame, () => pad.newest ?? { kind: 'outline', points: [[0, 0]] }) : []);
   else if (one !== null && scene.isWhole(one)) labels.show([]); // you can't change its size
   else if (one !== null) {
-    labels.show(tools.partSizes(one, picture(one), mirrorNow, (next) => {
-      if (next) openTool(next);
-      else say('This part has no flat side there. Tap its round wall to change the diameter.');
-    }), allParts().filter((id) => id !== one).map(picture));
+    labels.show(partSizes(one, picture(one), mirrorNow, openTool), allParts().filter((id) => id !== one).map(picture));
   } else labels.show(choice?.parts && !busy() ? [] : tool?.sizes?.() ?? []);
 }
 
@@ -147,6 +152,13 @@ function openTool(next) {
   showArrows();
   tryTool();
   showPanel();
+}
+
+/** Squares on the shape that was just drawn, unless the next tap means a new point. */
+function showDrawingGrips() {
+  const shape = pad.newest;
+  const can = shape && !pad.draft && !['outline', 'path'].includes(pad.tool);
+  handles.show(can ? drawingGrips(drawingOn.frame, () => shape).map((grip) => ({ ...grip, onDrag: (mm) => { if (pad.newest === shape) changeDrawing(grip.onDrag(round(mm))); } })) : []);
 }
 
 function showArrows() {
@@ -253,7 +265,7 @@ async function finishTool() {
     choose(tool?.passive || tool?.idle ? null : choice);
     return true;
   }
-  const { part, face, spec, replaces, values: { old } } = tool;
+  const { part, face, again, spec, replaces, values: { old } } = tool;
   const id = ++stepId;
   finished.set(id, { tool, choice, mirror: mirrorNow() });
   const onEdges = Boolean(choice?.edges);
@@ -261,7 +273,7 @@ async function finishTool() {
   if (!await change('commit', { step, id }, fail)) return false;
   if (spec) keepMotor(spec, old === 'replace' ? replaces : null);
   if (onEdges || step.type === 'push') firstSteps.did(onEdges ? 'edge' : 'push');
-  if (face && whole && picture(part)) choose({ parts: [part] }); // on with the next size
+  if ((face || again) && whole && picture(part)) choose({ parts: [part] }); // on with the next size
   return true;
 }
 
@@ -758,6 +770,7 @@ function changeDrawing(values) {
 function stopDrawing() {
   pad.stop();
   el('draw-inputs').replaceChildren();
+  handles.show([]);
   drawingOn = null;
   showPanel();
 }
@@ -1168,6 +1181,12 @@ function setupButtons() {
     openTool(together(tools.patternTool(parts(), box(), { magnets, ...(under && { around: under.min.map((v, i) => (v + under.max[i]) / 2) }) }), true));
   });
   button('split', () => openTool(tools.splitTool(parts(), box())));
+  button('change-size', () => {
+    const [one] = choice?.parts ?? [];
+    if (one === undefined) return;
+    if (scene.isWhole(one)) flash('A part from the library keeps its size.');
+    else openTool(resizeTool(one, picture(one), mirrorNow));
+  });
   button('rotate', () => openTool(together(tools.rotateTool(parts()))));
   button('mirror', () => {
     const host = bottomOf(scene.parts, choice.parts[0]);
@@ -1296,4 +1315,4 @@ start().then(keepOffline).catch((error) => {
 });
 
 // Only for trying things out from outside, with model.html?test
-if (location.search === '?test') window.model = { scene, get choice() { return choice; }, get tool() { return tool; } };
+if (location.search === '?test') window.model = { scene, handles, get choice() { return choice; }, get tool() { return tool; } };

@@ -37,6 +37,7 @@ export const ICONS = {
   machine: '<circle cx="8" cy="15" r="5"/><circle cx="8" cy="15" r="1.4"/><path d="M8 10l8-6 4 4-7 7M18 3.5l2.5 2.5"/>',
 
   move: '<path d="M12 3v18M3 12h18M9.5 5.5L12 3l2.5 2.5M9.5 18.5L12 21l2.5-2.5M5.5 9.5L3 12l2.5 2.5M18.5 9.5L21 12l-2.5 2.5"/>',
+  size: '<path d="M6 6h12v12H6z"/><path class="solid" d="M4 4h4v4H4zM16 4h4v4h-4zM4 16h4v4H4zM16 16h4v4h-4z"/>',
   copy: '<path d="M9 9h11v11H9zM6 15H4V4h11v2"/>',
   turn: '<path d="M20 11a8 8 0 10-2 6M20 4.5V11h-6.5"/>',
   mirror: '<path d="M12 3v3M12 9v2.5M12 14.5V17M12 20v1.5M9 7L3 17h6zM15 7l6 10h-6z"/>',
