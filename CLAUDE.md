@@ -37,6 +37,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
    Projects side by side, and six machines to start from (**built, waiting for my tablet check**)
+   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**being built**)
    Own actuators (`actuator-plan.md`): make and change motors, save what you built as an actuator, make a gearbox or lift around a motor, ready-made ones (**built, waiting for my tablet check**)
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 

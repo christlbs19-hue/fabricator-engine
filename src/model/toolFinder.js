@@ -26,6 +26,8 @@ const GOALS = [
   { title: 'Make a gearbox, joint or lift', words: 'actuator gearbox planetary gear reducer stronger slower joint hip shoulder lift linear screw push pull slide ready made create', button: 'add-real', then: 'Press “Make an actuator” at the top, or start from a ready-made one.' },
   { title: 'Make my own motor or actuator', words: 'own custom motor actuator servo stepper cylinder bldc brushless kv torque create new design numbers datasheet', button: 'add-real', then: 'Press “Make a motor” at the top of the list.' },
   { title: 'Save what I built as an actuator', words: 'save actuator own custom group keep together library reuse module joint gearbox block component', button: 'save-actuator', needs: 'part', then: 'The orange parts belong to it. Tap a part to add it or to leave it out.' },
+  { title: 'Coil, magnet or piece of iron', words: 'coil magnet electromagnet iron core winding wire turns pole north south magnetic attract repel vibration voice coil solenoid', button: 'add-real', then: 'They are under “Magnets and coils”.' },
+  { title: 'Turn the poles of a magnet', words: 'magnet flip poles north south swap reverse iron', button: 'flip-poles', needs: 'magnet' },
   { title: 'Change a motor or servo', words: 'edit change motor servo actuator stronger faster torque speed voltage numbers modify gearbox', button: 'change-motor', needs: 'motor', then: 'Type the numbers.' },
   { title: 'Gears that fit into each other', words: 'gear gears teeth mesh cog ring planetary planet gearbox reduction transmission rack ratio', button: 'add-real', then: 'Choose a gear, then tap the teeth of another one: it goes where their teeth fit.' },
   { title: 'Push or lift with a threaded rod', words: 'lead screw leadscrew threaded rod nut linear actuator push pull lift jack spindle thread t8', button: 'add-real', then: 'Search for “threaded rod”. Its nut goes on it with a tap, and slides on the Machine page if something guides it.' },
@@ -59,6 +61,7 @@ const NEEDS = {
   part: 'Now tap a part.',
   real: 'Now tap a real part, for example a servo.',
   motor: 'Now tap a motor or servo.',
+  magnet: 'Now tap a magnet.',
 };
 
 /** The goals that fit best, best first. Every word that was typed must fit somewhere. */

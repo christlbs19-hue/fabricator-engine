@@ -4,7 +4,7 @@
 // to draw with) and meshoptimizer (npm install meshoptimizer, somewhere outside this project).
 //
 //   node make_light.mjs <folder with .raw files> <folder of meshoptimizer> [--sheet picture.png] [id ...]
-//   node make_light.mjs <any folder> <folder of meshoptimizer> --own      previews of the parts we drew ourselves
+//   node make_light.mjs <any folder> <folder of meshoptimizer> --own [id ...]   previews of the parts we drew ourselves
 //
 // 1. Look at the part from 60 sides. What you can never see (gears inside a servo) goes away.
 // 2. Fewer triangles, as long as the surface moves less than about 0.1 mm.
@@ -50,8 +50,9 @@ const save = (id, picture) => fs.writeFileSync(path.join(target, `${id}.webp`), 
 
 if (own) {
   const { PARTS, SIZED_CHOICES, hasPicture } = await import('../../src/library/catalogue.js');
-  for (const { id } of PARTS.filter((p) => !hasPicture(p))) save(id, await page.evaluate((i) => window.drawOwn(i), id));
-  for (const [kind, { fields, write }] of Object.entries(SIZED_CHOICES)) save(kind, await page.evaluate((i) => window.drawOwn(i), write(...fields.map((f) => f.value))));
+  const wanted = (id) => rest.length === 1 || rest.includes(id);
+  for (const { id } of PARTS.filter((p) => !hasPicture(p) && wanted(p.id))) save(id, await page.evaluate((i) => window.drawOwn(i), id));
+  for (const [kind, { fields, write }] of Object.entries(SIZED_CHOICES).filter(([k]) => wanted(k))) save(kind, await page.evaluate((i) => window.drawOwn(i), write(...fields.map((f) => f.value))));
 } else if (sheet) {
   const data = await page.evaluate((list) => window.drawSheet(list), ids);
   fs.writeFileSync(sheet, Buffer.from(data.split(',')[1], 'base64'));

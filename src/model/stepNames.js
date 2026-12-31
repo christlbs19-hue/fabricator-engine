@@ -34,7 +34,7 @@ const NAMES = {
   cut: () => 'Cut',
   overlap: () => 'Overlap',
   real: ({ real }) => `Add ${partOf(real)?.name ?? 'part'}`,
-  place: () => 'Put on',
+  place: ({ called }) => called ?? 'Put on',
   swap: ({ parts }) => `Change ${several(parts, 'part')}`,
   against: ({ joined = null }) => (joined === null ? 'Put against' : 'Put against and join'),
   group: ({ real }) => `Save “${partOf(real)?.name}”`,

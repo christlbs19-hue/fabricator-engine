@@ -15,7 +15,7 @@ const SHOWN = {
   curved: ['whole-part'],
   edge: ['resize', 'fill', 'alike', 'every-edge', 'whole-part'],
   part: ['rotate', 'copy', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength', 'save-actuator'],
-  real: ['fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus', 'save-actuator'],
+  real: ['swap-iron', 'flip-poles', 'fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus', 'save-actuator'],
   group: ['remake', 'open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'focus'], // a saved actuator
   parts: ['join', 'cut', 'overlap', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room', 'focus', 'save-actuator'],
   tool: ['done', 'cancel'],

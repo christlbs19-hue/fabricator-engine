@@ -1,6 +1,7 @@
 // facts.js — the numbers of a card in plain words, and the weight of a part.
 
 import { sizeOf, solidsOf } from './catalogue.js';
+import { magneticFacts } from './magnetics.js';
 import { SCREWS } from './mechanics.js';
 import { volumeOf } from './solids.js';
 import { goodOf, staysPut, turnFor } from './threads.js';
@@ -36,6 +37,7 @@ export function factsOf(card) {
     ['Size', `${sizeOf(card).map((v) => number(v, 3)).join(' × ')} mm`],
     ['Weight', `${number(weightOf(card), 3)} g`],
     ...(card.motor ? motorFacts(card.motor) : []),
+    ...magneticFacts(card),
     ...(card.battery ? [['Voltage', `${card.battery.volts} V`], ['Lasts', `${card.battery.ampHours} Ah: ${number(card.battery.ampHours * card.battery.volts)} Wh`]] : []),
     ...(card.bearing ? [['Carries standing still', `${card.bearing.static} N`], ['Carries turning', `${card.bearing.dynamic} N (for a million turns)`]] : []),
     ...(card.sensor?.type === 'distance' ? [['Measures', `${number(card.sensor.least * 100)} cm to ${number(card.sensor.most)} m`]] : []),

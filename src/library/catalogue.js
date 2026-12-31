@@ -11,23 +11,26 @@
 //   puts                     ways to put it on something: { name, at, dir (out of the part, into the other), kind? }
 //   passage                  room it needs besides itself: wires, a turning shaft
 //   motor, sensor, battery, bearing, gear, …   how it behaves, for the machine
+//   round                    it is one round piece as a whole, { d, length }, though drawn in two colours
 //   circuit                  what it is on the Circuit page
 //
 // Parts with a 3D file have a light copy in public/library, made by tools/library.
 
 import { BOARDS } from './boards.js';
-import { MECHANICS, SIZED, SIZED_CHOICES } from './mechanics.js';
+import { MAGNETIC, MAGNETIC_CHOICES } from './magnetics.js';
+import { MECHANICS, SIZED as MECHANIC, SIZED_CHOICES as MECHANIC_CHOICES } from './mechanics.js';
 import { MOTORS } from './motors.js';
 import { isOwn, specOf } from './own.js';
 import { ownActuatorCard } from './ownActuator.js';
 import { ownMotorCard } from './ownMotor.js';
 import { limitsOfAll } from './solids.js';
 
-export { SIZED_CHOICES };
+const SIZED = { ...MECHANIC, ...MAGNETIC };
+export const SIZED_CHOICES = { ...MECHANIC_CHOICES, ...MAGNETIC_CHOICES };
 
 export const GROUPS = {
   motors: 'Motors and servos', boards: 'Controllers', drivers: 'Drivers', sensors: 'Sensors', power: 'Power', wheels: 'Wheels',
-  gears: 'Gears and shafts', bearings: 'Bearings and rails', screws: 'Screws', controls: 'Buttons, screens, sound',
+  gears: 'Gears and shafts', magnets: 'Magnets and coils', bearings: 'Bearings and rails', screws: 'Screws', controls: 'Buttons, screens, sound',
 };
 
 /** Where the 3D models come from, and what their licence asks. */

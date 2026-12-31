@@ -44,7 +44,7 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
     get choices() {
       const { puts } = this.card ?? { puts: [] };
       return [
-        ...(sized?.fields ?? []).flatMap((f, i) => (f.options ? [{ key: `size${i}`, label: f.label, options: f.options }] : [])),
+        ...(sized?.fields ?? []).flatMap((f, i) => (f.options && !f.named ? [{ key: `size${i}`, label: f.label, options: f.options }] : [])),
         ...(this.goal && puts.length > 1 ? [{ key: 'put', label: 'How', options: puts.map((p, i) => [i, p.name]) }] : []),
         ...(this.spots?.other ? [{ key: 'side', label: 'Which side', options: [['this', 'On this side'], ['other', 'On the other side']] }] : []),
         ...(this.onto === null ? [] : own ? [{ key: 'joined', label: 'One part or two', options: [[false, 'Stays two parts'], [true, 'Join as one']] }]
@@ -53,7 +53,7 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
       ];
     },
     get fields() {
-      const sizes = (sized?.fields ?? []).flatMap((f, i) => (f.options ? [] : [{ key: `size${i}`, label: f.label, unit: f.unit ?? 'mm', min: f.min, step: f.step }]));
+      const sizes = (sized?.fields ?? []).flatMap((f, i) => (f.named ? [{ key: `size${i}`, label: f.label, options: f.options }] : f.options ? [] : [{ key: `size${i}`, label: f.label, unit: f.unit ?? 'mm', min: f.min, step: f.step }]));
       if (!this.goal) return sizes;
       return [...sizes, { key: 'across', label: 'Sideways' }, { key: 'up', label: Math.abs(this.goal.normal[2]) > 0.9 ? 'Back' : 'Up' },
         { key: 'distance', label: 'Away from it' }, { key: 'turn', label: 'Turn', unit: 'degrees', step: 15 }];
@@ -160,7 +160,7 @@ export function sizeTool(part, id, place) {
   Object.defineProperties(tool, {
     title: { value: choicesOf(id).name }, note: { value: 'Its place stays the same.' }, useSpot: { value: undefined }, hidesChoice: { value: false },
   });
-  tool.step = () => (tool.card && tool.card.id !== id ? { type: 'place', part, place, real: tool.card.id } : null);
+  tool.step = () => (tool.card && tool.card.id !== id ? { type: 'place', part, place, real: tool.card.id, called: 'Other size' } : null);
   return tool;
 }
 

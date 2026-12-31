@@ -26,6 +26,8 @@ export const ICONS = {
   alike: '<path d="M5 5v14M10 5v14M15 5v14M20 5v14"/>',
   fill: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
 
+  magnet: '<path d="M5 4v8a7 7 0 0014 0V4h-4.5v8a2.5 2.5 0 01-5 0V4zM5 8h4.5M14.5 8H19"/>',
+  poles: '<rect x="8" y="3" width="8" height="18" rx="1"/><path d="M8 12h8M4 8V5l-2 2M4 5l2 2M20 16v3l-2-2M20 19l2-2"/>',
   gear: '<circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/><path d="M12 2.5V6M12 18v3.5M2.5 12H6M18 12h3.5M5.3 5.3l2.5 2.5M16.2 16.2l2.5 2.5M18.7 5.3l-2.5 2.5M7.8 16.2l-2.5 2.5"/>',
   servo: '<path d="M4 9h13v11H4zM2 12h2M17 12h2M7 9V6.5h6V9M10 6.5V3.5M6 3.5h8"/>',
   tune: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',

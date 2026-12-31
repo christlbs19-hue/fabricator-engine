@@ -9,6 +9,7 @@ import { PARTS, partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/cata
 import { spotOf, wayOf } from '../library/place.js';
 import { weightOf } from '../library/facts.js';
 import { fitsOn } from '../library/fits.js';
+import { otherKinds } from '../library/magnetics.js';
 import { ModelScene } from './modelScene.js';
 import { ModelLink } from './modelLink.js';
 import { Handles } from './handles.js';
@@ -874,7 +875,9 @@ function showBar() {
   if (parts.length > 1) return bar.show('parts', realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']);
   const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on'] : scene.focus === null ? [] : ['focus'];
   const { real } = picture(parts[0]);
-  if (real) return bar.show('real', [...without, ...(sizedKind(real) ? [] : ['real-size']), ...(fitsOn(partOf(real)).length ? [] : ['fits']), ...(partOf(real).motor ? [] : ['change-motor'])]);
+  const { swap, flip } = real ? otherKinds(partOf(real)) : {};
+  if (swap) el('swap-iron').querySelector('span').textContent = swap.name;
+  if (real) return bar.show('real', [...without, ...(swap ? [] : ['swap-iron']), ...(flip ? [] : ['flip-poles']), ...(sizedKind(real) ? [] : ['real-size']), ...(fitsOn(partOf(real)).length ? [] : ['fits']), ...(partOf(real).motor ? [] : ['change-motor'])]);
   return bar.show('part', without);
 }
 
@@ -978,6 +981,7 @@ const finder = new ToolFinder({
     if (need === 'edge') return Boolean(choice?.edges);
     if (need === 'real') return Boolean(realOnes());
     if (need === 'motor') return Boolean(realOnes()?.length === 1 && partOf(picture(choice.parts[0]).real).motor);
+    if (need === 'magnet') return Boolean(realOnes()?.length === 1 && partOf(picture(choice.parts[0]).real).magnet);
     return (choice?.parts?.length ?? 0) >= (need === 'parts' ? 2 : 1);
   },
   async prepare(need) {
@@ -1092,6 +1096,12 @@ function setupButtons() {
   button('real-size', () => {
     const [part] = choice.parts;
     openTool(sizeTool(part, picture(part).real, picture(part).place));
+  });
+  for (const [id, kind] of [['swap-iron', 'swap'], ['flip-poles', 'flip']]) button(id, () => {
+    const [part] = choice.parts;
+    const { real, place } = picture(part);
+    const { name, id: next } = otherKinds(partOf(real))[kind];
+    change('commit', { step: { type: 'place', part, place, real: next, called: name } });
   });
   button('make-room', () => openTool(roomTool([...choice.parts], chosenActuator() ? [chosenActuator().act] : choice.parts.map((id) => picture(id).real))));
   button('remake', () => { const of = chosenActuator(); if (of) remake(of.act); });
