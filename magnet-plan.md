@@ -56,6 +56,7 @@ what is simplified is written down.
 - [x] Ready-made ones, and saving one as an actuator
 - [x] Coils and magnets in a circle: a motor of your own. The page finds out by itself when each coil has to be on
 - [x] Placed by hand: “Repeat” puts coils and magnets in a circle around the middle of their plate, north and south by turns
+- [x] Any shape you draw can be a magnet or iron: choose the whole part, then “Magnet”
 - [x] Used from the beginning, clumsily too, on a simulated tablet and phone; docs. A real tablet still has to be tried
 
 ## 7. Tiny flat robots

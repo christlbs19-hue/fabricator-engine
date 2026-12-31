@@ -202,6 +202,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   pushes, the stress is worked out once, balanced by the part's own weight and turning. Live it is only adding up.
 - **Knocks are smoothed over 0.01 s.** Parts that can't bend make a knock much harder than it really is.
 - **“Weak spots”** colours each part up to its own highest stress, so there red never appears.
+- **Keys on the Model page** (`model/keys.js`): ten letters, each the first one of the word on its button, and no more: the user asked for few.
+  A key without something chosen asks for it through the tool finder. A digit goes into the first number of the open tool. The small letters
+  on the buttons only show with a mouse, or after the first key. A mouse grabs arrows from less far away than a finger.
 - **Which part is which** is a list of links (`settings.links`); without one, parts of the same kind pair up in order.
 - **“Make the circuit”** gives a normal circuit: it opens on the Circuit page and can become a board.
 - **Magnets** (`machine/magnets.js`): a magnet or coil acts like magnetic charge on its two ends, so every field and force is an exact
@@ -214,6 +217,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Comparing drives** (`measure.js`) runs a private copy of the machine until it repeats itself, so your own one is never touched.
   All jobs are generators that do a little per picture. “As good” means within 3%; of those the fastest and coolest wins.
 - **What slides** (`glide.js`): a magnet or iron in a hole at least 0.1 mm wider. Its stops are limits of the joint, not collisions.
+- **Own shapes as magnets or iron** (`library/ownMagnet.js`, step `magnet`): the formulas only know round rods. A drawn cylinder or ring is one
+  rod, so exact. Any other shape becomes up to 9 rods with the same amount of material, each about as wide as high (blocks: within 8% of the
+  exact pull; rods closer together than they are thick gave a third too much). Iron is always one rod, so an estimate. `machine/magneticParts.js`
+  is the only place that knows both kinds. The way of the north side turns with the part, and STL leaves these parts out: they are bought.
 - **Springs** (`library/springs.js`): a real part in two halves. If something else guides both ends it only pushes (a tendon in MuJoCo);
   else it is the joint. It holds on only at its ends, and its coils that touch are a hard stop.
 - **One-way bearings and ratchets** are a turning joint whose lower limit follows along (`follow` in `machineSim.js`): a bearing at once,

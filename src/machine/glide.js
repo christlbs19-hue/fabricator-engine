@@ -7,6 +7,8 @@
 
 import { add, cross, dot, sub, unit } from '../model/vec.js';
 import { spotOf } from '../library/place.js';
+import { roundOf, sidesOf } from '../library/ownMagnet.js';
+import { isMagnetic } from './magneticParts.js';
 import { holesOf, pinsOf } from './pieces.js';
 import { pinInHole } from './touch.js';
 
@@ -15,18 +17,44 @@ const POCKET = 0.5;  // a hole that is not longer than this beyond the magnet is
 const WIDEST = 1;    // a groove that is wider than this doesn't guide any more
 const KEEPS = 1;     // so much of it always stays in the hole: further out it would fall
 
+/**
+ * The shape of a magnet or a piece of iron: { round: { d, length } or null, hole, z: its axis, at: the end of
+ * that, middle, lies: ways it can lie on a floor, half(way): from its middle to its rim }. A coil is none.
+ */
+const shapes = new WeakMap();
+function shapeOf(piece) {
+  if (shapes.has(piece)) return shapes.get(piece);
+  let shape = null;
+  const { card, mesh, part } = piece;
+  if (card?.magnet || card?.iron) {
+    const { round, magnet, iron } = card;
+    const { z, at } = piece.place;
+    shape = { round, hole: (magnet ?? iron).hole, z, at };
+  } else if (mesh && isMagnetic(piece)) {
+    const own = roundOf(part);
+    shape = own ? { round: { d: own.d, length: own.length }, hole: own.hole, z: own.z, at: own.at } : { round: null, middle: piece.box.min.map((v, i) => (v + piece.box.max[i]) / 2), lies: sidesOf(part) };
+  }
+  if (shape?.round) {
+    const { round, z, at } = shape;
+    Object.assign(shape, { middle: add(at, z, round.length / 2), lies: [z], half: (way) => (Math.abs(dot(way, z)) > 0.99 ? round.length / 2 : round.d / 2) });
+  } else if (shape) shape.half = (way) => hits(mesh, shape.middle, way);
+  shapes.set(piece, shape);
+  return shape;
+}
+
 /** Does a (a magnet or iron) slide along b? The joint, or null: { axis, at, range, glides, why }. */
 export function glide(a, b) {
-  if (!a.card?.magnet && !a.card?.iron) return null;
-  const inside = pinInHole(a, b);
-  const around = inside ? null : pinInHole(b, a); // a ring on a rod
+  const shape = shapeOf(a);
+  if (!shape) return null;
+  const { round } = shape;
+  const inside = round && pinInHole(a, b);
+  const around = !round || inside ? null : pinInHole(b, a); // a ring on a rod
   const fit = inside ?? around;
   if (!fit) return groove(a, b);
   if (fit.space < LOOSE) return null;
-  const { round } = a.card;
   const { axis } = fit;
-  const low = dot(sub(a.place.at, fit.at), axis);
-  const high = low + round.length * dot(a.place.z, axis);
+  const low = dot(sub(shape.at, fit.at), axis);
+  const high = low + round.length * dot(shape.z, axis);
   const mine = [Math.min(low, high), Math.max(low, high)]; // where a lies, along the axis
   const line = nearest(inside ? holesOf(b) : pinsOf(b), fit);
   if (!line) return null;
@@ -39,43 +67,48 @@ export function glide(a, b) {
 
 /** A flat magnet that lies in a groove: walls on two sides, a floor, and room to go along it. */
 function groove(a, b) {
-  const { round } = a.card;
-  const [r, z] = [round.d / 2, a.place.z];
-  const middle = spotOf(a.place, [0, 0, round.length / 2]);
+  const { middle, lies, half } = shapeOf(a);
   if (!b.mesh || middle.some((v, i) => v < b.box.min[i] || v > b.box.max[i])) return null;
   let best = null;
   const tried = [];
-  for (const { kind, normal } of b.faces) {
-    if (kind !== 'flat' || Math.abs(dot(normal, z)) > 0.01 || tried.some((n) => Math.abs(dot(n, normal)) > 0.999)) continue;
-    tried.push(normal);
+  for (const z of lies) for (const { kind, normal } of b.faces) {
+    if (kind !== 'flat' || Math.abs(dot(normal, z)) > 0.01 || tried.some(([y, n]) => y === z && Math.abs(dot(n, normal)) > 0.999)) continue;
+    tried.push([z, normal]);
     const axis = cross(z, normal);
     const [back, front] = [-1, 1].map((way) => hits(b.mesh, middle, normal.map((v) => v * way)));
-    const space = back + front - 2 * r;
-    if (!(space >= LOOSE - 1e-6 && space <= WIDEST) || Math.min(back, front) < r - 0.01) continue;
+    const r = half(normal);
+    const other = half(normal.map((v) => -v));
+    const space = back + front - r - other;
+    if (!(space >= LOOSE - 1e-6 && space <= WIDEST) || front < r - 0.01 || back < other - 0.01) continue;
     // As far as both walls go with it, or until it hits the end
     const guided = (x) => [-1, 1].every((way) => hits(b.mesh, add(middle, axis, x), normal.map((v) => v * way)) < r + WIDEST);
     const [low, high] = [-1, 1].map((way) => {
-      const wall = sideWall(b, a, axis, way);
+      const wall = sideWall(b, a, axis, way, z);
       let far = 0;
       while (far < Math.min(wall, 300) && guided(way * (far + 0.25))) far += 0.25;
       return far + 0.25 > wall ? wall : far;
     });
-    const held = [-1, 1].some((way) => hits(b.mesh, add(middle, normal, 0.7 * r), z.map((v) => v * way)) < round.length / 2 + WIDEST);
+    const held = [-1, 1].some((way) => hits(b.mesh, add(middle, normal, 0.7 * r), z.map((v) => v * way)) < half(z) + WIDEST);
     if (held && low + high > POCKET && low + high > (best?.range[1] ?? 0) - (best?.range[0] ?? 0)) best = { axis, at: middle, range: [-low, high], glides: a, why: 'Its groove is a bit wider, so it slides along it.' };
   }
   return best;
 }
 
 /** How far a flat magnet can go sideways until its rim hits b. */
-function sideWall(b, a, axis, way) {
+function sideWall(b, a, axis, way, z = null) {
   if (!b.mesh) return Infinity; // beside a coil or another magnet: bumping decides
-  const { round } = a.card;
-  const [r, z] = [round.d / 2, a.place.z];
-  const [middle, across, dir] = [spotOf(a.place, [0, 0, round.length / 2]), cross(z, axis), axis.map((x) => x * way)];
+  const shape = shapeOf(a);
+  const { round, middle, half } = shape;
+  const up = z ?? shape.lies.find((n) => Math.abs(dot(n, axis)) < 0.01);
+  if (!up) return Infinity;
+  const [across, dir] = [cross(up, axis), axis.map((x) => x * way)];
+  const [wide, high] = [half(across), half(up)];
   let near = Infinity;
-  for (const w of [-0.85, -0.5, 0, 0.5, 0.85]) for (const h of [-0.4, 0, 0.4]) {
-    const from = middle.map((v, i) => v + across[i] * w * r + dir[i] * (r * Math.sqrt(1 - w * w) - 0.02) + z[i] * h * round.length);
-    near = Math.min(near, hits(b.mesh, from, dir));
+  for (const w of [-0.85, -0.5, 0, 0.5, 0.85]) for (const h of [-0.8, 0, 0.8]) {
+    const inside = middle.map((v, i) => v + across[i] * w * wide + up[i] * h * high);
+    const rim = round ? wide * Math.sqrt(1 - w * w) : hits(a.mesh, inside, dir);
+    if (rim === Infinity) continue;
+    near = Math.min(near, hits(b.mesh, add(inside, dir, rim - 0.02), dir));
   }
   return Math.max(0, near - 0.02);
 }
@@ -114,10 +147,9 @@ export function stopsAt(j, groups, rootOf) {
 
 /** How far a can go this way until it hits b: the bottom of its hole, a collar, or another part. */
 function wallAt(b, a, axis, way) {
-  if (Math.abs(dot(a.place.z, axis)) < 0.5) return sideWall(b, a, axis, way);
-  const { magnet, iron, round } = a.card;
-  const hole = (magnet ?? iron).hole / 2;
-  const middle = spotOf(a.place, [0, 0, round.length / 2]);
+  const { round, z, middle, ...shape } = shapeOf(a);
+  if (!round || Math.abs(dot(z, axis)) < 0.5) return sideWall(b, a, axis, way);
+  const hole = shape.hole / 2;
   if (b.card?.round) return coilAt(b, middle, axis, way, round, hole);
   if (!b.mesh) return Infinity;
   const u = unit(cross(axis, Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
@@ -167,18 +199,16 @@ function hits({ vertices: p, triangles: t }, from, dir) {
   return best;
 }
 
-const attracts = (p) => p.card?.coil || p.card?.magnet || p.card?.iron;
-
 /** What slides must not count as glued to what stops it: a coil, another magnet, or a lid on its tube. */
 export function setFree(contacts) {
   for (const { a, b, glides, kind } of contacts) {
     if (!glides || kind !== 'slides') continue;
-    const [piece, guide] = a.card?.round && !a.card.coil && !(b.card?.magnet || b.card?.iron) ? [a, b] : [b, a];
+    const [piece, guide] = glides.mesh ? (glides === a ? [a, b] : [b, a]) : a.card?.round && !a.card.coil && !(b.card?.magnet || b.card?.iron) ? [a, b] : [b, a];
     const holds = (other) => contacts.some((c) => c.kind === 'fixed' && [c.a, c.b].includes(guide) && [c.a, c.b].includes(other));
     for (const c of contacts) {
       if (c.kind !== 'fixed' || c.rank !== 4 || ![c.a, c.b].includes(piece)) continue;
       const other = c.a === piece ? c.b : c.a;
-      if (attracts(other) || holds(other)) Object.assign(c, { kind: 'loose', auto: 'loose', bumps: true, why: 'It only lies against it.' });
+      if (isMagnetic(other) || holds(other)) Object.assign(c, { kind: 'loose', auto: 'loose', bumps: true, why: 'It only lies against it.' });
     }
   }
 }

@@ -3,6 +3,7 @@
 
 import { wholes } from './riders.js';
 import * as THREE from 'three';
+import { faceColors } from '../render/faceColors.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -27,16 +28,6 @@ const around = (boxes) => ({
   min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))),
   max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]))),
 });
-
-/** The colour of each face, for each corner of its triangles. */
-function colorsOf({ vertices, triangles, faces, colors }) {
-  const all = new Float32Array(vertices.length);
-  faces.forEach(({ start, count }, i) => {
-    const color = new THREE.Color(colors[i]).toArray();
-    for (let k = start; k < start + count; k++) all.set(color, 3 * triangles[k]);
-  });
-  return all;
-}
 
 export class ModelScene {
   constructor(canvas) {
@@ -143,7 +134,7 @@ export class ModelScene {
     lines.setAttribute('position', new THREE.BufferAttribute(picture.lines, 3));
     const group = new THREE.Group();
     group.box = picture;
-    if (picture.colors) shape.setAttribute('color', new THREE.BufferAttribute(colorsOf(picture), 3));
+    if (picture.colors) shape.setAttribute('color', new THREE.BufferAttribute(faceColors(picture), 3));
     const solid = new THREE.Mesh(shape, picture.colors ? this.realMaterial : this.material);
     solid.castShadow = solid.receiveShadow = true;
     group.add(solid, new THREE.LineSegments(lines, this.edgeMaterial));

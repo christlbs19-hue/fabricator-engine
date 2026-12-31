@@ -31,6 +31,10 @@ export const GOALS = {
 export function swapped(sim) {
   const slider = sim.magnets?.sliders.find((s) => s.thing && ['magnet', 'iron'].includes(s.thing.kind));
   const part = slider?.thing.piece.part;
+  if (part?.magnet) {
+    const { magnet } = part;
+    return { ...sim.record, parts: sim.record.parts.map((p) => (p.id === part.id ? { ...p, magnet: { ...magnet, kind: magnet.kind === 'iron' ? 'magnet' : 'iron' } } : p)) };
+  }
   const swap = part && otherKinds(partOf(part.real)).swap;
   if (!swap) return null;
   const parts = sim.record.parts.map((p) => (p.id === part.id ? { ...p, real: swap.id, name: partOf(swap.id).name } : p));

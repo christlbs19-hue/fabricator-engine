@@ -4,7 +4,8 @@
 // see the result right away, and press Done (or simply tap the next thing).
 
 import '../style.css';
-import { MATERIALS } from '../parts/materials.js';
+import { materialOf } from '../parts/materials.js';
+import { magnetTool } from './magnetTool.js';
 import { PARTS, partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
 import { spotOf, wayOf } from '../library/place.js';
 import { weightOf } from '../library/facts.js';
@@ -27,6 +28,7 @@ import { SizeLabels } from './sizeLabels.js';
 import { align } from './align.js';
 import { Bar } from './bar.js';
 import { ViewCube } from './viewCube.js';
+import { Keys } from './keys.js';
 import { ToolFinder } from './toolFinder.js';
 import { StrengthTest } from './strengthTest.js';
 import { actuatorSpec, keptSpecs, learn, specOf } from '../library/own.js';
@@ -75,7 +77,7 @@ let changing = null;     // the finished step that is open again, see changeLast
 /** Tools that did a step, by the id of that step: enough to open it again. */
 const finished = new Map(); // id → { tool, choice, mirror }
 const firstSteps = new FirstSteps('model', [
-  { when: 'look', text: 'Drag with one finger next to the box to look around it. Two fingers zoom and move.' },
+  { when: 'look', text: 'Drag next to the box to look around it. Zoom with two fingers or the mouse wheel.' },
   { when: 'face', text: 'Tap the top of the box.' },
   { when: 'push', text: 'Drag the arrow up, then press Done. The box grows.' },
   { when: 'edge', text: 'Now tap an edge, drag its arrow, and press Done. It gets round.' },
@@ -610,6 +612,10 @@ async function tap(spot, pointerType, more = false) {
     return;
   }
   if (more && choice?.parts) pick = 'parts';
+  if (more && choice?.face !== undefined && !tool?.step()) { // a face, then Shift on another part: both parts
+    const next = scene.hits(spot, pointerType, true).best;
+    if (next && next.part !== choice.part) { choose({ parts: [choice.part, next.part] }); pick = 'parts'; return showPanel(); }
+  }
   let { best: hit, other } = scene.hits(spot, pointerType, pick === 'parts');
   // More edges of the same part join the ones already chosen.
   if (choice?.edges && hit?.edge !== undefined && hit.part === choice.part) {
@@ -819,9 +825,9 @@ function showPanel() {
   el('chosen-name').textContent = name;
   el('chosen-size').textContent = size;
   const ids = choice?.parts ?? (choice ? [choice.part] : allParts());
-  const grams = (id) => (scene.isReal(id) ? weightOf(partOf(picture(id).real)) : (picture(id)?.volume ?? 0) * 1e-6 * MATERIALS.pla.density);
+  const grams = (id) => (scene.isReal(id) ? weightOf(partOf(picture(id).real)) : (picture(id)?.volume ?? 0) * 1e-6 * materialOf(picture(id) ?? {}).density);
   el('mass').textContent = `${ids.reduce((sum, id) => sum + grams(id), 0).toFixed(1)} g`;
-  el('mass-name').textContent = ids.some((id) => scene.isReal(id)) ? 'Weight' : 'In PLA';
+  el('mass-name').textContent = ids.some((id) => scene.isReal(id) || picture(id)?.magnet) ? 'Weight' : 'In PLA';
 
   el('hint').hidden = busy();
   el('tool-end').hidden = !busy();
@@ -837,7 +843,7 @@ function showPanel() {
   el('part-info').hidden = !named;
   if (named && document.activeElement !== el('part-name')) el('part-name').value = name;
   realPanel.showInfo(built && specOf(built.act) ? built.act : !built && real?.length === 1 ? picture(real[0]).real : null);
-  realPanel.showShopping(allParts().map(picture));
+  realPanel.showShopping(allParts().map((id) => ({ ...picture(id), name: scene.parts.get(id).name })));
   el('shopping').hidden ||= busy();
   el('strength').hidden = el('strength-numbers').hidden = !testing;
   el('numbers').hidden = testing;
@@ -885,13 +891,13 @@ function showBar() {
     el('open-actuator').querySelector('span').textContent = numbers ? 'Open it' : 'Change it';
     return bar.show('group', [...(numbers ? [] : ['remake']), ...(alone || parts.length === scene.parts.size ? ['focus', 'several', 'make-room', 'put-on'] : []), ...(spec ? [] : ['put-on', 'make-room']), ...(tapped ? [] : ['real-here']), ...(outputOf(parts) === null ? ['fits'] : [])]);
   }
-  if (parts.length > 1) return bar.show('parts', realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']);
+  if (parts.length > 1) return bar.show('parts', [...(realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']), ...(parts.some((id) => scene.isWhole(id)) ? ['make-magnet'] : [])]);
   const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on'] : scene.focus === null ? [] : ['focus'];
   const { real } = picture(parts[0]);
   const { swap, flip } = real ? otherKinds(partOf(real)) : {};
   if (swap) el('swap-iron').querySelector('span').textContent = swap.name;
   if (real) return bar.show('real', [...without, ...(swap ? [] : ['swap-iron']), ...(flip ? [] : ['flip-poles']), ...(sizedKind(real) ? [] : ['real-size']), ...(fitsOn(partOf(real)).length ? [] : ['fits']), ...(partOf(real).motor ? [] : ['change-motor'])]);
-  return bar.show('part', without);
+  return bar.show('part', [...without, ...(picture(parts[0]).magnet?.kind === 'magnet' ? [] : ['flip-poles'])]);
 }
 
 /** Something round that a saved actuator turns, for "What fits": the id of that part, or null. */
@@ -994,7 +1000,7 @@ const finder = new ToolFinder({
     if (need === 'edge') return Boolean(choice?.edges);
     if (need === 'real') return Boolean(realOnes());
     if (need === 'motor') return Boolean(realOnes()?.length === 1 && partOf(picture(choice.parts[0]).real).motor);
-    if (need === 'magnet') return Boolean(realOnes()?.length === 1 && partOf(picture(choice.parts[0]).real).magnet);
+    if (need === 'magnet') return Boolean(choice?.parts?.length === 1 && (scene.isReal(choice.parts[0]) ? partOf(picture(choice.parts[0]).real).magnet : picture(choice.parts[0]).magnet?.kind === 'magnet'));
     return (choice?.parts?.length ?? 0) >= (need === 'parts' ? 2 : 1);
   },
   async prepare(need) {
@@ -1112,7 +1118,8 @@ function setupButtons() {
   });
   for (const [id, kind] of [['swap-iron', 'swap'], ['flip-poles', 'flip']]) button(id, () => {
     const [part] = choice.parts;
-    const { real, place } = picture(part);
+    const { real, place, magnet } = picture(part);
+    if (magnet) return change('commit', { step: { type: 'magnet', parts: [part], magnet: { ...magnet, way: magnet.way.map((v) => -v) }, called: 'Turn the poles' } });
     const { name, id: next } = otherKinds(partOf(real))[kind];
     change('commit', { step: { type: 'place', part, place, real: next, called: name } });
   });
@@ -1177,7 +1184,7 @@ function setupButtons() {
     // A circle goes around the middle of what they sit on: coils on a plate, magnets on a disc
     const host = bottomOf(scene.parts, choice.parts[0]);
     const under = host === null || choice.parts.includes(host) ? null : scene.bounds([host]);
-    const magnets = choice.parts.some((id) => picture(id).real && partOf(picture(id).real).magnet && !scene.parts.get(id).of);
+    const magnets = choice.parts.some((id) => (picture(id).real ? partOf(picture(id).real).magnet : picture(id).magnet?.kind === 'magnet') && !scene.parts.get(id).of);
     openTool(together(tools.patternTool(parts(), box(), { magnets, ...(under && { around: under.min.map((v, i) => (v + under.max[i]) / 2) }) }), true));
   });
   button('split', () => openTool(tools.splitTool(parts(), box())));
@@ -1186,6 +1193,12 @@ function setupButtons() {
     if (one === undefined) return;
     if (scene.isWhole(one)) flash('A part from the library keeps its size.');
     else openTool(resizeTool(one, picture(one), mirrorNow));
+  });
+  button('make-magnet', () => {
+    const ids = choice?.parts ?? [];
+    if (!ids.length) return;
+    if (ids.some((id) => scene.isWhole(id))) flash('Only your own shapes can become magnets. The library has round magnets: “Real part”, “Magnets and coils”.');
+    else openTool(magnetTool([...ids], ids.map(picture)));
   });
   button('rotate', () => openTool(together(tools.rotateTool(parts()))));
   button('mirror', () => {
@@ -1270,14 +1283,12 @@ function setupButtons() {
   });
   setupChoice('snap', [[0.1, '0.1 mm'], [1, '1 mm'], [5, '5 mm']], snap, (step) => { snap = step; });
 
-  window.addEventListener('keydown', (e) => {
-    const typing = e.target.matches?.('input[type="text"]');
-    if (e.key === 'Enter' && tool && (typing || e.target === document.body)) finishTool();
-    else if (strength.active) { if (e.key === 'Escape') strength.close(); }
-    else if (e.key === 'Escape') el(drawingOn ? 'draw-cancel' : 'cancel').click();
-    else if (typing || drawingOn) return;
-    else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); el(e.shiftKey ? 'redo' : 'undo').click(); }
-    else if (e.key === 'Delete' && choice?.parts) el('delete').click();
+  new Keys({
+    now: () => ({ drawing: Boolean(drawingOn), tool: Boolean(tool), testing: strength.active, library: realPanel.open, face: chosenFace()?.kind === 'flat', edges: Boolean(choice?.edges), part: choice?.part, parts: Boolean(choice?.parts) }),
+    finder,
+    finish: finishTool,
+    wholePart: (part) => choose({ parts: [part] }),
+    closeTest: () => strength.close(),
   });
 }
 

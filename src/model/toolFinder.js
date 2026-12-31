@@ -31,6 +31,7 @@ const GOALS = [
   { title: 'Make a drive from two coils', words: 'coil magnet iron electromagnet vibration shake oscillate vibrate solenoid own actuator from scratch crank ratchet step h-bridge polarity', button: 'add-real', then: 'Press “Make an actuator” at the top, then “Two coils”.' },
   { title: 'Make a flat drive that crawls', words: 'coil magnet flat thin tiny small robot crawl walk creep without wheels legs vibration bristlebot shaker centimeter', button: 'add-real', then: 'Press “Make an actuator” at the top, then “Two coils, flat”.' },
   { title: 'Make my own motor: coils in a circle', words: 'coil magnet circle motor brushless bldc rotor stator own from scratch rotation spin turning pancake flat h-bridge', button: 'add-real', then: 'Press “Make an actuator” at the top, then “Coils in a circle”. Or place a coil yourself and press “Repeat”, “Circle”.' },
+  { title: 'Turn my shape into a magnet or iron', words: 'magnet iron steel metal own custom shape part material turn convert become north south pole neodymium', button: 'make-magnet', needs: 'part', then: 'Choose “Magnet” or “Iron”, and where north looks.' },
   { title: 'Turn the poles of a magnet', words: 'magnet flip poles north south swap reverse iron', button: 'flip-poles', needs: 'magnet' },
   { title: 'Delete files', words: 'delete remove files projects machines circuits motors tidy clean up storage space', button: 'delete-files' },
   { title: 'Change a motor or servo', words: 'edit change motor servo actuator stronger faster torque speed voltage numbers modify gearbox', button: 'change-motor', needs: 'motor', then: 'Type the numbers.' },
@@ -55,6 +56,7 @@ const GOALS = [
   { title: 'Will it break?', words: 'strength strong break stress force load weight bend test fem', button: 'test-strength' },
   { title: 'Print it', words: 'print stl export save 3d printer slicer', button: 'stl' },
   { title: 'Use it in another program', words: 'step export save cad file backup fusion onshape freecad plasticity', button: 'step' },
+  { title: 'Work with a keyboard', words: 'keys keyboard shortcut shortcuts hotkeys keybind keybinds mouse', show: 'keys', opens: true, then: '' },
   { title: 'Delete a part', words: 'delete remove erase trash', button: 'delete', needs: 'part' },
 ];
 
@@ -123,6 +125,7 @@ export class ToolFinder {
   async start(goal) {
     this.toggle(false);
     if (goal.show) {
+      if (goal.opens) el(goal.show).open = true;
       el(goal.show).scrollIntoView({ block: 'center' });
       this.say(goal.then);
     } else if (!goal.needs) el(goal.button).click();

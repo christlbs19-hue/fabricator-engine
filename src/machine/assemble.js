@@ -12,6 +12,7 @@
 import { add, dot, length, sub, unit } from '../model/vec.js';
 import { wayOf, spotOf } from '../library/place.js';
 import { gearDistance } from '../library/gears.js';
+import { materialOf } from '../parts/materials.js';
 import { beltsOf } from './belts.js';
 import { glide, setFree, stopsAt } from './glide.js';
 import { isBearing, keyOf, piecesOf } from './pieces.js';
@@ -276,7 +277,7 @@ function standsHow(pieces, joints, wish = 'auto') {
   return pieces.some((p) => p.card?.roll || p.card?.moves?.ball) || !joints.some((j) => !j.spring || joints.length === 1) ? 'free' : 'table';
 }
 
-const heavy = (piece) => (piece.half === 'still' ? piece.card?.mass ?? (piece.part.volume ?? 0) * 1.24e-3 : 0);
+const heavy = (piece) => (piece.half === 'still' ? piece.card?.mass ?? (piece.part.volume ?? 0) * materialOf(piece.part).density * 1e-6 : 0);
 const isBody = (piece) => piece.half === 'still';
 
 /**

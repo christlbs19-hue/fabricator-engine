@@ -7,9 +7,9 @@ import { outlineOf } from './shapes.js';
 export const SHAPES = [['rectangle', 'Rectangle'], ['circle', 'Circle'], ['slot', 'Slot'], ['polygon', 'Polygon'], ['outline', 'Outline'], ['path', 'Path']];
 
 export const DRAW_NOTES = {
-  rectangle: 'Drag from corner to corner. Two fingers move and zoom.',
-  circle: 'Drag from the middle outward. Two fingers move and zoom.',
-  slot: 'Drag from one round end to the other. Two fingers move and zoom.',
+  rectangle: 'Drag from corner to corner. Two fingers, or the mouse wheel, zoom.',
+  circle: 'Drag from the middle outward. Two fingers, or the mouse wheel, zoom.',
+  slot: 'Drag from one round end to the other. Two fingers, or the mouse wheel, zoom.',
   polygon: 'Drag from the middle outward. 6 sides fit a nut: its size is from flat to flat.',
   outline: 'Tap the corners one by one, and the first one again to close it. Drag the blue dot to bend a side.',
   path: 'Tap the points where a pipe or rail should pass. The bends get round later.',

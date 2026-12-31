@@ -4,6 +4,8 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Floor, aimSun, lightStudio, shadowIfFast } from '../render/studio.js';
+import { faceColors } from '../render/faceColors.js';
+import { magnetColors } from '../library/ownMagnet.js';
 import { hasPicture, looksLike } from '../library/catalogue.js';
 import { loadLook, lookGroup } from '../library/look.js';
 import { beltPath } from './belts.js';
@@ -23,6 +25,12 @@ const SQUARE = 10; // mm
 const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
 const TAP = 8;     // px: moved less than this, it was a tap
 
+/** How wide and how high something magnetic is, for its arrows: mm. */
+const sizeOfThing = ({ things, spec, piece }) => {
+  if (!things) return { d: spec.d ?? spec.outside, length: spec.length };
+  const sizes = piece.box.max.map((v, i) => v - piece.box.min[i]);
+  return { d: Math.max(...sizes), length: Math.min(...sizes) };
+};
 const matrixOf = ({ at, x, y, z }) => new THREE.Matrix4().makeBasis(...[x, y, z].map((v) => new THREE.Vector3(...v))).setPosition(...at);
 
 export class MachineScene {
@@ -151,12 +159,13 @@ export class MachineScene {
     this.items.find((i) => i.piece === belt.base).holder.children[0].add(mesh);
   }
 
-  addOwn(shape, { vertices, normals, triangles, lines }) {
+  addOwn(shape, { vertices, normals, triangles, lines, faces, magnet }) {
     const body = new THREE.BufferGeometry();
     body.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
     body.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     body.setIndex(new THREE.BufferAttribute(triangles, 1));
-    const mesh = new THREE.Mesh(body, new THREE.MeshStandardMaterial({ color: PART, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    if (magnet) body.setAttribute('color', new THREE.BufferAttribute(faceColors({ vertices, triangles, faces, colors: magnetColors(magnet, faces) }), 3));
+    const mesh = new THREE.Mesh(body, new THREE.MeshStandardMaterial({ color: magnet ? 0xffffff : PART, vertexColors: Boolean(magnet), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
     mesh.castShadow = mesh.receiveShadow = true;
     const edges = new THREE.BufferGeometry();
     edges.setAttribute('position', new THREE.BufferAttribute(lines, 3));
@@ -312,7 +321,7 @@ export class MachineScene {
       const share = size / this.most;
       arrow.visible = share > 0.03;
       if (!arrow.visible) return;
-      const { d, length } = w.thing.piece.card.round;
+      const { d, length } = sizeOfThing(w.thing);
       // Beside the piece, or it would hide them. The one of a coil starts at the end that looks at it
       const side = new THREE.Vector3().crossVectors(new THREE.Vector3(...w.thing.axis), this.camera.position.clone().sub(this.controls.target)).normalize();
       const at = new THREE.Vector3(...w.thing.at).multiplyScalar(1000);

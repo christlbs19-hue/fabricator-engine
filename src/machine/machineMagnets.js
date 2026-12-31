@@ -1,8 +1,8 @@
 // machineMagnets.js — the magnets, coils and iron of a machine: brings their places from the physics
 // engine to magnets.js, and the forces back.
 
-import { spotOf } from '../library/place.js';
 import { cross, dot } from '../model/vec.js';
+import { isMagnetic, magneticsOf } from './magneticParts.js';
 import { Magnetic, Magnets } from './magnets.js';
 import { circleOf, turned } from './circle.js';
 import { Beat, Rhythm, rhythmsFor, Swing } from './rhythm.js';
@@ -11,7 +11,16 @@ const MM = 1e-3;
 const RUBS = 0.2; // plastic on smooth metal: how hard it is to slide, for each N that presses it against the wall
 
 /** Is there anything magnetic in it? */
-export const hasMagnets = (pieces) => pieces.some((p) => p.card?.coil || p.card?.magnet || p.card?.iron);
+export const hasMagnets = (pieces) => pieces.some(isMagnetic);
+
+/** A magnet that isn't round is several rods. For what slides, they count as one. */
+class Together {
+  constructor(things) { Object.assign(this, { things, kind: things[0].kind, piece: things[0].piece, body: things[0].body }); }
+  sum(what) { return this.things.reduce((s, t) => s.map((v, i) => v + t[what][i]), [0, 0, 0]); }
+  get force() { return this.sum('force'); }
+  get at() { return this.sum('at').map((v) => v / this.things.length); }
+  get axis() { return this.things[0].axis; }
+}
 
 export class MachineMagnets {
   constructor(sim) {
@@ -20,25 +29,16 @@ export class MachineMagnets {
     this.things = [];
     const cores = [];
     const group = new Map(groups.flatMap((list, i) => list.map((p) => [p, i])));
-    const add = (piece, spec) => {
-      const { round } = piece.card;
-      const middle = spotOf(piece.place, [0, 0, round.length / 2]);
-      const from = built.mass.get(piece).centre;
-      const thing = Object.assign(new Magnetic(spec), { piece, body: sim.bodies.get(piece), spot: middle.map((v, i) => (v - from[i]) * MM), way: piece.place.z });
-      this.things.push(thing);
-      return thing;
-    };
     for (const piece of pieces) {
-      const { coil, magnet, iron } = piece.card ?? {};
-      if (magnet) add(piece, { kind: 'magnet', ...magnet });
-      if (iron) add(piece, { kind: 'iron', ...iron });
-      if (!coil) continue;
-      const winding = add(piece, { kind: 'coil', ...coil });
-      if (coil.core) cores.push([winding, add(piece, { kind: 'iron', d: coil.hole, length: coil.length, hole: 0 })]);
+      const from = built.mass.get(piece)?.centre;
+      const mine = magneticsOf(piece).map(({ spec, at, axis, core }) => Object.assign(new Magnetic(spec), { piece, core, middle: at, body: sim.bodies.get(piece), spot: at.map((v, i) => (v - from[i]) * MM), way: axis }));
+      this.things.push(...mine);
+      if (mine[1]?.core) cores.push(mine);
     }
+    const slides = (piece) => { const all = this.things.filter((t) => t.piece === piece); return all.length > 1 ? new Together(all) : all[0] ?? null; };
     this.fields = new Magnets(this.things, { cores, together: (a, b) => group.get(a.piece) === group.get(b.piece) });
     this.coils = this.fields.coils.map((c) => ({ coil: c, core: cores.find(([w]) => w === c)?.[1] ?? null, piece: c.piece, id: c.piece.part.id, share: 0 }));
-    this.sliders = sim.joints.filter((j) => j.joint.glides && !j.spin).map((j) => ({ ...j, thing: this.things.find((t) => t.piece === j.joint.glides) ?? null, axis: j.piece === j.joint.glides ? j.axis : j.axis.map((v) => -v), swing: new Swing() }));
+    this.sliders = sim.joints.filter((j) => j.joint.glides && !j.spin).map((j) => ({ ...j, thing: slides(j.joint.glides), axis: j.piece === j.joint.glides ? j.axis : j.axis.map((v) => -v), swing: new Swing() }));
     for (const s of this.sliders) {
       // On springs it swings by itself, like a child on a swing: small pushes at that speed go furthest
       const mine = groups.find((list) => list.includes(s.thing?.piece)) ?? [];
@@ -100,7 +100,7 @@ export class MachineMagnets {
       const rotor = side(piece);
       if (!rotor.length || rotor.some((t) => t.kind === 'coil')) continue;
       const [one] = this.things; // how much higher the machine stands now than where it was built
-      const at = j.joint.at.map((v, i) => v * MM + one.at[i] - spotOf(one.piece.place, [0, 0, one.piece.card.round.length / 2])[i] * MM);
+      const at = j.joint.at.map((v, i) => v * MM + one.at[i] - one.middle[i] * MM);
       const found = circleOf(this.fields, rotor, at, held ? j.axis.map((v) => -v) : j.axis);
       if (!found) continue;
       if (!held) this.onRound(rotor, at, j);
@@ -131,9 +131,10 @@ export class MachineMagnets {
   /** What a coil does to the piece in the middle now, with its core: N, seen in the room. */
   pushOf(c, thing) {
     const sum = [0, 0, 0];
+    const isIt = (t) => t === thing || Boolean(thing.things?.includes(t));
     for (const { source, target, force } of this.fields.pairs) {
       const [mine, other] = [[c.coil, c.core].includes(source), [c.coil, c.core].includes(target)];
-      if (!(mine && target === thing) && !(other && source === thing)) continue;
+      if (!(mine && isIt(target)) && !(other && isIt(source))) continue;
       for (let i = 0; i < 3; i++) sum[i] += (mine ? 1 : -1) * force[i];
     }
     return sum;

@@ -13,8 +13,8 @@ const UP = [0, 0, 1];
 const DOWN = [0, 0, -1];
 const COPPER = '#c67f45';
 const IRON = '#8d959f';
-const NORTH = '#d2473d';
-const SOUTH = '#3f6fc4';
+export const NORTH = '#d2473d';
+export const SOUTH = '#3f6fc4';
 
 const COPPER_OHMS = 1.72e-8;  // Ω·m at 20 °C
 const COPPER_WEIGHT = 8.96e-3; // g/mm³

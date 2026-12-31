@@ -7,7 +7,7 @@
 import { weightOf } from '../library/facts.js';
 import { spotOf, wayOf } from '../library/place.js';
 import { volumeOf } from '../library/solids.js';
-import { MATERIALS } from '../parts/materials.js';
+import { materialOf } from '../parts/materials.js';
 import { unit } from '../model/vec.js';
 import { shapesFor } from './collide.js';
 import { isBearing } from './pieces.js';
@@ -22,8 +22,8 @@ const n = (v) => Number(v.toPrecision(8));
 const text = (list) => list.map(n).join(' ');
 
 /** Weight, centre and inertia of a piece, at its place, in mm and grams. */
-export function massOfPiece(piece, material = 'pla') {
-  if (piece.mesh) return massOfMesh(piece.mesh, MATERIALS[material].density * 1e-6); // kg/m³ → g/mm³
+export function massOfPiece(piece, materials) {
+  if (piece.mesh) return massOfMesh(piece.mesh, materialOf(piece.part, materials).density * 1e-6); // kg/m³ → g/mm³
   const { card } = piece;
   const halves = [card.solid, card.moves?.solid ?? [], card.moves?.twin ?? []];
   const mine = halves[['still', 'moves', 'twin'].indexOf(piece.half)];
@@ -42,7 +42,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   // WHY a bit above the table: what ends exactly at its height would touch it with a force of nearly 0, and that kicks
   const lift = (assembled.stand === 'table' ? 0.02 : 0) - Math.min(...pieces.map((p) => p.box.min[2]));
   const names = new Map(pieces.map((p, i) => [p, `p${i}`]));
-  const mass = new Map(pieces.map((p) => [p, massOfPiece(p, materials[p.part.id])]));
+  const mass = new Map(pieces.map((p) => [p, massOfPiece(p, materials)]));
   const origin = (p) => mass.get(p).centre;
   /** A point of the room, seen from a body. */
   const from = (p, at) => at.map((v, i) => (v - origin(p)[i]) * MM);

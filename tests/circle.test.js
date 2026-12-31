@@ -67,6 +67,19 @@ test('it turns at exactly the speed of the field, and the other way round if you
   near(speedOf(sim), 0, 0.01, 'without current');
 });
 
+test('with magnets drawn by yourself it turns just the same', () => {
+  const b = make(SMALL);
+  for (const old of b.m.parts.filter((p) => p.real?.startsWith('magnet'))) {
+    const [d, long] = old.real.slice(7).split('x').map(Number);
+    const { at, z } = old.place;
+    b.m.commit({ type: 'delete', parts: [old.id] });
+    const id = b.round(d, long, z[2] > 0 ? at : [at[0], at[1], at[2] - long]);
+    b.m.commit({ type: 'magnet', parts: [id], magnet: { kind: 'magnet', grade: 42, way: old.real.endsWith('x1') ? z.map((v) => 0 - v) : z } });
+  }
+  assert.equal(b.record().parts.filter((p) => p.magnet).length, 4);
+  near(Math.abs(speedOf(run(b, { speed: 10 }))), 5, 0.15, 'turns per second');
+});
+
 test('too little current, and it can’t follow', () => {
   const sim = run(make(SMALL), { speed: 60, volts: 0.02 });
   assert.ok(Math.abs(speedOf(sim)) < 10);

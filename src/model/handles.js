@@ -7,6 +7,7 @@ import * as THREE from 'three';
 const REACH = 34;      // px around the arrow's head that count as touching it
 const TAP = 6;         // px a finger may slide and still be a tap
 const DOT_REACH = 26;  // px around a dot
+const MOUSE = 0.6;     // a mouse is more exact than a finger: it only needs this much of those
 const LENGTH = 74;     // px on the screen, whatever the zoom
 const GRIP = 0.25;     // side of a square, as part of LENGTH
 const COLORS = { main: 0xffffff, all: 0xffc83d, /* orange would vanish on a chosen face */ x: 0xff7a7a, y: 0x5fd39a, z: 0x5b9dff };
@@ -28,7 +29,7 @@ export class Handles {
       if (this.dragging) { e.stopImmediatePropagation(); return; }
       if (!e.isPrimary) return;
       const spot = { x: e.offsetX, y: e.offsetY };
-      const arrow = this.nearest(spot);
+      const arrow = this.nearest(spot, e.pointerType);
       if (!arrow) return;
       e.stopImmediatePropagation();
       controls.enabled = false;
@@ -37,6 +38,8 @@ export class Handles {
     }, true);
     canvas.addEventListener('pointermove', (e) => {
       const { dragging } = this;
+      // With a mouse you can see beforehand what you would grab
+      if (!dragging && e.pointerType === 'mouse' && !e.buttons) canvas.style.cursor = this.nearest({ x: e.offsetX, y: e.offsetY }, 'mouse') ? 'grab' : '';
       if (!dragging || e.pointerId !== dragging.pointer) return;
       e.stopImmediatePropagation();
       const { arrow, spot, start, along, sheet } = dragging;
@@ -135,13 +138,14 @@ export class Handles {
     return mesh.position.clone().addScaledVector(new THREE.Vector3(...direction), 0.85 * mesh.scale.x);
   }
 
-  nearest(spot) {
+  nearest(spot, pointerType) {
+    const share = pointerType === 'mouse' ? MOUSE : 1;
     this.place();
     let best = null;
     for (const arrow of this.arrows) {
       const p = this.scene.toScreen(this.tip(arrow).toArray());
       const far = Math.hypot(p.x - spot.x, p.y - spot.y) + (arrow.mesh.userData.away ? 10 : 0); // the one you see better wins
-      if (far < (arrow.slide || arrow.grip ? DOT_REACH : REACH) && (!best || far < best.far)) best = { far, arrow };
+      if (far < share * (arrow.slide || arrow.grip ? DOT_REACH : REACH) && (!best || far < best.far)) best = { far, arrow };
     }
     return best?.arrow ?? null;
   }

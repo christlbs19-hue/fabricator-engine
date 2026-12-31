@@ -43,6 +43,7 @@ const NAMES = {
   loosen: () => 'Open the actuator',
   electronics: () => 'Add the electronics',
   room: () => 'Make room',
+  magnet: ({ magnet, called }) => called ?? ({ magnet: 'Make it a magnet', iron: 'Make it iron' }[magnet?.kind] ?? 'Make it plastic'),
   delete: ({ parts }) => `Delete ${several(parts, 'part')}`,
   open: () => 'Open file',
 };

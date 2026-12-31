@@ -69,7 +69,7 @@ export class WorldPanel {
     const boxes = sim.assembled.pieces.map((p) => p.box);
     this.box = { min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))), max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]))) };
     el('clear-things').hidden = !settings.things.length;
-    const own = sim.record.parts.filter((p) => !p.real);
+    const own = sim.record.parts.filter((p) => !p.real && !p.magnet);
     el('materials-box').hidden = !own.length;
     el('materials').replaceChildren(...own.map((part) => {
       const label = Object.assign(document.createElement('label'), { className: 'picker' });

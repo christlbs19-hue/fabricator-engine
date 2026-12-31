@@ -90,6 +90,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `shapes.js`, `pattern.js` | The flat shapes you can draw, and where repeated copies go |
 | `dimensions.js`, `sizeLabels.js` | The sizes that stand on the model, and typing new ones there |
 | `toolFinder.js`, `stepNames.js` | “What do you want to make?”, and what each step is called |
+| `keys.js` | Keyboard: B box, C cylinder, D draw, E extrude, H hole, R round, S size, T turn, M mirror, F fit; digits, Enter, Esc |
 | `largest.js` | Finds the largest size that fits, for helpful messages |
 | `unround.js` | Takes rounded edges off and puts them back, for slopes |
 | `strengthTest.js`, `strengthView.js` | “Test strength”: steps, numbers and the stress map |
@@ -120,6 +121,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/library/catalogue.js` | Finds a part; the list of sources and licences |
 | `src/library/own.js`, `ownMotor.js`, `swap.js` | Your own motors: the recipe, what comes out of it, and putting one in the place of another |
 | `src/library/ownActuator.js` | A saved actuator: its parts, how it looks, where it can be put |
+| `src/library/ownMagnet.js`, `src/model/magnetTool.js` | Your own shapes as magnets or iron |
 | `src/library/magnetics.js` | Coils, magnets and iron in every size: resistance, weight, how much current for long |
 | `src/machine/magnets.js`, `magnetField.js` | How coils, magnets and iron pull and push each other, and the voltage that movement makes in a coil |
 | `src/machine/machineMagnets.js`, `glide.js` | The same inside a machine: which piece slides, and its forces in the physics engine |

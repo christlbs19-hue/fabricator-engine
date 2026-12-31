@@ -3,7 +3,7 @@
 // Nothing is measured before this tab was opened once. After that it goes on in every tab.
 
 import { colorAt, paintLegend } from '../stress/colors.js';
-import { MATERIALS } from '../parts/materials.js';
+import { materialOf } from '../parts/materials.js';
 import { fillChoice } from '../ui/choice.js';
 import { Forces } from './forces.js';
 import { OwnStress } from './ownStress.js';
@@ -105,7 +105,7 @@ export class LoadPanel {
     const add = (part, check) => { if (!this.parts.has(part.id)) this.parts.set(part.id, { part, checks: [] }); this.parts.get(part.id).checks.push(check); };
     for (const c of this.strength.checks) add(c.part, c);
     for (const p of this.own.parts) {
-      const { fails, name, limit } = MATERIALS[this.sim.settings.materials?.[p.part.id] ?? 'pla'];
+      const { fails, name, limit } = materialOf(p.part, this.sim.settings.materials);
       const most = limit / 1e6;
       add(p.part, {
         own: p, careful: 0.5, bad: 1, what: 'The part itself', get now() { return p.now; }, get most() { return p.most; },

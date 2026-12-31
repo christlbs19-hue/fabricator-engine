@@ -6,7 +6,7 @@
 // The highest stress is watched much more often, at the few points where it can be.
 
 import { seenFrom } from '../model/wrench.js';
-import { MATERIALS } from '../parts/materials.js';
+import { materialOf } from '../parts/materials.js';
 
 // Compared with CalculiX the highest stress can come out too low (see partResult.js).
 const EXTRA = 1.18;
@@ -38,7 +38,7 @@ export class OwnStress {
     this.parts = own.map((piece) => {
       const known = this.known.get(piece.key);
       const mine = { piece, part: piece.part, known, size: Math.max(...piece.box.max.map((v, i) => v - piece.box.min[i])), now: 0, most: 0, peak: 0, values: null, watched: [] };
-      mine.limit = MATERIALS[sim.settings.materials?.[piece.part.id] ?? 'pla'].limit / 1e6;
+      mine.limit = materialOf(piece.part, sim.settings.materials).limit / 1e6;
       mine.links = forces.links.filter((l) => l.a === piece || l.b === piece).map((l) => {
         const id = [...l.at, l.area, l.points.length].map((v) => v.toFixed(2)).join();
         this.need(mine, id, { at: l.at, points: l.points, areas: l.areas });

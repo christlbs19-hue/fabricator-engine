@@ -4,11 +4,11 @@
 // It looks at one moment only, when nothing has moved yet. How far it really swings, and how well a
 // crank turns, only the Machine page can tell.
 
-import { spotOf } from '../library/place.js';
 import { dot } from '../model/vec.js';
 import { nameOf } from './actuatorFacts.js';
 import { circleOf, holdOf, SHARE } from './circle.js';
 import { massOfPiece } from './machineModel.js';
+import { isMagnetic, magneticsOf } from './magneticParts.js';
 import { Magnetic, Magnets } from './magnets.js';
 
 const number = (v, digits = 2) => String(Number(v.toPrecision(digits)));
@@ -18,16 +18,9 @@ const newton = (f) => (f < 0.1 ? `${number(f * 1000)} mN` : `${number(f)} N`);
 function fieldsOf(moving, pieces, stiff) {
   const cores = [];
   const things = pieces.flatMap((piece) => {
-    const { coil, magnet, iron, round } = piece.card ?? {};
-    const place = (spec) => Object.assign(new Magnetic(spec), { piece, at: spotOf(piece.place, [0, 0, round.length / 2]).map((v) => v / 1000), axis: piece.place.z });
-    if (magnet) return [place({ kind: 'magnet', ...magnet })];
-    if (iron) return [place({ kind: 'iron', ...iron })];
-    if (!coil) return [];
-    const winding = place({ kind: 'coil', ...coil });
-    if (!coil.core) return [winding];
-    const core = place({ kind: 'iron', d: coil.hole, length: coil.length, hole: 0 });
-    cores.push([winding, core]);
-    return [winding, core];
+    const mine = magneticsOf(piece).map(({ spec, at, axis, core }) => Object.assign(new Magnetic(spec), { piece, core, at: at.map((v) => v / 1000), axis }));
+    if (mine[1]?.core) cores.push(mine);
+    return mine;
   });
   const fields = new Magnets(things, { cores, together: (a, b) => stiff(a.piece) === stiff(b.piece) });
   return { fields, mine: things.filter((t) => moving.has(t.piece) && t.kind !== 'coil') };
@@ -95,6 +88,6 @@ export function driveOf({ assembled, ways, joints }) {
     return [{ out, name: nameOf(out), facts }];
   });
   // What turns is what the shaking was made for; then what is called an output, or carries the most
-  const rank = ({ out, name }) => (/^Output/.test(name) ? 4 : 0) + (out.kind === 'turns' ? 2 : 0) + (out.pieces.some((p) => p.card?.magnet || p.card?.iron) ? 1 : 0);
+  const rank = ({ out, name }) => (/^Output/.test(name) ? 4 : 0) + (out.kind === 'turns' ? 2 : 0) + (out.pieces.some((p) => isMagnetic(p) && !p.card?.coil) ? 1 : 0);
   return { base, outputs: outputs.sort((a, b) => rank(b) - rank(a)) };
 }

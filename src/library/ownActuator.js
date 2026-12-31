@@ -11,6 +11,8 @@
 //   kit: the numbers it was made with, if "Make an actuator" built it.
 //   card: its rough shape and ways to put it down, like any part of the library (see catalogue.js)
 
+import { cleanMagnet } from './ownMagnet.js';
+
 const LEAST = 1;
 const MOST = 400; // parts: more than anyone can build here, but no file can stop the page
 const isNumber = (v) => typeof v === 'number' && Number.isFinite(v) && Math.abs(v) < 1e5;
@@ -49,9 +51,9 @@ export function cleanActuator({ name, parts, joins, card, facts, picture, kit })
   const { moves } = card;
   return {
     name: words(name, 50) || 'My actuator',
-    parts: parts.map(({ key, name: called, real, place, shape, on, room }) => ({
+    parts: parts.map(({ key, name: called, real, place, shape, on, room, magnet }) => ({
       key: whole(key), name: words(called) || 'Part',
-      ...(real ? { real: words(real, 80), place: placeOf(place) } : { shape: need(typeof shape === 'string' && shape) }),
+      ...(real ? { real: words(real, 80), place: placeOf(place) } : { shape: need(typeof shape === 'string' && shape), ...(cleanMagnet(magnet) && { magnet: cleanMagnet(magnet) }) }),
       ...(Number.isInteger(on) && { on }), ...(room && { room: { space: Math.min(5, Math.max(0, Number(room.space) || 0)), screws: ['through', 'bite', 'none'].includes(room.screws) ? room.screws : 'none', wires: Boolean(room.wires) } }),
     })),
     ...(joins && Object.keys(joins).length && { joins: Object.fromEntries(Object.entries(joins).slice(0, MOST).filter(([id, j]) => /^\d+( moves| twin)?\|\d+( moves| twin)?$/.test(id) && ['fixed', 'turns', 'slides', 'loose'].includes(j?.kind)).map(([id, { kind, along }]) => [id, { kind, ...(['out', 'long', 'x', 'y', 'z'].includes(along) && { along }) }])) }),

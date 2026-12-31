@@ -1,7 +1,7 @@
 // realPanel.js — "Real parts" on the Model page: the list to choose from, the facts of a
 // chosen part, and what you have to buy.
 
-import { MATERIALS } from '../parts/materials.js';
+import { MATERIALS, materialOf } from '../parts/materials.js';
 import { findParts, findSized, GROUPS, hasPicture, looksLike, partOf, SIZED_CHOICES, sizedKind, SOURCES } from '../library/catalogue.js';
 import { actuatorSpec, familyOf, keptSpecs, motorSpec, specOf } from '../library/own.js';
 import { keepPart } from './storage.js';
@@ -145,23 +145,30 @@ export class RealPanel {
     el('real-size').hidden = !sizedKind(id);
   }
 
-  /** parts: [{ real, volume }] of the whole model. */
+  /** parts: [{ name, real, volume, magnet, min, max }] of the whole model. */
   showShopping(parts) {
     const real = parts.filter((p) => p.real).map((p) => partOf(p.real));
-    el('shopping').hidden = !real.length;
-    if (!real.length) return;
-    const own = parts.filter((p) => !p.real).reduce((sum, p) => sum + p.volume, 0) * 1e-6 * MATERIALS.pla.density;
+    const magnets = parts.filter((p) => p.magnet).map(magnetRow);
+    el('shopping').hidden = !real.length && !magnets.length;
+    if (!real.length && !magnets.length) return;
+    const own = parts.filter((p) => !p.real && !p.magnet).reduce((sum, p) => sum + p.volume, 0) * 1e-6 * MATERIALS.pla.density;
     const rows = [...new Set(real)].map((card) => ({ card, count: real.filter((c) => c === card).length }))
       .sort((a, b) => a.card.name.localeCompare(b.card.name));
-    const bought = rows.reduce((sum, { card, count }) => sum + count * weightOf(card), 0);
+    const bought = rows.reduce((sum, { card, count }) => sum + count * weightOf(card), 0) + magnets.reduce((sum, m) => sum + m.weight, 0);
     el('shopping-list').replaceChildren(...rows.flatMap(({ card, count }) => [
       make('dt', { textContent: `${count} × ${card.name}${card.print ? ' (print it)' : ''}` }), make('dd', { textContent: grams(count * weightOf(card)) }),
-    ]));
+    ]), ...magnets.flatMap((m) => [make('dt', { textContent: `1 × ${m.text}` }), make('dd', { textContent: grams(m.weight) })]));
     el('shopping-total').textContent = `Together ${grams(bought)}${own > 0.05 ? `, and ${grams(own)} of your own parts in PLA, printed solid: ${grams(bought + own)}` : ''}.`;
     const cell = (v) => `"${String(v).replaceAll('"', '""')}"`;
-    this.csv = [['Number', 'Part', 'Grams each', 'Shop number (Adafruit)', 'Note'], ...rows.map(({ card, count }) => [count, card.name, weightOf(card).toFixed(1), card.product ?? '', card.print ? 'print it' : ''])]
+    this.csv = [['Number', 'Part', 'Grams each', 'Shop number (Adafruit)', 'Note'], ...rows.map(({ card, count }) => [count, card.name, weightOf(card).toFixed(1), card.product ?? '', card.print ? 'print it' : '']), ...magnets.map((m) => [1, m.text, m.weight.toFixed(1), '', 'your own shape'])]
       .map((row) => row.map(cell).join(',')).join('\r\n');
   }
+}
+
+/** A shape of your own that is a magnet or iron: that has to be bought or made too. */
+function magnetRow({ name, magnet, min, max, volume }) {
+  const size = max.map((v, i) => Math.round(100 * (v - min[i])) / 100).join(' × ');
+  return { text: `${magnet.kind === 'iron' ? 'Iron' : `Magnet N${magnet.grade}`}, ${size} mm (${name})`, weight: volume * 1e-6 * materialOf({ magnet }).density };
 }
 
 /** An own part as a file, for another device or somebody else. */

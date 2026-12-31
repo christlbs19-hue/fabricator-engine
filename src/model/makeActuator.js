@@ -166,7 +166,7 @@ export function makeActuator({ name, parts, shapes, place, joins, chosen = 0, pi
     joins: Object.fromEntries(Object.entries(found.joins).map(([id, join]) => [toKeys(id), join])),
     parts: parts.map((p, i) => ({
       key: keys[i], name: p.name, on: keyOf.get(p.on), room: p.room || undefined,
-      ...(p.real ? { real: p.real, place: carried(p.place, movement(place, HERE)) } : { shape: shapes[i] }),
+      ...(p.real ? { real: p.real, place: carried(p.place, movement(place, HERE)) } : { shape: shapes[i], ...(p.magnet && { magnet: { ...p.magnet, way: wayIn(place, p.magnet.way) } }) }),
     })),
   });
   return { spec, keys };

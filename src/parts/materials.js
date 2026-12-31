@@ -16,3 +16,13 @@ export const MATERIALS = {
 // per material (0.33–0.40), but it hardly changes the stress, so we use one value. That
 // makes changing the material instant.
 export const POISSON = 0.35;
+
+// Parts of your own that are magnetic. Not on the lists: you choose them on the Model page.
+// Neodymium magnets are pressed powder: hard, and they break like a cup (typical values of makers).
+export const MAGNET_MATERIALS = {
+  magnet: { name: 'a neodymium magnet', density: 7500, stiffness: 160e9, limit: 75e6, fails: 'Breaks', wouldFail: 'would break', printed: false },
+  iron: { name: 'soft iron', density: 7870, stiffness: 210e9, limit: 180e6, fails: 'Bends for good', wouldFail: 'would bend for good', printed: false },
+};
+
+/** What a part of your own is made of. materials: { part id: name }, as chosen on the Machine page. */
+export const materialOf = (part, materials) => MAGNET_MATERIALS[part.magnet?.kind] ?? MATERIALS[materials?.[part.id] ?? 'pla'];

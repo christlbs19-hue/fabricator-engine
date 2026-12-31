@@ -12,7 +12,7 @@ import { threadOf } from '../library/threads.js';
 import { spotIn, spotOf, wayIn, wayOf } from '../library/place.js';
 import { limitsOf, volumeOf } from '../library/solids.js';
 import { cross, dot, length, sub } from '../model/vec.js';
-import { MATERIALS } from '../parts/materials.js';
+import { materialOf } from '../parts/materials.js';
 import { strongest } from './motors.js';
 import { addTo, inverse3, multiply, seenFrom, spreadOut, zero } from '../model/wrench.js';
 
@@ -71,7 +71,7 @@ export class Strength {
     return c;
   }
 
-  limitOf(part) { return MATERIALS[this.sim.settings.materials?.[part.id] ?? 'pla'].limit / 1e6; }
+  limitOf(part) { return materialOf(part, this.sim.settings.materials).limit / 1e6; }
   jointAt(piece) { return this.forces.links.find((l) => l.kind === 'joint' && l.b === piece && l.joint.own); }
 
   // ---- Motors and servos ------------------------------------------------------------------------
