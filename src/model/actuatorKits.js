@@ -13,6 +13,7 @@ import { dot, sub } from './vec.js';
 import { FRONT } from './builder.js';
 import { ModelError } from './modeler.js';
 import { circleKit } from './circleKit.js';
+import { flatKit } from './flatKit.js';
 import { magnetKit } from './magnetKits.js';
 
 const UP = [0, 0, 1];
@@ -211,8 +212,8 @@ function screw(b, { motor, lead, travel }) {
   return { motor: m, table: t, notes: [`Its table can go ${travel} mm.`], teeth: { lead } };
 }
 
-export const KITS = { planetary, pair, screw, magnets: magnetKit, circle: circleKit };
-const NO_MOTOR = ['magnets', 'circle'];
+export const KITS = { planetary, pair, screw, magnets: magnetKit, flat: flatKit, circle: circleKit };
+const NO_MOTOR = ['magnets', 'flat', 'circle'];
 
 /** Build one in an empty modeler. Gives { notes, teeth, facts }. */
 export function buildKit(b, values) {

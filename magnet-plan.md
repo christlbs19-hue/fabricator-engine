@@ -57,3 +57,10 @@ what is simplified is written down.
 - [x] Coils and magnets in a circle: a motor of your own. The page finds out by itself when each coil has to be on
 - [x] Placed by hand: “Repeat” puts coils and magnets in a circle around the middle of their plate, north and south by turns
 - [x] Used from the beginning, clumsily too, on a simulated tablet and phone; docs. A real tablet still has to be tried
+
+## 7. Tiny flat robots
+
+- [x] “Two coils, flat”: 11.7 × 7 × 3.4 mm, half a gram, C slides over two coils that lie side by side
+- [x] “Crawl”: uneven pushes, so that a loose robot gets along without wheels or legs. Also in the program
+- [x] “Fastest crawling” searches for the pushes that suit your robot
+- [ ] Build one and compare: the speed depends on the ground and on how things bounce, and both are guesses

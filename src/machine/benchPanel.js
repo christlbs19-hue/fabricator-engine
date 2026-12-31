@@ -4,6 +4,7 @@
 import { Scope } from '../circuit/scope.js';
 import { write } from '../circuit/values.js';
 import { fillChoice } from '../ui/choice.js';
+import { crawlerOf } from './crawl.js';
 import { GOALS, measuring, searching, swapped } from './measure.js';
 
 const MOST = 3;        // versions next to each other: more don't fit on a phone
@@ -27,6 +28,7 @@ const LINES = [
   ['Push, on average', (r) => newton(r.mean), (r) => r.mean, 1],
   ['Shakes with about', (r) => newton(r.shake), (r) => r.shake, 1],
   ['Turns a shaft', (r) => `${Math.abs(r.spin).toFixed(2)} times/s`, (r) => Math.abs(r.spin), 1],
+  ['Crawls', (r) => `${(Math.abs(r.crawl ?? 0) * 1000).toFixed(1)} mm/s`, (r) => Math.abs(r.crawl ?? 0), 1],
   ['Current in a coil', (r) => write(Math.max(...r.coils.map((c) => c.amps)), 'A', 2), (r) => Math.max(...r.coils.map((c) => c.amps)), -1],
   ['Power, all coils', (r) => write(r.watts, 'W', 2), (r) => r.watts, -1],
   ['Heat', (r) => `${percent(r.hot)}${r.hot > 1.02 ? ', too hot' : ''}`, (r) => r.hot, -1],
@@ -69,9 +71,10 @@ export class BenchPanel {
     el('measure-twin').hidden = !this.twin;
     if (this.twin) el('twin-name').textContent = this.slider.thing.kind === 'magnet' ? 'The same with iron in the middle' : 'The same with a magnet in the middle';
     const turns = sim.joints.some((j) => j.joint.kind === 'turns' && !j.motor);
-    const goals = Object.entries(GOALS).filter(([key]) => key !== 'spin' || turns);
+    const goals = Object.entries(GOALS).filter(([key]) => (key !== 'spin' || turns) && (key !== 'crawl' || crawlerOf(sim)));
     if (!goals.some(([key]) => key === this.goal)) this.goal = 'far';
     if (turns && !this.asked) this.goal = 'spin';
+    if (this.page.settings.rhythm.how === 'crawl' && !this.asked && crawlerOf(sim)) this.goal = 'crawl';
     el('goal').replaceChildren();
     fillChoice(el('goal'), 'goal-choice', goals.map(([key, { name }]) => [key, name]), this.goal, (v) => { this.goal = v; this.asked = true; el('goal-about').textContent = GOALS[v].about; });
     el('goal-about').textContent = GOALS[this.goal].about;
@@ -136,8 +139,8 @@ export class BenchPanel {
     const [{ coil: { spec } }] = coils;
     this.add({ kind: this.slider?.thing.kind ?? null, coils: `${coils.length} × ${spec.turns} turns${spec.core ? ', iron core' : ''}`, rhythm, result });
     this.use(rhythm);
-    const what = goal === 'spin' ? `it turns the shaft ${Math.abs(result.spin).toFixed(2)} times per second` : `it goes ${mm(result.far)} to and fro`;
-    this.say(`Best of ${best.tried.length}: ${rhythm.speed} times per second, on for ${percent(rhythm.share)} of its turn. Then ${what}. The sliders are set to it.${result.hot > 1.02 ? ' For long, its coils get too hot: take less voltage.' : ''}`);
+    const what = goal === 'crawl' ? `it crawls ${(Math.abs(result.crawl) * 1000).toFixed(1)} mm per second` : goal === 'spin' ? `it turns the shaft ${Math.abs(result.spin).toFixed(2)} times per second` : `it goes ${mm(result.far)} to and fro`;
+    this.say(`Best of ${best.tried.length}: ${rhythm.speed} times per second, ${goal === 'crawl' ? `the hard push for ${percent(rhythm.share)} of a round, the way back ${percent(rhythm.soft)} as strong` : `on for ${percent(rhythm.share)} of its turn`}. Then ${what}. The sliders are set to it.${result.hot > 1.02 ? ' For long, its coils get too hot: take less voltage.' : ''}`);
   }
 
   failed(error) { console.error(error); this.say('That didn’t work. Is the machine alright?'); return null; }
@@ -169,7 +172,7 @@ export class BenchPanel {
     const head = tag('tr', {}, tag('td'), ...versions.map(({ kind, coils, rhythm }, i) => tag('th', { scope: 'col' },
       tag('i', { style: `background:${COLORS[i]}` }), KINDS[kind] ?? `Version ${i + 1}`,
       tag('small', { textContent: `${coils}, ${rhythm.how === 'hand' ? 'by hand' : `${rhythm.speed}/s, ${percent(rhythm.share)}`}, ${rhythm.volts} V` }))));
-    const lines = LINES.filter(([name]) => name !== 'Turns a shaft' || versions.some((v) => Math.abs(v.result.spin) > 0.005)).map(([name, text, number, better]) => {
+    const lines = LINES.filter(([name]) => (name !== 'Turns a shaft' || versions.some((v) => Math.abs(v.result.spin) > 0.005)) && (name !== 'Crawls' || versions.some((v) => Math.abs(v.result.crawl ?? 0) > 1e-4))).map(([name, text, number, better]) => {
       // A version that stands still can't win by using little current
       const all = versions.map((v) => (better < 0 && v.result.far < 5e-5 && Math.abs(v.result.spin) < 0.005 ? Infinity : number(v.result)));
       const best = better > 0 ? Math.max(...all) : Math.min(...all);

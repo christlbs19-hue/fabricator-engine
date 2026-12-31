@@ -25,6 +25,8 @@ export function openProject() {
 }
 const setOpen = ({ id, name }) => localStorage.setItem(OPEN, JSON.stringify({ id, name }));
 
+const freshId = () => `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`;
+
 let mine = openProject().id; // the project this tab was opened with
 /** Is this tab still showing the open project? If not, it must not save. */
 export const belongs = () => openProject().id === mine;
@@ -106,7 +108,7 @@ export async function add(wanted, content, from) {
   for (let n = 2; taken.has(name); n++) name = `${wanted.slice(0, 55)} ${n}`;
   const settings = { ...content?.settings };
   if (content?.circuit) settings.circuit = freshCircuit(content.circuit.name); // never over one of yours
-  const project = { id: `${Date.now().toString(36)}${Math.floor(Math.random() * 1e6).toString(36)}`, name, ...(from && { from }) };
+  const project = { id: freshId(), name, ...(from && { from }) };
   await show(project, { ...content, settings }, put);
   return project;
 }
@@ -119,13 +121,31 @@ export async function rename(id, name) {
   if (id === openProject().id) setOpen({ id, name: wanted });
 }
 
-/** Deletes one that isn't open. Its circuit stays in the list of the Circuit page. Gives a way back. */
+/** Deletes one. Its circuit stays in the list of the Circuit page. Gives a way back. */
 export async function forget(id) {
+  if (id === openProject().id) return forgetOpen();
   const list = await read(LIST) ?? [];
   const keys = [`project ${id}`, `picture ${id}`];
   const [project, picture] = await Promise.all(keys.map(read));
   await change({ [LIST]: list.filter((p) => p.id !== id), [keys[0]]: undefined, [keys[1]]: undefined });
   return async () => change({ [LIST]: [...(await read(LIST) ?? []).filter((p) => p.id !== id), list.find((p) => p.id === id)], [keys[0]]: project, [keys[1]]: picture });
+}
+
+/** The open one: an empty machine takes its place, so the pages have something to work on. */
+async function forgetOpen() {
+  const now = openProject();
+  const { list, entries } = await away();
+  const [entry, picture] = [list.find((p) => p.id === now.id), await read(`picture ${now.id}`)];
+  const empty = { id: freshId(), name: FIRST.name };
+  await change({ [LIST]: list.filter((p) => p.id !== now.id), [`project ${now.id}`]: undefined, [`picture ${now.id}`]: undefined, current: undefined, machine: undefined });
+  saveSettings({});
+  setOpen(empty);
+  mine = empty.id;
+  return async () => {
+    if (!entry) return;
+    await change({ ...entries, [LIST]: [...(await read(LIST) ?? []).filter((p) => p.id !== now.id), entry], [`picture ${now.id}`]: picture });
+    if (openProject().id === empty.id && !await read('current')) await open(now.id); // as it was, unless you began another one
+  };
 }
 
 // ---- Files ------------------------------------------------------------------------------------

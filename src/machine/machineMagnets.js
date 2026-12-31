@@ -194,13 +194,15 @@ export class MachineMagnets {
       }
     }
     // It rubs as hard as it is pressed sideways: by its weight, and by magnets that don't pull straight
-    for (const { thing, dof, at, swing, axis } of this.sliders) {
+    for (const { thing, dof, at, swing, axis: first } of this.sliders) {
       if (!thing) continue;
+      const m = 9 * thing.body;
+      const axis = [0, 1, 2].map((i) => data.xmat[m + 3 * i] * first[0] + data.xmat[m + 3 * i + 1] * first[1] + data.xmat[m + 3 * i + 2] * first[2]); // the machine may stand differently now
       swing.add(data.qpos[at], thing.force.reduce((s, f, i) => s + f * axis[i], 0), dt, tempo ? 1 / tempo : 0.1);
       const { gravity } = model.opt;
       const mass = model.body_mass[thing.body];
       const f = [0, 1, 2].map((i) => thing.force[i] + mass * gravity[i]);
-      const along = f[0] * thing.axis[0] + f[1] * thing.axis[1] + f[2] * thing.axis[2];
+      const along = f[0] * axis[0] + f[1] * axis[1] + f[2] * axis[2];
       model.dof_frictionloss[dof] = RUBS * Math.sqrt(Math.max(0, f[0] ** 2 + f[1] ** 2 + f[2] ** 2 - along ** 2)) + 1e-7;
     }
     this.watch?.();

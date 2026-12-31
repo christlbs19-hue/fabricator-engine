@@ -83,6 +83,13 @@ main.start { display: block; overflow-y: auto; padding: clamp(20px, 4vw, 44px) m
 .card-tools { display: grid; grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 0 14px 14px; }
 .card-tools label { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 12px; align-items: center; }
 .card-tools input { width: 100%; }
+.file-head, .file-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.file-head { margin-top: 20px; min-height: 48px; padding-bottom: 8px; }
+.file-head h3 { margin: 0; }
+.file-row { padding: 8px 0; border-top: 1px solid var(--line); }
+.file-row button { flex: none; }
+.file-name { display: grid; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.file-name small { color: var(--muted); }
 .card-gone { display: grid; gap: 12px; padding: 20px 14px; }
 
 @media (max-width: 560px) {

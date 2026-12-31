@@ -3,6 +3,9 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { cleanActuator } from '../src/library/ownActuator.js';
 import { HERE } from '../src/library/place.js';
+import { GOOD_FLAT } from '../src/model/flatKit.js';
+import { crawlerOf } from '../src/machine/crawl.js';
+import { Rhythm } from '../src/machine/rhythm.js';
 import { circleLevels } from '../src/machine/circle.js';
 import { MachineCircuit } from '../src/machine/machineCircuit.js';
 import { MachineSim } from '../src/machine/machineSim.js';
@@ -183,6 +186,27 @@ test('with H-bridges and its program it turns just the same', { timeout: 60_000 
   assert.equal(state, 'running', error?.text);
   const [from, to] = [angles.find(([t]) => t > 0.6), angles.at(-1)];
   near((to[1] - from[1]) / 2 / Math.PI / (to[0] - from[0]), way * 5, 0.25, 'turns per second');
+});
+
+test('crawling: its circuit and program bring it the same way', { timeout: 100_000 }, async () => {
+  const b = new Builder();
+  buildKit(b, { ...START, kind: 'flat', ...GOOD_FLAT });
+  for (const back of [false, true]) {
+    const sim = new MachineSim(mj, b.record(), { stand: 'free' });
+    const alone = crawlerOf(sim);
+    Object.assign(sim.settings.rhythm, Rhythm.change(sim.magnets, sim.settings.rhythm, 'crawl'), { back });
+    sim.advance(1);
+    const way = Math.sign(alone.look());
+    sim.reset();
+    const made = makeCircuit(sim, null, (id) => `part ${id}`);
+    assert.deepEqual(made.notes, []);
+    const machine = new MachineCircuit(made.circuit, sim, made.links);
+    const crawler = crawlerOf(sim);
+    const { state, error } = await runMachine(machine, 1);
+    assert.equal(state, 'running', error?.text);
+    assert.ok(way * crawler.look() > 0.002, `${way} ${crawler.look()}`);
+    sim.delete();
+  }
 });
 
 test('its numbers survive in a file, and nonsense doesn’t', () => {

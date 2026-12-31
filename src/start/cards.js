@@ -1,6 +1,7 @@
 // cards.js — your projects, and the machines to start from, as cards with a picture.
 
 import { add, forget, fromFile, open, projects, rename, toFile } from '../projects/projects.js';
+import { showFiles } from './files.js';
 import { svgOf } from '../ui/icons.js';
 import { saveFile } from '../ui/saveFile.js';
 
@@ -45,7 +46,10 @@ function card({ name, text, picture, badge, act }) {
 
 // ---- Your own -----------------------------------------------------------------------------------
 
-export async function showProjects() {
+/** The cards, and the list of everything below. */
+export const showAll = async () => { await showProjects(); await showFiles(run, showProjects); };
+
+async function showProjects() {
   const all = await projects();
   el('projects').hidden = !all.length;
   el('project-cards').replaceChildren(...all.map((project) => {
@@ -67,7 +71,7 @@ export async function showProjects() {
 
 function nameField({ id, name }) {
   const input = make('input', { type: 'text', value: name, maxLength: 60, autocomplete: 'off' });
-  input.addEventListener('change', () => run(async () => { await rename(id, input.value); await showProjects(); }));
+  input.addEventListener('change', () => run(async () => { await rename(id, input.value); await showAll(); }));
   return make('label', {}, 'Name', input);
 }
 
@@ -78,13 +82,13 @@ function buttonsOf(project, box) {
     const plain = name.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').toLowerCase();
     saveFile(new Blob([await toFile(project)], { type: 'application/json' }), `${plain || 'project'}.json`);
   }));
-  if (project.open) return [file, make('p', { className: 'note', textContent: 'To delete it, open another one first.' })];
   const bin = make('button', { textContent: 'Delete' });
   bin.addEventListener('click', () => run(async () => {
     const back = await forget(id);
     const undo = make('button', { textContent: 'Bring it back' });
-    undo.addEventListener('click', () => run(async () => { await back(); await showProjects(); }));
+    undo.addEventListener('click', () => run(async () => { await back(); await showAll(); }));
     box.replaceChildren(make('div', { className: 'card-gone' }, make('p', { textContent: `“${name}” is deleted.` }), undo));
+    await showFiles(run, showProjects);
   }));
   return [file, bin];
 }

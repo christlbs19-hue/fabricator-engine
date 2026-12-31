@@ -14,6 +14,7 @@ export const READY_MADE = [
   { id: 'ready-iron', name: 'Shaker with an iron rod', words: `${coils} solenoid plunger`, kit: { kind: 'magnets', middle: 'iron', out: 'none', d: 4, turns: 600, wire: 0.15, gap: 2 } },
   { id: 'ready-steps', name: 'Step drive, two coils', words: `${coils} ratchet click turns rotation slow`, kit: { kind: 'magnets', middle: 'magnet', out: 'steps' } },
   { id: 'ready-coils', name: 'Coil motor with a crank', words: `${coils} rotation turns fast engine piston`, kit: { kind: 'magnets', middle: 'magnet', out: 'crank', d: 8, turns: 300, wire: 0.2, gap: 3 } },
+  { id: 'ready-flat', name: 'Flat shaker', words: `${coils} crawl crawler tiny flat small robot micro thin walk`, kit: { kind: 'flat', d: 5, turns: 200, wire: 0.08, gap: 1 } },
   { id: 'ready-circle', name: 'Motor, 6 coils', words: `${coils} brushless bldc pancake flat rotor stator rotation turns circle`, kit: { kind: 'circle', d: 6, turns: 200, wire: 0.15, coils: 6, magnets: 8 } },
 ];
 

@@ -194,10 +194,14 @@ function setPlaying(yes) {
 
 function setup() {
   motors = new MotorPanel(el('motors'), { onUse: () => setPlaying(true) });
-  magnets = new MagnetPanel({ settings, save: saveSettings, scene, onUse: () => setPlaying(true) });
+  magnets = new MagnetPanel({ settings, save: saveSettings, scene, onUse: () => setPlaying(true), free: () => {
+    settings.stand = 'free';
+    again();
+    flash('It stands free now, so that it can crawl.');
+  } });
   bench = new BenchPanel({
     settings, save: saveSettings, mujoco: () => mujoco, pause: (yes) => { measuring = yes; },
-    used: () => { magnets.write(); setPlaying(true); },
+    used: () => { magnets.show(sim, names); setPlaying(true); },
   });
   joints = new JointPanel({
     onChoose: (joint) => scene.showJoint(joint),

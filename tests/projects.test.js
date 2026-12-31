@@ -30,9 +30,10 @@ globalThis.indexedDB = {
 };
 
 const p = await import('../src/projects/projects.js');
-const { read, saveModel, saveRecord } = await import('../src/model/storage.js');
+const { actuatorSpec, keptSpecs } = await import('../src/library/own.js');
+const { forgetPart, keepPart, read, saveModel, saveRecord } = await import('../src/model/storage.js');
 const { loadSettings, saveSettings } = await import('../src/machine/store.js');
-const { keep, keepChange, keptCircuits, lastCircuit, openKept, forget: forgetCircuit } = await import('../src/circuit/store.js');
+const { keep, keepChange, keptCircuits, lastCircuit, openKept, takeAway, forget: forgetCircuit } = await import('../src/circuit/store.js');
 const example = (id) => p.fromFile(readFileSync(new URL(`../public/machines/${id}.json`, import.meta.url), 'utf8'));
 const names = async () => (await p.projects()).map((x) => x.name);
 
@@ -137,4 +138,57 @@ test('a project goes into a file and comes back the same', async () => {
   assert.ok(a.vertices.every((v, i) => Math.abs(v - b.vertices[i]) < 0.002));
   assert.throws(() => p.fromFile('{"parts":[]}'), /not a project/);
   assert.throws(() => p.fromFile('hello'), /not a project/);
+});
+
+test('the open machine can be deleted, and comes back as it was', async () => {
+  start();
+  await ownWork();
+  const back = await p.forget(p.openProject().id);
+  assert.deepEqual(await names(), []);
+  assert.equal(await read('current'), undefined);
+  assert.equal(await read('machine'), undefined);
+  assert.equal(loadSettings().slope, 0);
+  assert.ok(p.belongs(), 'this tab goes on with the empty one');
+  assert.ok(openKept('My lamp'), 'its circuit is a file of its own');
+  await back();
+  assert.deepEqual(await names(), ['My machine']);
+  assert.equal(await read('current'), 'my model');
+  assert.equal(loadSettings().slope, 7);
+  assert.equal(loadSettings().circuit, 'My lamp');
+});
+
+test('brought back after you began another one: both are there', async () => {
+  start();
+  await ownWork();
+  const back = await p.forget(p.openProject().id);
+  await p.add('Lift', example('lift'), 'lift');
+  await back();
+  assert.deepEqual(await names(), ['Lift', 'My machine']);
+  assert.equal(p.openProject().name, 'Lift');
+  await p.open((await p.projects())[1].id);
+  assert.equal(await read('current'), 'my model');
+});
+
+test('a circuit can be deleted, also the open one, and comes back', async () => {
+  start();
+  await ownWork();
+  const back = takeAway('My lamp');
+  assert.equal(keptCircuits().length, 0);
+  assert.equal(lastCircuit(), null);
+  assert.equal(back(), true);
+  assert.equal(openKept('My lamp').parts.length, 1);
+  assert.equal(lastCircuit().name, 'My lamp');
+});
+
+test('an actuator of your own can be deleted and comes back whole', async () => {
+  start();
+  const spec = actuatorSpec({ name: 'My drive', parts: [{ key: 0, name: 'a', shape: 'x' }], card: { solid: [], puts: [], mass: 1 } });
+  await keepPart(spec);
+  assert.deepEqual(keptSpecs().map((s) => s.name), ['My drive']);
+  await forgetPart(spec.id);
+  assert.equal(keptSpecs().length, 0);
+  assert.equal(await read(`actuator ${spec.id}`), undefined);
+  assert.equal(await keepPart(spec), true);
+  assert.equal(keptSpecs().length, 1);
+  assert.equal((await read(`actuator ${spec.id}`)).at(-1).parts.length, 1);
 });

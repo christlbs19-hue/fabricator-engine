@@ -142,6 +142,16 @@ def one_round():
         time.sleep_us(int(1_000_000 / speed / 12))
     speed = min(SPEED, speed + ${gains} / speed)`;
 
+const CRAWL = `def one_round():
+    """Crawl: a short hard push, then a long soft one back. The ground only lets go at the hard one."""
+    whole = 1_000_000 / SPEED       # millionths of a second
+    for c in coils:
+        c.run(WAY * POWER)
+    time.sleep_us(int(whole * HARD / 100))
+    for c in coils:
+        c.run(-WAY * POWER * SOFT / 100)
+    time.sleep_us(int(whole * (100 - HARD) / 100))`;
+
 const TURNS = `def one_round():
     """Take turns: one coil after the other."""
     turn = 1_000_000 / SPEED / len(coils)   # millionths of a second
@@ -192,8 +202,9 @@ export function starterProgram(plan) {
     'import math, time',
   ].join('\n')];
   if (plan.windings.length) {
-    const { speed, share, power } = plan.rhythm;
-    parts.push([`SPEED = ${speed}`.padEnd(14) + (around ? `# rounds of the poles in one second. ${plan.rhythm.waves} of them are one turn` : '# rounds in one second'), `ON = ${Math.round(share * 100)}`.padEnd(14) + '# % of its time that a coil is really on', `POWER = ${power}`.padEnd(14) + '# % of the voltage: more is stronger, and hotter', ...(around ? [`WAY = ${plan.rhythm.back ? -1 : 1}`.padEnd(14) + '# -1: it turns the other way'] : [])].join('\n'));
+    const { speed, share, power, soft, how, back } = plan.rhythm;
+    const crawls = how === 'crawl';
+    parts.push([`SPEED = ${speed}`.padEnd(14) + (around ? `# rounds of the poles in one second. ${plan.rhythm.waves} of them are one turn` : '# rounds in one second'), ...(crawls ? [`HARD = ${Math.round(share * 100)}`.padEnd(14) + '# % of a round for the hard push', `SOFT = ${Math.round(soft * 100)}`.padEnd(14) + '# % of the hard push, for the way back'] : [`ON = ${Math.round(share * 100)}`.padEnd(14) + '# % of its time that a coil is really on']), `POWER = ${power}`.padEnd(14) + '# % of the voltage: more is stronger, and hotter', ...(around || crawls ? [`WAY = ${back ? -1 : 1}`.padEnd(14) + `# -1: it ${crawls ? 'crawls' : 'turns'} the other way`] : [])].join('\n'));
   }
   if (classic.length) parts.push(MOTOR);
   if (strong.length) parts.push(STRONG);
@@ -249,7 +260,7 @@ export function starterProgram(plan) {
     for m in right:
         m.run(forward + turn)`);
 
-  if (plan.windings.length) parts.push(around ? CIRCLE(...[plan.rhythm.start.begin, plan.rhythm.start.gains].map((v) => Number(v.toPrecision(2)))) : plan.rhythm.how === 'turns' ? TURNS : BOTH);
+  if (plan.windings.length) parts.push(around ? CIRCLE(...[plan.rhythm.start.begin, plan.rhythm.start.gains].map((v) => Number(v.toPrecision(2)))) : { turns: TURNS, crawl: CRAWL }[plan.rhythm.how] ?? BOTH);
 
   const far = plan.sound.length ? (plan.sound.length === 1 ? 'eyes.cm()' : 'eyes[0].cm()') : plan.light ? 'light.distance()' : null;
 

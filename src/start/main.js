@@ -5,7 +5,7 @@ import { loadModel } from '../model/storage.js';
 import { openProject } from '../projects/projects.js';
 import { putIcons } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
-import { showMachines, showProjects } from './cards.js';
+import { showAll, showMachines } from './cards.js';
 
 const el = (id) => document.getElementById(id);
 const say = (id, text) => { el(id).textContent = text; el(id).hidden = false; };
@@ -18,7 +18,7 @@ try {
 } catch { /* nothing kept yet */ }
 loadModel().then((model) => { if (model) say('go-model', `Go on with “${openProject().name}”`); }, () => {});
 
-const show = () => Promise.all([showProjects(), showMachines()]);
+const show = () => Promise.all([showAll(), showMachines()]);
 // Links like index.html#projects come here before the cards exist, so jump again
 show().then(() => { if (location.hash) document.querySelector(location.hash)?.scrollIntoView(); }, (error) => console.error(error));
 addEventListener('pageshow', (e) => { if (e.persisted) show(); });

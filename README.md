@@ -133,6 +133,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/model/realPanel.js`, `realTools.js`, `ownTools.js` | The list and the tools on the Model page; “Make a motor” and “Change it” |
 | `src/model/actuatorTools.js`, `makeActuator.js` | “Save as actuator”: which parts belong to it, and the recipe that comes out |
 | `src/model/kitTool.js`, `actuatorKits.js`, `builder.js` | “Make an actuator”: choose a motor and how strong, and a gearbox or lift is built around it |
+| `src/model/flatKit.js`, `src/machine/crawl.js` | A flat drive for robots of 1 or 2 cm; crawling with uneven pushes, and the search for the best ones |
 | `src/model/circleKit.js`, `src/machine/circle.js` | “Coils in a circle”: a motor of your own, and how the page finds out which coil has to be on when |
 | `src/model/magnetKits.js`, `src/machine/driveFacts.js` | “Two coils” in “Make an actuator”: holder, coils, C, springs, crank or ratchet; and what it can do |
 | `src/library/readyMade.js` | Ready-made actuators to start from (only their numbers) |
@@ -183,6 +184,7 @@ that. Opening another one first puts the open one away.
 |---|---|
 | `src/projects/projects.js` | Opens, adds, renames and deletes projects; files; what to do when two tabs are open |
 | `src/start/cards.js` | The cards with pictures on the start page |
+| `src/start/files.js` | “Everything on this device”: delete machines, circuits, own parts and programs, and bring them back |
 | `tools/machines/` | The six machines as short scripts, built with the real modeller. Start here to add one |
 | `tools/machines/programs/` | Their programs, in MicroPython |
 | `public/machines/` | What `node tools/machines/make.mjs` makes of them. Run it again after changing a machine |

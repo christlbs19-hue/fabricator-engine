@@ -232,7 +232,10 @@ export function makeCircuit(sim, wheels, nameOf) {
       if (amps(c) > 3.6) notes.push(`${nameOf(c.id)} takes ${amps(c).toFixed(1)} A at ${rhythm.volts} V. That is more than its driver can give.`);
     });
     // All of them turned round is the same movement, only half a round later
-    if (rhythm.how !== 'turns' && plan.windings.every((w) => w.way < 0)) plan.windings.forEach((w) => { w.way = 1; });
+    if (rhythm.how !== 'turns' && plan.windings.every((w) => w.way < 0)) {
+      plan.windings.forEach((w) => { w.way = 1; });
+      if (rhythm.how === 'crawl') rhythm.back = !rhythm.back; // here it matters which half is the hard one
+    }
     if (rhythm.how === 'hand') rhythm.how = Rhythm.fresh(sim.magnets).how;
     plan.rhythm = { ...rhythm, waves: sim.magnets.circle?.waves, start: sim.magnets.circle && sim.magnets.rhythm.start, power: Math.max(1, Math.min(100, Math.round((100 * rhythm.volts) / (Number(supply) || volts)))) };
   }

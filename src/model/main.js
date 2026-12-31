@@ -862,7 +862,7 @@ function showBar() {
     const cards = realIds().map(partOf);
     const loose = scene.parts.size > 1 && [...scene.parts.values()].some((p) => p.picture.real && !p.of && partOf(p.picture.real).motor);
     return bar.show(isOpen() ? 'open' : 'none', [...(loose || isOpen() ? [] : ['save-actuator']), ...(scene.parts.size ? [] : ['measure', 'test-strength']),
-      ...(cards.some((c) => c.moves) ? [] : ['to-machine']), ...(electronicsFor(realIds()) ? [] : ['add-electronics'])]);
+      ...(cards.some((c) => c.moves || c.coil) ? [] : ['to-machine']), ...(electronicsFor(realIds()) ? [] : ['add-electronics'])]);
   }
   const { parts } = choice;
   const of = chosenActuator();

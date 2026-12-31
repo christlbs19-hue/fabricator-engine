@@ -218,6 +218,12 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   a ratchet tooth by tooth. So holding back is a force of the joint like any other.
 - **Two layouts for a magnet drive** (`magnetKits.js`): a magnet sits between the coils, iron is a longer rod that reaches into both. The
   sizes to start with (`GOOD`) were found by trying in the simulation; a crank needs bigger ones, or it doesn't get going.
+- **Crawling** (`machine/crawl.js`): a short hard push, then a long soft one back; the ground only lets go at the hard one. How fast, and even
+  which way, depends on weight and on the knocks at the ends, so the page searches (coarse, then the best three again for longer).
+- **The flat drive** (`flatKit.js`): the magnet lies *across* its way, in a groove. `glide.js` therefore also knows two parallel flat walls,
+  and the axis of what slides turns with its body, because this one drives over the ground.
+- **Deleting** (`start/files.js`): one list for everything, each line with a way back until the page is left. The open machine can go too:
+  an empty one takes its place first.
 - **A motor of your own** (`machine/circle.js`): the rotor is turned once in steps, only in numbers, to see how hard each coil turns it at every
   angle. From these waves come the poles and the turn of each coil, so coils may be placed and wired in any way. It runs in step with the
   field, like a stepper: no sensor. For magnets that turn on a fixed axis the sums are kept for every degree (`fromRound`), or a tablet is too slow.
@@ -241,6 +247,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Menu:** Model, Circuit, Machine, Robot. Program is linked from the Robot and start pages.
 
 ## Known simplifications
+- Crawling: friction of the ground is one number, the same moving or not. Real speeds can differ a lot, even the direction can.
 - Magnets: iron is ideal up to 2 T and forgets everything; no currents inside metal, so fast switching is a bit too good. Shafts, screws,
   springs and motors don't feel magnets. How hard a knock bounces is a guess. A piece that slides can't tilt or jam in its tube.
 - Only one motor of your own (or one row of coils) per machine is driven by the ready rhythm and program. Coils that belong to something else stay off.

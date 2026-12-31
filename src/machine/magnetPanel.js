@@ -3,7 +3,8 @@
 import { fillChoice } from '../ui/choice.js';
 import { setupSlider } from '../ui/slider.js';
 import { writeSteady } from '../ui/steady.js';
-import { RHYTHMS, rhythmsFor, SPEEDS } from './rhythm.js';
+import { crawlerOf } from './crawl.js';
+import { CRAWL, Rhythm, RHYTHMS, rhythmsFor, SPEEDS } from './rhythm.js';
 
 const el = (id) => document.getElementById(id);
 const tag = (name, more = {}) => Object.assign(document.createElement(name), more);
@@ -16,8 +17,9 @@ export const slowness = (choice, tempo) => (choice !== 'follow' ? Number(choice)
 export const forceText = (f) => (f < 0.0995 ? `${(f * 1000).toFixed(f < 0.00995 ? 2 : 1)} mN` : `${f.toFixed(f < 9.95 ? 2 : 1)} N`);
 
 export class MagnetPanel {
-  constructor({ settings, save, scene, onUse }) {
-    Object.assign(this, { settings, save, scene, onUse, magnets: null });
+  /** free(): let the machine stand free, or it can't crawl. That builds it again. */
+  constructor({ settings, save, scene, onUse, free }) {
+    Object.assign(this, { settings, save, scene, onUse, free, magnets: null });
     // Fingers can't choose 97 of 1000, so the slider counts in steps that grow
     const [low, high] = SPEEDS.map(Math.log);
     this.speedAt = (s) => { const v = Math.exp(low + (s / 100) * (high - low)); return v < 20 ? Math.round(v) : v < 200 ? Math.round(v / 5) * 5 : Math.round(v / 20) * 20; };
@@ -25,7 +27,8 @@ export class MagnetPanel {
     this.speed = el('rhythm-speed');
     this.speed.addEventListener('input', () => { this.rhythm.speed = this.speedAt(Number(this.speed.value)); this.changed(); });
     this.share = setupSlider('rhythm-share', { min: 0.1, max: 1, step: 0.05 }, { unit: '%', scale: 100 }, 1, (v) => { this.rhythm.share = v; this.changed(); });
-    this.volts = setupSlider('rhythm-volts', { min: 0.1, max: 24, step: 0.1 }, { unit: 'V', digits: 1 }, 3, (v) => { this.rhythm.volts = v; this.changed(); });
+    this.soft = setupSlider('rhythm-soft', { min: 0.1, max: 0.9, step: 0.05 }, { unit: '%', scale: 100 }, CRAWL.soft, (v) => { this.rhythm.soft = v; this.changed(); });
+    this.volts = setupSlider('rhythm-volts', { min: 0.02, max: 24, step: 0.01 }, { unit: 'V', digits: (v) => (v < 0.995 ? 2 : 1) }, 3, (v) => { this.rhythm.volts = v < 0.995 ? v : Math.round(v * 10) / 10; this.changed(); });
     fillChoice(el('slow'), 'slow-choice', [['follow', 'So you can follow'], ['10', '10 × slower'], ['1', 'Real time']], String(settings.slow), (v) => { settings.slow = v; this.save(); });
     el('see-arrows').addEventListener('click', () => { this.arrows = !this.arrows; this.showButtons(); });
     el('see-inside').addEventListener('click', () => { this.inside = !this.inside; this.showButtons(); });
@@ -35,9 +38,11 @@ export class MagnetPanel {
   get rhythm() { return this.settings.rhythm; }
 
   show(sim, names) {
-    this.sim = sim;
+    Object.assign(this, { sim, names });
     this.magnets = sim.magnets?.coils.length || sim.magnets?.sliders.length ? sim.magnets : null;
     el('magnets').hidden = !this.magnets;
+    this.crawler = this.magnets && crawlerOf(sim);
+    this.crawled = null;
     if (!this.magnets) return;
     const { coils } = this.magnets;
     el('rhythm-box').hidden = !coils.length;
@@ -66,9 +71,15 @@ export class MagnetPanel {
     el('coils').replaceChildren(...this.rows.map((r) => r.row));
     if (coils.length) {
       const cool = Math.min(...coils.map(({ coil: { spec } }) => spec.mostAmps * spec.ohms));
-      el('rhythm-volts').max = Math.min(24, Math.max(3, Math.ceil(6 * cool), Math.ceil(this.rhythm.volts))); // enough to cook them, but not much further
+      el('rhythm-volts').max = Math.min(24, Math.max(1, Math.ceil(6 * cool), Math.ceil(this.rhythm.volts))); // enough to cook them, but not much further
       el('rhythm-how').replaceChildren();
-      fillChoice(el('rhythm-how'), 'rhythm-choice', rhythmsFor(this.magnets).map((k) => [k, RHYTHMS[k]]), this.rhythm.how, (v) => { this.rhythm.how = v; this.changed(); });
+      fillChoice(el('rhythm-how'), 'rhythm-choice', rhythmsFor(this.magnets).map((k) => [k, RHYTHMS[k]]), this.rhythm.how, (v) => {
+        Object.assign(this.rhythm, Rhythm.change(this.magnets, this.rhythm, v));
+        // So slowly that you can follow the coils, you would never see it get anywhere
+        if (v === 'crawl' && this.settings.slow === 'follow') { this.settings.slow = '1'; el('slow').querySelector('input[value="1"]').checked = true; }
+        this.changed();
+        if (v === 'crawl' && this.sim.assembled.stand !== 'free') this.free();
+      });
       el('legend-force').textContent = this.magnets.circle ? 'What turns each magnet' : 'All force on the piece that moves';
       el('legend-each').hidden = Boolean(this.magnets.circle);
       el('rhythm-back').replaceChildren();
@@ -100,13 +111,19 @@ export class MagnetPanel {
     this.speed.style.setProperty('--filled', this.stepOf(speed) / 100);
     const { circle } = this.magnets;
     const around = how === 'circle' && circle;
-    el('rhythm-back').hidden = !around;
+    const crawls = how === 'crawl';
+    el('rhythm-back').hidden = !around && !crawls;
+    el('rhythm-back').setAttribute('aria-label', crawls ? 'Which way it crawls' : 'Which way it turns');
+    el('rhythm-soft-row').hidden = !crawls;
+    el('rhythm-share-name').textContent = crawls ? 'The hard push: so much of a round' : 'On for so much of its turn';
+    this.soft.set(this.rhythm.soft ?? CRAWL.soft);
     el('rhythm-speed-value').textContent = around ? `${speed} rounds: ${Number((speed / circle.waves).toPrecision(3))} turns per second` : `${speed} times per second`;
     this.share.set(share);
     this.volts.set(volts);
     el('rhythm-why').textContent = {
       both: 'All coils are on together, then all of them change their poles. One pulls the magnet while the other pushes it.',
       turns: 'One coil after the other. Iron has no poles of its own, so a coil can only pull it.',
+      crawl: 'A short hard push one way, then a long soft one back. The ground only lets go at the hard one, so the machine crawls. It has to be light. Below, “Fastest crawling” finds the best pushes for yours.',
       circle: 'The coils change one after the other, so that their poles run around, and the magnets run after them. It starts slowly by itself. Too fast, or too heavy, and it can’t follow.',
       hand: 'A slider for each coil. Below 0 the current runs the other way, and the poles change.',
     }[how];
@@ -150,6 +167,22 @@ export class MagnetPanel {
     said.dataset.state = late ? 'careful' : 'good';
   }
 
+  /** How fast it crawls, and where to. */
+  crawling(said) {
+    const { time } = this.sim;
+    const far = this.crawler.look();
+    const from = this.crawled;
+    // In slow motion nobody wants to wait for a long look
+    const look = String(this.settings.slow) === '1' ? 0.5 : 4 / this.rhythm.speed;
+    if (!from || time < from.time) { this.crawler.reset(); this.crawled = { time, far: 0, speed: null }; } else if (time - from.time > look) this.crawled = { time, far, speed: (far - from.far) / (time - from.time) };
+    const { speed } = this.crawled;
+    said.hidden = false;
+    const mm = Math.abs(speed ?? 0) * 1000;
+    const text = speed === null ? 'It starts …' : mm < 0.3 ? 'It stays where it is. Make it lighter, give it more voltage, or look for better pushes below.' : `It crawls ${mm.toFixed(mm < 9.95 ? 1 : 0)} mm per second, towards ${this.names.get(this.crawler.towards(Math.sign(speed)).id)}.`;
+    if (said.textContent !== text) said.textContent = text;
+    said.dataset.state = speed === null || mm >= 0.3 ? 'good' : 'careful';
+  }
+
   live() {
     if (!this.magnets) return;
     const { coils, sliders } = this.magnets;
@@ -162,6 +195,7 @@ export class MagnetPanel {
     });
     const said = el('swing');
     if (this.magnets.circle) { this.turning(said); return; }
+    if (this.crawler && this.magnets.rhythm?.settings.how === 'crawl') { this.crawling(said); return; }
     const s = sliders.find((x) => x.thing && x.swing.last) ?? null;
     said.hidden = !s;
     if (!s) return;

@@ -2,6 +2,7 @@
 //
 // Everything else that sits in a slightly wider hole turns in it, like an axle. But a magnet between two
 // coils is there to move along. In a pocket that is just as deep as the magnet it is glued.
+// A flat magnet can also slide sideways, in a groove that is a bit wider: see groove().
 // Lengths in mm.
 
 import { add, cross, dot, sub, unit } from '../model/vec.js';
@@ -11,6 +12,7 @@ import { pinInHole } from './touch.js';
 
 const LOOSE = 0.1;   // the hole must be this much wider, or it is pressed in
 const POCKET = 0.5;  // a hole that is not longer than this beyond the magnet is a pocket for it
+const WIDEST = 1;    // a groove that is wider than this doesn't guide any more
 const KEEPS = 1;     // so much of it always stays in the hole: further out it would fall
 
 /** Does a (a magnet or iron) slide along b? The joint, or null: { axis, at, range, glides, why }. */
@@ -19,7 +21,8 @@ export function glide(a, b) {
   const inside = pinInHole(a, b);
   const around = inside ? null : pinInHole(b, a); // a ring on a rod
   const fit = inside ?? around;
-  if (!fit || fit.space < LOOSE) return null;
+  if (!fit) return groove(a, b);
+  if (fit.space < LOOSE) return null;
   const { round } = a.card;
   const { axis } = fit;
   const low = dot(sub(a.place.at, fit.at), axis);
@@ -32,6 +35,49 @@ export function glide(a, b) {
   const keep = Math.min(KEEPS, round.length / 4, (line[1] - line[0]) / 4);
   const free = [line[0] + keep - mine[1], line[1] - keep - mine[0]]; // as far as it stays in the hole
   return { axis, at: fit.at, range: [Math.max(free[0], -blind[0]), Math.min(free[1], blind[1])], glides: a, why: 'It is a bit smaller than its hole, so it slides.' };
+}
+
+/** A flat magnet that lies in a groove: walls on two sides, a floor, and room to go along it. */
+function groove(a, b) {
+  const { round } = a.card;
+  const [r, z] = [round.d / 2, a.place.z];
+  const middle = spotOf(a.place, [0, 0, round.length / 2]);
+  if (!b.mesh || middle.some((v, i) => v < b.box.min[i] || v > b.box.max[i])) return null;
+  let best = null;
+  const tried = [];
+  for (const { kind, normal } of b.faces) {
+    if (kind !== 'flat' || Math.abs(dot(normal, z)) > 0.01 || tried.some((n) => Math.abs(dot(n, normal)) > 0.999)) continue;
+    tried.push(normal);
+    const axis = cross(z, normal);
+    const [back, front] = [-1, 1].map((way) => hits(b.mesh, middle, normal.map((v) => v * way)));
+    const space = back + front - 2 * r;
+    if (!(space >= LOOSE - 1e-6 && space <= WIDEST) || Math.min(back, front) < r - 0.01) continue;
+    // As far as both walls go with it, or until it hits the end
+    const guided = (x) => [-1, 1].every((way) => hits(b.mesh, add(middle, axis, x), normal.map((v) => v * way)) < r + WIDEST);
+    const [low, high] = [-1, 1].map((way) => {
+      const wall = sideWall(b, a, axis, way);
+      let far = 0;
+      while (far < Math.min(wall, 300) && guided(way * (far + 0.25))) far += 0.25;
+      return far + 0.25 > wall ? wall : far;
+    });
+    const held = [-1, 1].some((way) => hits(b.mesh, add(middle, normal, 0.7 * r), z.map((v) => v * way)) < round.length / 2 + WIDEST);
+    if (held && low + high > POCKET && low + high > (best?.range[1] ?? 0) - (best?.range[0] ?? 0)) best = { axis, at: middle, range: [-low, high], glides: a, why: 'Its groove is a bit wider, so it slides along it.' };
+  }
+  return best;
+}
+
+/** How far a flat magnet can go sideways until its rim hits b. */
+function sideWall(b, a, axis, way) {
+  if (!b.mesh) return Infinity; // beside a coil or another magnet: bumping decides
+  const { round } = a.card;
+  const [r, z] = [round.d / 2, a.place.z];
+  const [middle, across, dir] = [spotOf(a.place, [0, 0, round.length / 2]), cross(z, axis), axis.map((x) => x * way)];
+  let near = Infinity;
+  for (const w of [-0.85, -0.5, 0, 0.5, 0.85]) for (const h of [-0.4, 0, 0.4]) {
+    const from = middle.map((v, i) => v + across[i] * w * r + dir[i] * (r * Math.sqrt(1 - w * w) - 0.02) + z[i] * h * round.length);
+    near = Math.min(near, hits(b.mesh, from, dir));
+  }
+  return Math.max(0, near - 0.02);
 }
 
 /** From where to where the hole (or rod) goes, seen from the middle of the fit. */
@@ -68,6 +114,7 @@ export function stopsAt(j, groups, rootOf) {
 
 /** How far a can go this way until it hits b: the bottom of its hole, a collar, or another part. */
 function wallAt(b, a, axis, way) {
+  if (Math.abs(dot(a.place.z, axis)) < 0.5) return sideWall(b, a, axis, way);
   const { magnet, iron, round } = a.card;
   const hole = (magnet ?? iron).hole / 2;
   const middle = spotOf(a.place, [0, 0, round.length / 2]);

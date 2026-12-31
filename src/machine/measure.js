@@ -7,6 +7,7 @@
 import { otherKinds } from '../library/magnetics.js';
 import { partOf } from '../library/catalogue.js';
 import { MachineSim } from './machineSim.js';
+import { crawlerOf, searchCrawl } from './crawl.js';
 import { Rhythm } from './rhythm.js';
 
 const SETTLE = [0.05, 0.6];  // s: at least and at most, until it repeats itself
@@ -22,6 +23,7 @@ export const GOALS = {
   far: { name: 'Longest way', about: 'How far it goes to and fro. Of all that go equally far, the fastest.', score: (m) => m.far },
   shake: { name: 'Strongest shaking', about: 'How hard the piece in the middle shakes everything else.', score: (m) => m.shake },
   spin: { name: 'Fastest turning', about: 'How fast it turns the shaft.', score: (m) => Math.abs(m.spin) },
+  crawl: { name: 'Fastest crawling', about: 'How far it gets over the ground in a second. For a machine that stands free.', score: (m) => Math.abs(m.crawl ?? 0) },
   thrifty: { name: 'Least power', about: 'The longest way in a second for each watt.', score: (m) => (m.far * m.speed) / Math.max(1e-6, m.watts) },
 };
 
@@ -44,10 +46,12 @@ const turners = (sim) => sim.joints.filter((j) => j.joint.kind === 'turns' && !j
 /**
  * Runs a machine that is there until it repeats itself, then looks at a few rounds. Returns
  *   far m, fast m/s, most and mean N on the piece in the middle, shake N, spin turns/s,
+ * crawls: s that count for something that crawls. Its steps are never quite alike, so it needs more of them.
+ *   crawl m/s over the ground if it stands free, or null,
  *   coils: [{ amps, watts, share of what it can take for long }], watts, hot: the largest share,
  *   curve: m, its place over one round
  */
-export function* trying(sim) {
+export function* trying(sim, { crawls = 0.6 } = {}) {
   sim.reset();
   const { magnets } = sim;
   const { speed, how } = magnets.rhythm.settings;
@@ -55,6 +59,7 @@ export function* trying(sim) {
   const round = how === 'hand' ? 0.1 : 1 / speed;
   const place = () => (slider ? sim.data.qpos[slider.at] : 0);
   const spins = turners(sim);
+  const crawler = how === 'hand' ? null : crawlerOf(sim);
   const settle = SETTLE[1] + (magnets.circle && how === 'circle' ? Math.min(3, speed / magnets.rhythm.start.gains) : 0); // it has to get going first
   const whole = settle + LOOK * round;
   const go = function* (seconds, look) {
@@ -75,9 +80,10 @@ export function* trying(sim) {
     before = [low, high];
     if (alike && sim.time > SETTLE[0] && !spins.length) break;
   }
-  const rounds = Math.max(LOOK, Math.ceil(0.02 / round)) * (spins.length ? 3 : 1);
+  const rounds = Math.max(LOOK, Math.ceil((crawler && how === 'crawl' ? crawls : 0.02) / round)) * (spins.length ? 3 : 1);
   const long = rounds * round;
   const begin = sim.time;
+  crawler?.reset();
   const angles = spins.map((j) => sim.data.qpos[j.at]);
   const heat = magnets.coils.map(() => 0);
   const [curve, times] = [Array(POINTS).fill(0), Array(POINTS).fill(0)];
@@ -109,7 +115,7 @@ export function* trying(sim) {
   const way = slider ? Math.sign(slider.axis.find((v) => Math.abs(v) > 0.5) ?? 1) : 1;
   let last = 0;
   return {
-    speed: how === 'hand' ? 0 : speed, far, fast, most, mean, spin, coils,
+    speed: how === 'hand' ? 0 : speed, far, fast, most, mean, spin, crawl: crawler ? crawler.look() / long : null, coils,
     // As much as if it went smoothly to and fro; the knocks at its ends come on top
     shake: mass * (2 * Math.PI * (how === 'hand' ? 0 : speed)) ** 2 * (far / 2),
     watts: coils.reduce((s, c) => s + c.watts, 0), hot: Math.max(...coils.map((c) => c.share)),
@@ -127,7 +133,7 @@ export function* measuring(mujoco, record, settings, rhythm, twin = false) {
     if (twin) used.how = Rhythm.fresh(sim.magnets).how; // iron takes turns, a magnet is pulled and pushed
     const specs = sim.magnets.coils.map((c) => c.coil.spec);
     const result = yield* trying(sim);
-    return result && { kind, coils: `${specs.length} × ${specs[0].turns} turns${specs[0].core ? ', iron core' : ''}`, rhythm: { how: used.how, speed: used.speed, share: used.share, volts: used.volts }, result };
+    return result && { kind, coils: `${specs.length} × ${specs[0].turns} turns${specs[0].core ? ', iron core' : ''}`, rhythm: { how: used.how, speed: used.speed, share: used.share, volts: used.volts, ...(used.how === 'crawl' && { soft: used.soft, back: Boolean(used.back) }) }, result };
   } finally { sim.delete(); }
 }
 
@@ -136,6 +142,7 @@ export function* searching(mujoco, record, settings, goal) {
   const start = settings.rhythm;
   const sim = new MachineSim(mujoco, record, copyOf(settings, start));
   const { score } = GOALS[goal];
+  if (goal === 'crawl') { try { return yield* searchCrawl(sim, trying); } finally { sim.delete(); } }
   const tried = [];
   const worth = (t) => (t.result.hot > 1.02 ? 0.001 : 1) * score(t.result); // too hot only if nothing else works
   const best = () => {

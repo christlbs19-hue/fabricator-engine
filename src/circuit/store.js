@@ -84,6 +84,18 @@ export function keepChange(circuit) {
 export const keptCircuits = () => Object.entries(readSafely(ALL) ?? {}).map(([name, c]) => ({ name, count: c.parts?.length ?? 0, when: c.when })).sort((a, b) => b.when - a.when);
 export const openKept = (name) => readCircuit((readSafely(ALL) ?? {})[name]);
 export function forget(name) { const all = readSafely(ALL) ?? {}; delete all[name]; write(ALL, all); }
+/** The same, also if it is the open one. Gives a function that brings it back. */
+export function takeAway(name) {
+  const [kept, now] = [(readSafely(ALL) ?? {})[name], readSafely(NOW)];
+  const open = now?.name === name;
+  forget(name);
+  if (open) localStorage.removeItem(NOW);
+  return () => {
+    const fine = !kept || write(ALL, { ...readSafely(ALL), [name]: kept });
+    if (open && !localStorage.getItem(NOW)) write(NOW, now); // unless you began another one meanwhile
+    return fine;
+  };
+}
 export function freshName(wanted) {
   const all = readSafely(ALL) ?? {};
   let name = wanted;
