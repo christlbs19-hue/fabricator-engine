@@ -41,8 +41,9 @@ export class MachineSim {
   build() {
     const { mj, assembled, settings } = this;
     const steppers = assembled.joints.some((j) => j.own?.motor?.type === 'stepper');
-    const small = hasMagnets(assembled.pieces); // magnets that knock against something need short steps
-    const options = { ...settings, covers: this.covers, step: small ? 0.0001 : steppers ? 0.0005 : 0.001, small };
+    const small = hasMagnets(assembled.pieces); // magnetic, and light
+    const knocks = small && assembled.joints.some((j) => j.glides || j.kind === 'slides');
+    const options = { ...settings, covers: this.covers, step: knocks ? 0.0001 : small ? 0.0002 : steppers ? 0.0005 : 0.001, small };
     let built = buildMachine(assembled, options);
     let model = mj.MjModel.from_xml_string(built.xml);
     let data = new mj.MjData(model);
@@ -67,6 +68,7 @@ export class MachineSim {
     this.rubbing = built.couplings.map((c, i) => c.rubs && { tendon: id(T.mjOBJ_TENDON, `rub${i}`), row: row + i, by: c.rubs.by, force: 0, coupling: c }).filter(Boolean);
     this.oneways = this.joints.filter((j) => j.joint.oneway).map((j) => ({ ...j, ...j.joint.oneway }));
     this.springs = assembled.springs.map((joint, i) => ({ joint, tendon: id(T.mjOBJ_TENDON, `spring${i}`) }));
+    mj.mj_forward(model, data); // the magnets want to know where they are
     this.magnets = small ? new MachineMagnets(this) : null;
     this.weight = Array.from(this.bodies.values(), (b) => model.body_mass[b]).reduce((a, b) => a + b, 0) * 9.81;
     this.baseGrip = Array.from(model.geom_friction);
@@ -199,6 +201,13 @@ export class MachineSim {
   pointOf(body, [x, y, z]) {
     const { xpos, xmat } = this.data;
     return [0, 1, 2].map((i) => xpos[3 * body + i] + xmat[9 * body + 3 * i] * x + xmat[9 * body + 3 * i + 1] * y + xmat[9 * body + 3 * i + 2] * z);
+  }
+
+  /** The other way round: where a point of the room is in a body. */
+  spotIn(body, p) {
+    const { xpos, xmat } = this.data;
+    const d = p.map((v, i) => v - xpos[3 * body + i]);
+    return [0, 1, 2].map((k) => xmat[9 * body + k] * d[0] + xmat[9 * body + 3 + k] * d[1] + xmat[9 * body + 6 + k] * d[2]);
   }
 
   /** How a body moves at a point of the room: { speed (m/s), turning (rad/s) }. */

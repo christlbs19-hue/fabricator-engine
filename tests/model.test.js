@@ -431,6 +431,21 @@ test('pattern: whole parts in a row, a grid and a circle', () => {
   assert.equal(ring.parts.length, 1);
 });
 
+test('pattern: magnets in a circle with their poles by turns', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'real', real: 'magnet-6x3x0x42x0', place: { at: [14, 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] } });
+  const pattern = { kind: 'circle', axis: 'z', count: 4, centre: [0, 0, 0] };
+  const poles = () => m.parts.map((p) => Number(p.real.at(-1)));
+  m.commit({ type: 'pattern', parts: [m.parts[0].id], pattern: { ...pattern, turns: true } });
+  assert.deepEqual(poles(), [0, 1, 0, 1]);
+  m.undo();
+  m.commit({ type: 'pattern', parts: [m.parts[0].id], pattern });
+  assert.deepEqual(poles(), [0, 0, 0, 0]);
+  m.undo();
+  m.commit({ type: 'pattern', parts: [m.parts[0].id], pattern: { kind: 'grid', countX: 2, countY: 2, apartX: 10, apartY: 10, turns: true } });
+  assert.deepEqual(poles(), [0, 1, 1, 0]);
+});
+
 test('shell: walls of the right thickness, and a clear message if they do not fit', () => {
   const m = plate();
   const top = () => face(m, 1, looks(0, 0, 1)).id;

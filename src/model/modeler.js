@@ -20,6 +20,7 @@ import { roundAgain, squareOff, tilt } from './unround.js';
 import { isRoundWall, outerWalls, tiltRoundWall } from './walls.js';
 import { partPlaces, PatternError } from './pattern.js';
 import { atPlace, fitShape, placedSolid, roomFor } from '../library/fitShape.js';
+import { otherKinds } from '../library/magnetics.js';
 import { hasPicture, partOf, solidsOf } from '../library/catalogue.js';
 import { learn, specsOf } from '../library/own.js';
 import { swapPlace } from '../library/swap.js';
@@ -666,7 +667,9 @@ export class Modeler {
   /** Copies in a row, a grid or a circle (see pattern.js). */
   do_pattern({ parts: ids, pattern, along = [], room }) {
     const chosen = [...ids, ...along].map((id) => this.part(id));
-    const made = partPlaces(pattern).flatMap(({ move, angle }) => this.copiesOf(chosen, move
+    // turns: the poles of every second magnet lie the other way round, as a motor needs them
+    const turned = (p) => { const flip = p.real && !p.of && otherKinds(partOf(p.real)).flip; return flip ? { ...p, real: flip.id } : p; };
+    const made = partPlaces(pattern).flatMap(({ move, angle, odd }) => this.copiesOf(odd && pattern.turns ? chosen.map(turned) : chosen, move
       ? { shape: (s) => s.translate(...move), place: (p) => shifted(p, move) }
       : { shape: (s) => s.rotate(angle, pattern.centre, AXES[pattern.axis]), place: (p) => spun(p, AXES[pattern.axis], angle, pattern.centre) }));
     if (!made.length) return { parts: this.parts };

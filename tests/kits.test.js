@@ -11,7 +11,7 @@ import { analyse, strengthOf } from '../src/machine/actuatorFacts.js';
 import { MachineSim } from '../src/machine/machineSim.js';
 import { buildKit, kitMotor, planetTeeth } from '../src/model/actuatorKits.js';
 import { kitTool, START } from '../src/model/kitTool.js';
-import { lookInside, makeActuator } from '../src/model/makeActuator.js';
+import { listOf, lookInside, makeActuator } from '../src/model/makeActuator.js';
 import { placeTool } from '../src/model/realTools.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
 import { Builder } from './machineHelp.js';
@@ -209,4 +209,21 @@ test('a stepper with a heavy arm: it speeds up bit by bit and keeps its steps', 
   sim.advance(0.3);
   assert.ok(skipped() > 1, 'then it does skip');
   sim.delete();
+});
+
+test('saving: every part keeps its own shape, whichever part was tapped first', () => {
+  const b = new Builder();
+  b.name(b.plate(30, 20, 4), 'Plate');
+  b.real('shaft-5x40', { ...HERE, at: [0, 0, 4] });
+  b.name(b.round(12, 3, [0, 0, 30]), 'Disc');
+  const ids = b.m.parts.map((p) => p.id);
+  const sizes = [ids, [ids[1], ids[2], ids[0]]].map((order) => {
+    const { spec } = makeActuator({ name: 'Order', parts: listOf(b.m, order), shapes: b.m.pack(order, HERE), place: HERE });
+    learn([spec]);
+    const m = new Builder().m;
+    m.commit({ type: 'real', real: spec.id, place: HERE });
+    return Object.fromEntries(m.parts.map((p) => { const { min, max } = m.describe(p); return [p.name, max.map((v, i) => Math.round(v - min[i]))]; }));
+  });
+  assert.deepEqual(sizes[0].Plate, [30, 20, 4]);
+  assert.deepEqual(sizes[1], sizes[0]);
 });

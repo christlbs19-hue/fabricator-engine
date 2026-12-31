@@ -55,7 +55,8 @@ export function* trying(sim) {
   const round = how === 'hand' ? 0.1 : 1 / speed;
   const place = () => (slider ? sim.data.qpos[slider.at] : 0);
   const spins = turners(sim);
-  const whole = SETTLE[1] + LOOK * round;
+  const settle = SETTLE[1] + (magnets.circle && how === 'circle' ? Math.min(3, speed / magnets.rhythm.start.gains) : 0); // it has to get going first
+  const whole = settle + LOOK * round;
   const go = function* (seconds, look) {
     const end = sim.time + seconds;
     while (sim.time < end - 1e-7) {
@@ -66,7 +67,7 @@ export function* trying(sim) {
   };
   // Until two rounds after each other are alike
   let before = null;
-  while (sim.time < SETTLE[1] || sim.time < 2 * round) {
+  while (sim.time < settle || sim.time < 2 * round) {
     let [low, high] = [Infinity, -Infinity];
     yield* go(Math.max(round, 0.01), () => { const x = place(); low = Math.min(low, x); high = Math.max(high, x); });
     if (sim.lost) return null;

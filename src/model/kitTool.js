@@ -6,24 +6,26 @@ import { partOf } from '../library/catalogue.js';
 import { putOn } from '../library/place.js';
 import { WIRES } from '../library/magnetics.js';
 import { specOf } from '../library/own.js';
+import { GOOD_CIRCLE, magnetsFor } from './circleKit.js';
 import { goodFor, OUTPUTS } from './magnetKits.js';
 
-export const KINDS = [['planetary', 'Planetary'], ['pair', 'Two gears'], ['screw', 'Threaded rod'], ['magnets', 'Two coils']];
+export const KINDS = [['planetary', 'Planetary'], ['pair', 'Two gears'], ['screw', 'Threaded rod'], ['magnets', 'Two coils'], ['circle', 'Coils in a circle']];
 const ABOUT = {
   planetary: 'Three gears run around a small one: a lot stronger in little space, and it comes out in the middle. For arms and legs.',
   pair: 'A small gear turns a big one: easy to see and easy to print. It comes out next to the motor.',
   screw: 'The motor turns a threaded rod, and a table slides along it. For lifts and everything that pushes straight.',
   magnets: 'No motor: coil A and coil B move the piece C between them to and fro. That shaking can push a rod or turn a shaft.',
+  circle: 'A motor of your own: the coils stand in a circle, and a disc with magnets turns above them. Flat and quiet, and it turns at exactly the speed you ask for.',
 };
-export const START = { kind: 'planetary', motor: 'stepper-17', times: 5, size: 1, width: 6, disc: true, closed: true, lead: 8, travel: 80, middle: 'magnet', out: 'none', tempo: 50, ...goodFor({ middle: 'magnet', out: 'none' }) };
+export const START = { kind: 'planetary', motor: 'stepper-17', times: 5, size: 1, width: 6, disc: true, closed: true, lead: 8, travel: 80, middle: 'magnet', out: 'none', tempo: 50, ...goodFor({ middle: 'magnet', out: 'none' }), coils: GOOD_CIRCLE.coils, magnets: GOOD_CIRCLE.magnets };
 // Only these numbers belong to a kind; the others would only make two equal ones look different
-const USES = { magnets: ['middle', 'out', 'd', 'gap', 'turns', 'wire', 'core', 'springs', 'tempo'], screw: ['motor', 'lead', 'travel'], gears: ['motor', 'times', 'size', 'width', 'disc', 'closed'] };
+const USES = { circle: ['d', 'turns', 'wire', 'coils', 'magnets'], magnets: ['middle', 'out', 'd', 'gap', 'turns', 'wire', 'core', 'springs', 'tempo'], screw: ['motor', 'lead', 'travel'], gears: ['motor', 'times', 'size', 'width', 'disc', 'closed'] };
 const CALLED = { none: 'Shaker', rod: 'Pusher', crank: 'Coil motor', steps: 'Step drive' };
 const LIMITS = { planetary: [3, 8], pair: [1, 6] }; // how many times stronger
 const number = (key, label, unit, min, max, step = 1) => ({ key, label, unit, min, max, step });
 const WAIT = 350; // ms: build when the finger rests, not for every number in between
 
-const nameFor = ({ kind, times, travel, out, middle }) => (kind === 'magnets' ? `${CALLED[out]}, ${middle}` : kind === 'planetary' ? `Gearbox ${times}:1` : kind === 'pair' ? `Two gears ${times}:1` : `Lift ${travel} mm`);
+const nameFor = ({ kind, times, travel, out, middle, coils }) => (kind === 'circle' ? `Motor, ${coils} coils` : kind === 'magnets' ? `${CALLED[out]}, ${middle}` : kind === 'planetary' ? `Gearbox ${times}:1` : kind === 'pair' ? `Two gears ${times}:1` : `Lift ${travel} mm`);
 
 /**
  * motors: [[id, name]] to choose from. free: where a new one appears. values: to start with others.
@@ -69,6 +71,13 @@ export function kitTool({ motors, free, values = {}, change = null, taken, build
         ...(['none', 'rod'].includes(out) ? [{ key: 'springs', label: 'Springs on both sides of C', options: [[false, 'No'], [true, 'Yes']] }] : []),
         ...(springs ? [number('tempo', 'With them it swings, per second', '', 5, 300, 5)] : []),
       ];
+      const circle = kind === 'circle' && [
+        { key: 'coils', label: 'Coils', options: [3, 4, 6].map((n) => [n, String(n)]) },
+        { key: 'magnets', label: 'Magnets: more is slower and stronger', options: magnetsFor(this.values.coils).map((n) => [n, String(n)]) },
+        number('d', 'Each magnet is wide', 'mm', 3, 20, 0.5),
+        number('turns', 'Turns of each coil', '', 20, 2000, 20),
+        { key: 'wire', label: 'Wire, in mm', options: WIRES.filter((w) => w >= 0.05 && w <= 0.4).map((w) => [w, String(w)]) },
+      ];
       const gears = [
         ...(LIMITS[kind] ? [number('times', 'Times stronger, and slower', '', ...LIMITS[kind], kind === 'pair' ? 0.5 : 1)] : []),
         { key: 'disc', label: 'What comes out', options: [[true, 'A disc with holes'], [false, 'A shaft']] },
@@ -77,8 +86,8 @@ export function kitTool({ motors, free, values = {}, change = null, taken, build
         number('size', 'Size of the teeth', 'mm', 1, 2, 0.25),
       ];
       return [
-        ...(coils || [{ key: 'motor', label: 'Motor', options: motors }]),
-        ...(coils ? [] : kind === 'screw' ? [
+        ...(coils || circle || [{ key: 'motor', label: 'Motor', options: motors }]),
+        ...(coils || circle ? [] : kind === 'screw' ? [
           { key: 'lead', label: 'One turn moves it', options: [[2, '2 mm: strong'], [4, '4 mm'], [8, '8 mm: fast']] },
           number('travel', 'How far it can go', 'mm', 20, 300, 10),
         ] : gears),
@@ -96,9 +105,11 @@ export function kitTool({ motors, free, values = {}, change = null, taken, build
         return;
       }
       if (LIMITS[v.kind]) v.times = Math.min(LIMITS[v.kind][1], Math.max(LIMITS[v.kind][0], v.kind === 'planetary' ? Math.round(v.times) : v.times));
+      if (key === 'coils' && !magnetsFor(v.coils).includes(v.magnets)) v.magnets = magnetsFor(v.coils).reduce((a, b) => (Math.abs(b - v.magnets) < Math.abs(a - v.magnets) ? b : a));
       if (!typed) v.name = freshName(nameFor(v));
       if (key === 'middle' || key === 'out') Object.assign(v, goodFor(v)); // sizes that surely work
-      if (['kind', 'middle', 'out'].includes(key)) this.fit = true;
+      if (key === 'kind') Object.assign(v, v.kind === 'circle' ? GOOD_CIRCLE : v.kind === 'magnets' ? goodFor(v) : {});
+      if (['kind', 'middle', 'out', 'coils', 'magnets'].includes(key)) this.fit = true;
       this.make();
     },
     /** Builds it as soon as the numbers rest. */

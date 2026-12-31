@@ -8,7 +8,7 @@ import { buildKit } from './actuatorKits.js';
 import { HERE } from '../library/place.js';
 import { nameOf } from './stepNames.js';
 import { learn } from '../library/own.js';
-import { factsAbout, lookInside, makeActuator, middleOf } from './makeActuator.js';
+import { factsAbout, listOf, lookInside, makeActuator, middleOf } from './makeActuator.js';
 
 const ready = loadCad().then((cad) => new Modeler(cad));
 let onScreen = new Map(); // part id → the shape the page already has
@@ -29,10 +29,6 @@ function news(modeler, select) {
   const last = (list) => list.length > 0 && { name: nameOf(list.at(-1).what), id: list.at(-1).what.id };
   return { parts, select, undo: last(modeler.past), redo: last(modeler.future) };
 }
-
-/** What makeActuator.js wants to know about parts. */
-const listOf = (m, ids = m.parts.map((p) => p.id)) => m.parts.filter((p) => ids.includes(p.id))
-  .map((p) => ({ ...m.describe(p), id: p.id, name: p.name, on: p.on, room: p.room, was: p.was ?? p.of }));
 
 const ANSWERS = {
   commit(m, { step, id }) {

@@ -209,6 +209,7 @@ export function makeCircuit(sim, wheels, nameOf) {
     const feed = supply === null ? `${bt}.+` : supply === '5' ? five : fiveVolts(supply);
     let chip = null;
     const row = [...own].sort((a, b) => a.turn - b.turn);
+    const turnOf = (c) => { const { circle, coils: all } = sim.magnets; return circle ? Number(((((circle.coils[all.indexOf(c)].phase / 2 / Math.PI) % 1) + 1) % 1).toFixed(3)) : 0; };
     row.forEach((c, k) => {
       const pins = free.shift();
       if (!pins) { left(nameOf(c.id)); return; }
@@ -227,13 +228,13 @@ export function makeCircuit(sim, wheels, nameOf) {
       const ends = rhythm.swapped[c.id] ? ['2', '1'] : ['1', '2'];
       wire(`${chip}.${side}OUT1`, `${id}.${ends[0]}`);
       wire(`${chip}.${side}OUT2`, `${id}.${ends[1]}`);
-      plan.windings.push({ name: nameOf(c.id), pins, way: rhythm.how === 'turns' ? c.pulls : c.way });
+      plan.windings.push({ name: nameOf(c.id), pins, way: rhythm.how === 'circle' ? 1 : rhythm.how === 'turns' ? c.pulls : c.way, turn: turnOf(c) });
       if (amps(c) > 3.6) notes.push(`${nameOf(c.id)} takes ${amps(c).toFixed(1)} A at ${rhythm.volts} V. That is more than its driver can give.`);
     });
     // All of them turned round is the same movement, only half a round later
     if (rhythm.how !== 'turns' && plan.windings.every((w) => w.way < 0)) plan.windings.forEach((w) => { w.way = 1; });
     if (rhythm.how === 'hand') rhythm.how = Rhythm.fresh(sim.magnets).how;
-    plan.rhythm = { ...rhythm, power: Math.max(1, Math.min(100, Math.round((100 * rhythm.volts) / (Number(supply) || volts)))) };
+    plan.rhythm = { ...rhythm, waves: sim.magnets.circle?.waves, start: sim.magnets.circle && sim.magnets.rhythm.start, power: Math.max(1, Math.min(100, Math.round((100 * rhythm.volts) / (Number(supply) || volts)))) };
   }
 
   // ---- Servos: up to four on pins of the Pico, more on a servo board ----

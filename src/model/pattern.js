@@ -48,9 +48,9 @@ export function partPlaces(pattern) {
   if (kind === 'grid') {
     const { countX, countY, apartX, apartY } = pattern;
     checked(countX, countY);
-    return range(countY).flatMap((j) => range(countX).map((i) => ({ move: [i * apartX, j * apartY, 0] }))).slice(1);
+    return range(countY).flatMap((j) => range(countX).map((i) => ({ move: [i * apartX, j * apartY, 0], odd: (i + j) % 2 === 1 }))).slice(1);
   }
   checked(count);
-  if (kind === 'row') return range(count).slice(1).map((i) => ({ move: ['x', 'y', 'z'].map((a) => (a === axis ? i * apart : 0)) }));
-  return range(count).slice(1).map((i) => ({ angle: (360 * i) / count }));
+  if (kind === 'row') return range(count).slice(1).map((i) => ({ move: ['x', 'y', 'z'].map((a) => (a === axis ? i * apart : 0)), odd: i % 2 === 1 }));
+  return range(count).slice(1).map((i) => ({ angle: (360 * i) / count, odd: i % 2 === 1 }));
 }

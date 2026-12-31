@@ -7,14 +7,15 @@
 import { spotOf } from '../library/place.js';
 import { dot } from '../model/vec.js';
 import { nameOf } from './actuatorFacts.js';
+import { circleOf, holdOf, SHARE } from './circle.js';
 import { massOfPiece } from './machineModel.js';
 import { Magnetic, Magnets } from './magnets.js';
 
 const number = (v, digits = 2) => String(Number(v.toPrecision(digits)));
 const newton = (f) => (f < 0.1 ? `${number(f * 1000)} mN` : `${number(f)} N`);
 
-/** How hard the coils pull the piece that slides, along its way, when each gets what it can take for long: N. */
-function pullOn(moving, axis, pieces, stiff) {
+/** What of the drive is magnetic, and which of it moves. */
+function fieldsOf(moving, pieces, stiff) {
   const cores = [];
   const things = pieces.flatMap((piece) => {
     const { coil, magnet, iron, round } = piece.card ?? {};
@@ -29,7 +30,21 @@ function pullOn(moving, axis, pieces, stiff) {
     return [winding, core];
   });
   const fields = new Magnets(things, { cores, together: (a, b) => stiff(a.piece) === stiff(b.piece) });
-  const mine = things.filter((t) => moving.has(t.piece) && t.kind !== 'coil');
+  return { fields, mine: things.filter((t) => moving.has(t.piece) && t.kind !== 'coil') };
+}
+
+/** How hard the coils turn a rotor when each gets what it can take for long: { torque: N·m, waves }, or null. */
+function turnedBy(moving, axis, at, pieces, stiff) {
+  const { fields, mine } = fieldsOf(moving, pieces, stiff);
+  const circle = mine.length ? circleOf(fields, mine, at.map((v) => v / 1000), axis) : null;
+  if (!circle) return null;
+  const amps = Math.min(...fields.coils.map((c) => c.spec.mostAmps)) / Math.sqrt(SHARE);
+  return { torque: holdOf(circle) * amps, waves: circle.waves };
+}
+
+/** How hard the coils pull the piece that slides, along its way, when each gets what it can take for long: N. */
+function pullOn(moving, axis, pieces, stiff) {
+  const { fields, mine } = fieldsOf(moving, pieces, stiff);
   if (!mine.length || !fields.coils.length) return 0;
   const force = () => { fields.magnetise(30); fields.pull(); return mine.reduce((s, t) => s + dot(t.force, axis), 0); };
   fields.reset();
@@ -55,8 +70,12 @@ export function driveOf({ assembled, ways, joints }) {
   const roots = [...new Set(tree.map((t) => ways.root(t.piece)))].filter((r) => r !== base && ways.between(base, r));
   const outputs = roots.flatMap((root) => {
     const moves = ways.moves(base, root);
-    if (moves.length !== 1 || moves[0].kind === 'ball') return []; // a link that swings on something that moves too
-    const [{ name: joint, kind, axis, at }] = moves;
+    // Several joints are fine if they turn about one line, like a disc that sits loose on its shaft. Else it is a
+    // link that swings on something that moves too
+    const [first] = moves;
+    const sameLine = (m) => { const d = m.at.map((v, i) => v - first.at[i]); return m.kind === 'turns' && Math.abs(dot(m.axis, first.axis)) > 0.9999 && Math.abs(dot(d, d) - dot(d, first.axis) ** 2) < 0.01; };
+    if (!first || first.kind === 'ball' || (moves.length > 1 && !(first.kind === 'turns' && moves.every(sameLine)))) return [];
+    const { name: joint, kind, axis, at } = first;
     const mine = tree.filter((t) => ways.root(t.piece) === root).map((t) => t.piece);
     if (mine.every((p) => p.card?.spring)) return [];
     const out = { piece: root, pieces: mine, kind, axis, at, moves };
@@ -64,10 +83,12 @@ export function driveOf({ assembled, ways, joints }) {
     const stiff = springs.reduce((k, { a, b, own }) => k + (mine.includes(a) || mine.includes(b) ? own.spring.strength * 1000 : 0), 0);
     const range = joints.find((j) => j.name === joint)?.joint.range;
     const pull = kind === 'slides' ? pullOn(new Set(mine), axis, pieces, (p) => ways.root(p)) : 0;
+    const spun = kind === 'turns' ? turnedBy(new Set(mine), axis, at, pieces, (p) => ways.root(p)) : null;
     const facts = [
       ['What moves', nameOf(out)],
       ...(range && kind === 'slides' ? [['Way', `${number(range[1] - range[0])} mm at most`]] : []),
       ...(pull ? [['Pulled by', `about ${newton(pull)}, as long as you like`]] : []),
+      ...(spun ? [['Turned by', `about ${number(spun.torque * 1000)} mN·m, as long as you like`], ['One turn', `${spun.waves} ${spun.waves > 1 ? 'rounds' : 'round'} of the coils`]] : []),
       ...(stiff ? [['Swings by itself', `about ${number(Math.sqrt(stiff / mass) / 2 / Math.PI)} times per second`]] : []),
       coil,
     ];

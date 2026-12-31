@@ -32,9 +32,9 @@ const put = (p) => ({ name: words(p.name, 40), at: need(spot(p.at)), dir: need(s
 const hole = (h) => ({ at: need(spot(h.at)), dir: need(spot(h.dir)), d: need(isNumber(h.d) && h.d), length: need(isNumber(h.length) && h.length), screw: need([2, 2.5, 3, 4, 5].includes(h.screw) && h.screw) });
 
 /** What "Make an actuator" was told, see model/kitTool.js: so its numbers can be changed later. */
-const NUMBERS = ['times', 'size', 'width', 'lead', 'travel', 'd', 'gap', 'turns', 'wire', 'tempo'];
+const NUMBERS = ['times', 'size', 'width', 'lead', 'travel', 'd', 'gap', 'turns', 'wire', 'tempo', 'coils', 'magnets'];
 const numbers = (kit) => {
-  need(['planetary', 'pair', 'screw', 'magnets'].includes(kit.kind));
+  need(['planetary', 'pair', 'screw', 'magnets', 'circle'].includes(kit.kind));
   const given = (keys, read) => Object.fromEntries(keys.filter((k) => kit[k] !== undefined).map((k) => [k, read(kit[k])]));
   if (kit.kind === 'magnets') need(['magnet', 'iron'].includes(kit.middle) && ['none', 'rod', 'crank', 'steps'].includes(kit.out));
   return {

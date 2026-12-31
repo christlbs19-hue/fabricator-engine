@@ -53,6 +53,13 @@ export function goalFor(card, { hit, face, picture, eye, whole, snap = 1 }) {
     if (other.print && mouth.normal[2] < -0.1) Object.assign(mouth, { point: add(mouth.point, mouth.normal, -bore.length), normal: mouth.normal.map((v) => -v) });
     return pick(mouth, (p) => isAxis(p) && p.into, { deep: bore.length });
   }
+  // A shaft that fits a bearing or wheel means its hole, also when the finger hit the ring around it
+  const bore = card.shaft && face && other?.bores.find((b) => Math.abs(b.d - card.shaft.d) < 0.6);
+  if (bore && !(face.kind === 'round' && face.hole)) {
+    const mouth = { point: spotOf(picture.place, bore.at), normal: wayOf(picture.place, bore.dir) };
+    const end = { point: add(mouth.point, mouth.normal, -bore.length), normal: mouth.normal.map((v) => -v) };
+    return pick(length(sub(eye, mouth.point)) < length(sub(eye, end.point)) ? mouth : end, (p) => isAxis(p) && p.into, { deep: bore.length });
+  }
   if (face?.kind === 'round' && face.hole) {
     // The end of the hole that you look at
     const end = add(face.base, face.axis, face.height);

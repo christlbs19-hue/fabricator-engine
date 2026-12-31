@@ -3,7 +3,7 @@
 import { fillChoice } from '../ui/choice.js';
 import { setupSlider } from '../ui/slider.js';
 import { writeSteady } from '../ui/steady.js';
-import { RHYTHMS, SPEEDS } from './rhythm.js';
+import { RHYTHMS, rhythmsFor, SPEEDS } from './rhythm.js';
 
 const el = (id) => document.getElementById(id);
 const tag = (name, more = {}) => Object.assign(document.createElement(name), more);
@@ -68,7 +68,11 @@ export class MagnetPanel {
       const cool = Math.min(...coils.map(({ coil: { spec } }) => spec.mostAmps * spec.ohms));
       el('rhythm-volts').max = Math.min(24, Math.max(3, Math.ceil(6 * cool), Math.ceil(this.rhythm.volts))); // enough to cook them, but not much further
       el('rhythm-how').replaceChildren();
-      fillChoice(el('rhythm-how'), 'rhythm-choice', Object.entries(RHYTHMS), this.rhythm.how, (v) => { this.rhythm.how = v; this.changed(); });
+      fillChoice(el('rhythm-how'), 'rhythm-choice', rhythmsFor(this.magnets).map((k) => [k, RHYTHMS[k]]), this.rhythm.how, (v) => { this.rhythm.how = v; this.changed(); });
+      el('legend-force').textContent = this.magnets.circle ? 'What turns each magnet' : 'All force on the piece that moves';
+      el('legend-each').hidden = Boolean(this.magnets.circle);
+      el('rhythm-back').replaceChildren();
+      fillChoice(el('rhythm-back'), 'rhythm-way', [['', 'One way'], ['back', 'The other way']], this.rhythm.back ? 'back' : '', (v) => { this.rhythm.back = Boolean(v); this.changed(); });
       this.write();
     }
     this.showButtons();
@@ -94,14 +98,20 @@ export class MagnetPanel {
     for (const id of ['rhythm-speed-row', 'rhythm-share-row']) el(id).hidden = byHand;
     this.speed.value = this.stepOf(speed);
     this.speed.style.setProperty('--filled', this.stepOf(speed) / 100);
-    el('rhythm-speed-value').textContent = `${speed} times per second`;
+    const { circle } = this.magnets;
+    const around = how === 'circle' && circle;
+    el('rhythm-back').hidden = !around;
+    el('rhythm-speed-value').textContent = around ? `${speed} rounds: ${Number((speed / circle.waves).toPrecision(3))} turns per second` : `${speed} times per second`;
     this.share.set(share);
     this.volts.set(volts);
     el('rhythm-why').textContent = {
       both: 'All coils are on together, then all of them change their poles. One pulls the magnet while the other pushes it.',
       turns: 'One coil after the other. Iron has no poles of its own, so a coil can only pull it.',
+      circle: 'The coils change one after the other, so that their poles run around, and the magnets run after them. It starts slowly by itself. Too fast, or too heavy, and it can’t follow.',
       hand: 'A slider for each coil. Below 0 the current runs the other way, and the poles change.',
     }[how];
+    const idle = around ? circle.coils.filter((c) => c.idle).length : 0;
+    if (idle) el('rhythm-why').textContent += idle > 1 ? ` ${idle} coils are too far away to turn it. They stay off.` : ' One coil is too far away to turn it. It stays off.';
     const swings = byHand ? 0 : this.magnets.sliders.find((s) => s.swings)?.swings;
     if (swings > 1) el('rhythm-why').textContent += ` On its springs C swings by itself about ${Number(swings.toPrecision(2))} times per second. At that speed it goes furthest.`;
     for (const { c, input, output, swap } of this.rows) {
@@ -120,6 +130,26 @@ export class MagnetPanel {
     this.scene.showMagnets(this.magnets && { arrows: this.arrows, inside: this.inside });
   }
 
+  /** Does the rotor keep up with the field? */
+  turning(said) {
+    const { circle, rhythm } = this.magnets;
+    const { time } = this.sim;
+    const angle = this.magnets.turned;
+    // It always swings a bit around its speed, so what counts is how far it came in the last moments
+    const from = this.from;
+    if (!from || from.sim !== this.sim || time < from.time) { this.from = { sim: this.sim, time, angle }; this.spin = 0; } else if (time - from.time > 0.15) {
+      this.spin = (angle - from.angle) / (time - from.time) / 2 / Math.PI;
+      Object.assign(from, { time, angle });
+    }
+    const wanted = rhythm.off || rhythm.settings.how !== 'circle' ? null : rhythm.pace / circle.waves;
+    const now = Math.abs(this.spin);
+    const late = wanted !== null && this.sim.time > 0.5 && now < 0.7 * wanted;
+    said.hidden = false;
+    const text = late ? 'It can’t follow the coils. Go slower, or give them more voltage, then press Reset.' : now < 0.02 ? 'It stands still.' : `It turns ${now.toFixed(now < 9.95 ? 1 : 0)} times per second.`;
+    if (said.textContent !== text) said.textContent = text;
+    said.dataset.state = late ? 'careful' : 'good';
+  }
+
   live() {
     if (!this.magnets) return;
     const { coils, sliders } = this.magnets;
@@ -131,6 +161,7 @@ export class MagnetPanel {
       row.dataset.state = c.heat > 1.02 * most ? 'bad' : c.heat > 0.7 * most ? 'careful' : 'good';
     });
     const said = el('swing');
+    if (this.magnets.circle) { this.turning(said); return; }
     const s = sliders.find((x) => x.thing && x.swing.last) ?? null;
     said.hidden = !s;
     if (!s) return;

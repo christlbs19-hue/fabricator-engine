@@ -133,6 +133,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/model/realPanel.js`, `realTools.js`, `ownTools.js` | The list and the tools on the Model page; “Make a motor” and “Change it” |
 | `src/model/actuatorTools.js`, `makeActuator.js` | “Save as actuator”: which parts belong to it, and the recipe that comes out |
 | `src/model/kitTool.js`, `actuatorKits.js`, `builder.js` | “Make an actuator”: choose a motor and how strong, and a gearbox or lift is built around it |
+| `src/model/circleKit.js`, `src/machine/circle.js` | “Coils in a circle”: a motor of your own, and how the page finds out which coil has to be on when |
 | `src/model/magnetKits.js`, `src/machine/driveFacts.js` | “Two coils” in “Make an actuator”: holder, coils, C, springs, crank or ratchet; and what it can do |
 | `src/library/readyMade.js` | Ready-made actuators to start from (only their numbers) |
 | `src/machine/actuatorFacts.js` | How strong and how fast something is that you built, and what moves |

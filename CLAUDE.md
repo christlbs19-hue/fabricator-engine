@@ -37,7 +37,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
    Projects side by side, and six machines to start from (**built, waiting for my tablet check**)
-   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**being built: only a motor with coils in a circle, and a last review, are missing**)
+   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**built, waiting for my tablet check**)
    Own actuators (`actuator-plan.md`): make and change motors, save what you built as an actuator, make a gearbox or lift around a motor, ready-made ones (**built, waiting for my tablet check**)
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
@@ -218,6 +218,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   a ratchet tooth by tooth. So holding back is a force of the joint like any other.
 - **Two layouts for a magnet drive** (`magnetKits.js`): a magnet sits between the coils, iron is a longer rod that reaches into both. The
   sizes to start with (`GOOD`) were found by trying in the simulation; a crank needs bigger ones, or it doesn't get going.
+- **A motor of your own** (`machine/circle.js`): the rotor is turned once in steps, only in numbers, to see how hard each coil turns it at every
+  angle. From these waves come the poles and the turn of each coil, so coils may be placed and wired in any way. It runs in step with the
+  field, like a stepper: no sensor. For magnets that turn on a fixed axis the sums are kept for every degree (`fromRound`), or a tablet is too slow.
 - **The pages always work on one open machine;** a project is a kept copy (`src/projects/projects.js`). WHY: no page had
   to change how it saves. A tab that shows an old project never saves, and loads again (`belongs`, `whenAnother`).
 - **Machines to start from are scripts** (`tools/machines/`), built step by step with our own modeller, so they open and
@@ -240,6 +243,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 ## Known simplifications
 - Magnets: iron is ideal up to 2 T and forgets everything; no currents inside metal, so fast switching is a bit too good. Shafts, screws,
   springs and motors don't feel magnets. How hard a knock bounces is a guess. A piece that slides can't tilt or jam in its tube.
+- Only one motor of your own (or one row of coils) per machine is driven by the ready rhythm and program. Coils that belong to something else stay off.
 - Springs only push along their length, and don't get tired. One-way bearings hold without any play. What a ratchet holds, and how
   much its pawls and small bearings brake, are estimates.
 - Sensors on machines: a sound sensor misses surfaces it hits flatter than about 20°. Light sensors measure
@@ -286,6 +290,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 ## What I've learned
 - **A round thing can't be spun by a magnet around its own axis.** Rounding in the sums did it, and a loose magnet became a perpetual
   motion machine. Energy that comes from nowhere is the best alarm there is: count it, in every new kind of physics.
+- **Ask the engine where things are only after `mj_forward`.** A new MjData has everything at 0, and the magnets believed it.
 - **Iron sticks to an iron core that is switched off.** The iron version of a drive works better with coils without cores.
 - **A thing that only just touches gets kicked.** A shaft that ended exactly at the height of the table got a force of nearly nothing at
   a point of nearly nothing, and jumped. Machines on the table now stand 0.02 mm above it.

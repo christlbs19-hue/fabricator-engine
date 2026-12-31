@@ -2,8 +2,10 @@
 // engine to magnets.js, and the forces back.
 
 import { spotOf } from '../library/place.js';
+import { cross, dot } from '../model/vec.js';
 import { Magnetic, Magnets } from './magnets.js';
-import { Beat, Rhythm, Swing } from './rhythm.js';
+import { circleOf, turned } from './circle.js';
+import { Beat, Rhythm, rhythmsFor, Swing } from './rhythm.js';
 
 const MM = 1e-3;
 const RUBS = 0.2; // plastic on smooth metal: how hard it is to slide, for each N that presses it against the wall
@@ -48,8 +50,9 @@ export class MachineMagnets {
     this.steps = 0;
     this.read();
     this.waysOf();
+    this.circle = this.sliders.some((s) => s.thing) ? null : this.findCircle(group);
     const { settings } = sim;
-    if (this.coils.length && !settings.rhythm) settings.rhythm = Rhythm.fresh(this);
+    if (this.coils.length && !rhythmsFor(this).includes(settings.rhythm?.how)) settings.rhythm = Rhythm.fresh(this);
     this.rhythm = this.coils.length ? new Rhythm(this, settings.rhythm) : null;
     this.beat = new Beat(settings.rhythm?.speed ?? 0);
     this.watch = null; // called after every step, for graphs
@@ -86,6 +89,45 @@ export class MachineMagnets {
     [...coils].sort((a, b) => place(a) - place(b)).forEach((c, k) => { c.turn = k; });
   }
 
+  /** Something with magnets that turns, and coils next to it that don't: a motor of your own. */
+  findCircle(group) {
+    for (const j of this.sim.joints) {
+      if (j.joint.kind !== 'turns' || j.motor) continue;
+      const side = (piece) => this.things.filter((t) => group.get(t.piece) === group.get(piece));
+      // Usually the magnets turn. But the disc can be held, and then the half with the coils turns
+      const held = side(j.piece).some((t) => t.kind === 'coil');
+      const piece = held ? (j.piece === j.joint.a ? j.joint.b : j.joint.a) : j.piece;
+      const rotor = side(piece);
+      if (!rotor.length || rotor.some((t) => t.kind === 'coil')) continue;
+      const [one] = this.things; // how much higher the machine stands now than where it was built
+      const at = j.joint.at.map((v, i) => v * MM + one.at[i] - spotOf(one.piece.place, [0, 0, one.piece.card.round.length / 2])[i] * MM);
+      const found = circleOf(this.fields, rotor, at, held ? j.axis.map((v) => -v) : j.axis);
+      if (!found) continue;
+      if (!held) this.onRound(rotor, at, j);
+      return { ...found, joint: j, inertia: this.sim.model.dof_M0[j.dof], rotor, at, group: this.sim.assembled.groups.find((list) => list.includes(piece)) };
+    }
+    return null;
+  }
+
+  /** The magnets of a rotor pass the same places in every turn, so the sums for them are done once: see fromRound(). */
+  onRound(rotor, at, { axis }) {
+    const moves = new Set(rotor);
+    const still = this.things.filter((t) => !moves.has(t));
+    for (const p of this.fields.pairs) {
+      p.wheel = moves.has(p.source) !== moves.has(p.target) && p.target.kind !== 'iron' && [p.source, p.target].every((t) => moves.has(t) || t.kind === 'coil');
+    }
+    const about = (v, angle) => turned(v.map((x, i) => x - at[i]), axis, angle).map((x, i) => x + at[i]);
+    const turn = (angle, things) => { // turns those of the rotor for a moment, and gives back how to undo it
+      const old = things.map(({ at: a, axis: b, e }) => ({ at: a, axis: b, e }));
+      for (const t of things) if (moves.has(t)) { t.at = about(t.at, angle); t.axis = turned(t.axis, axis, angle); t.e = t.across(); }
+      return () => things.forEach((t, i) => Object.assign(t, old[i]));
+    };
+    const side = Math.abs(axis[0]) < 0.6 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]);
+    const long = Math.hypot(...side);
+    const x = side.map((v) => v / long);
+    this.round = { at, axis, x, y: cross(axis, x), body: rotor[0].body, spot: this.sim.spotIn(rotor[0].body, at), angle: 0, rests: still.map((t) => [t, [...t.at, ...t.axis]]), sums: { angle: 0, turn } };
+  }
+
   /** What a coil does to the piece in the middle now, with its core: N, seen in the room. */
   pushOf(c, thing) {
     const sum = [0, 0, 0];
@@ -108,9 +150,24 @@ export class MachineMagnets {
       t.axis = [0, 1, 2].map((i) => xmat[m + 3 * i] * x + xmat[m + 3 * i + 1] * y + xmat[m + 3 * i + 2] * z);
       Object.assign(t, sim.motionOf(t.body, t.at));
     }
+    if (!this.round) return;
+    // How far it has turned is read from the rotor itself: it can hang on several joints, loose on a shaft that turns too
+    const { at, axis, x, y, body, spot, rests, sums } = this.round;
+    const now = (v) => [0, 1, 2].map((i) => xmat[9 * body + 3 * i] * v[0] + xmat[9 * body + 3 * i + 1] * v[1] + xmat[9 * body + 3 * i + 2] * v[2]);
+    const same = (a, b, off) => a.every((v, i) => Math.abs(v - b[i]) < off);
+    const seen = now(x);
+    const angle = Math.atan2(dot(seen, y), dot(seen, x));
+    this.round.angle += Math.atan2(Math.sin(angle - this.round.angle), Math.cos(angle - this.round.angle)); // goes on counting after one turn
+    sums.angle = this.round.angle;
+    const still = same(now(axis), axis, 1e-6) && same(sim.pointOf(body, spot), at, 1e-7) && rests.every(([t, old]) => same([...t.at, ...t.axis], old, 1e-7));
+    this.fields.round = still ? sums : null; // on a robot that moves, every place is new
   }
 
+  /** How far the rotor of a motor of your own has turned: rad. */
+  get turned() { return this.round ? this.round.angle : this.sim.data.qpos[this.circle.joint.at]; }
+
   reset() {
+    if (this.round) this.round.angle = 0;
     this.read();
     this.fields.reset();
     this.rhythm?.reset();

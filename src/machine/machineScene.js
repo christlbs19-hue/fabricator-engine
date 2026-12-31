@@ -270,6 +270,7 @@ export class MachineScene {
   showMagnets(see) {
     this.magnets = see;
     const around = new Set(see?.inside ? this.sim.assembled.joints.filter((j) => j.glides).map((j) => (j.a === j.glides ? j.b : j.a)) : []);
+    for (const p of (see?.inside && this.sim.magnets?.circle?.group) || []) if (p.mesh) around.add(p); // the disc of a rotor
     for (const item of this.items) item.shape.traverse((o) => {
       const glass = around.has(item.piece);
       if (o.isMesh && o !== item.stress) Object.assign(o.material, { transparent: glass, opacity: glass ? 0.22 : 1, depthWrite: !glass, needsUpdate: true });
@@ -297,6 +298,12 @@ export class MachineScene {
       const own = magnets.coils.map((c) => ({ from: c.coil.at, force: magnets.pushOf(c, thing), color: EACH, thing }));
       wanted.push({ from: thing.at, force: thing.force, color: ACCENT, thing }, ...own);
     }
+    if (this.magnets.arrows && magnets.circle) for (const thing of magnets.circle.rotor) { // only what turns it: the rest is held by its bearings
+      const { at, joint: { axis } } = magnets.circle;
+      const out = new THREE.Vector3(...thing.at.map((v, i) => v - at[i]));
+      const round = new THREE.Vector3(...axis).cross(out).normalize();
+      wanted.push({ from: thing.at, force: round.multiplyScalar(round.dot(new THREE.Vector3(...thing.force))).toArray(), color: ACCENT, thing, above: out.lengthSq() ? axis.map((v) => v * Math.sign(axis.reduce((s, a, i) => s + a * (thing.at[i] - magnets.coils[0].coil.at[i]), 0) || 1)) : null });
+    }
     this.most = Math.max(...wanted.map((w) => Math.hypot(...w.force)), 0.985 * this.most, 1e-9); // the longest arrow is the strongest force lately
     while (arrows.children.length < wanted.length) arrows.add(this.newArrow());
     arrows.children.forEach((arrow, i) => {
@@ -309,7 +316,8 @@ export class MachineScene {
       // Beside the piece, or it would hide them. The one of a coil starts at the end that looks at it
       const side = new THREE.Vector3().crossVectors(new THREE.Vector3(...w.thing.axis), this.camera.position.clone().sub(this.controls.target)).normalize();
       const at = new THREE.Vector3(...w.thing.at).multiplyScalar(1000);
-      if (w.color === EACH) {
+      if (w.above) at.addScaledVector(new THREE.Vector3(...w.above), 0.5 * length + 0.3 * d); // on the side without coils
+      else if (w.color === EACH) {
         const way = Math.sign(w.from.reduce((s, v, k) => s + (v - w.thing.at[k]) * w.thing.axis[k], 0));
         at.addScaledVector(new THREE.Vector3(...w.thing.axis), (way * length) / 2.6).addScaledVector(side, 0.85 * d);
       } else at.addScaledVector(side, -0.9 * d);

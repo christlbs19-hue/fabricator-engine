@@ -129,6 +129,19 @@ const BOTH = `def one_round():
                 c.run(0)
             time.sleep_us(int(half * (100 - ON) / 100))`;
 
+const CIRCLE = (begin, gains) => `speed = ${begin}                     # it starts slowly, or its magnets can't follow
+EDGE = math.cos(math.pi / 2 * ON / 100) - 0.001
+
+def one_round():
+    """The poles of the coils run around once. The magnets run after them."""
+    global speed
+    for step in range(12):
+        for c in coils:
+            wave = math.cos(2 * math.pi * (WAY * (step + 0.5) / 12 - c.turn))
+            c.run(POWER if wave > EDGE else -POWER if wave < -EDGE else 0)
+        time.sleep_us(int(1_000_000 / speed / 12))
+    speed = min(SPEED, speed + ${gains} / speed)`;
+
 const TURNS = `def one_round():
     """Take turns: one coil after the other."""
     turn = 1_000_000 / SPEED / len(coils)   # millionths of a second
@@ -163,6 +176,7 @@ export function starterProgram(plan) {
   const round = plan.servos.filter(isRound);
   const strong = plan.motors.filter((m) => m.pins.length === 2 && !m.brushless);
   const classic = plan.motors.filter((m) => m.pins.length === 3);
+  const around = plan.rhythm?.how === 'circle';
   const wheelOf = (m) => wheels?.list.find((w) => w.drive === m.drive);
   const shared = plan.board || plan.balance || plan.light || plan.angle || plan.screen;
   const measures = plan.knobs.length + plan.forces.length > 0;
@@ -179,7 +193,7 @@ export function starterProgram(plan) {
   ].join('\n')];
   if (plan.windings.length) {
     const { speed, share, power } = plan.rhythm;
-    parts.push([`SPEED = ${speed}`.padEnd(14) + '# rounds in one second', `ON = ${Math.round(share * 100)}`.padEnd(14) + '# % of its time that a coil is really on', `POWER = ${power}`.padEnd(14) + '# % of the voltage: more is stronger, and hotter'].join('\n'));
+    parts.push([`SPEED = ${speed}`.padEnd(14) + (around ? `# rounds of the poles in one second. ${plan.rhythm.waves} of them are one turn` : '# rounds in one second'), `ON = ${Math.round(share * 100)}`.padEnd(14) + '# % of its time that a coil is really on', `POWER = ${power}`.padEnd(14) + '# % of the voltage: more is stronger, and hotter', ...(around ? [`WAY = ${plan.rhythm.back ? -1 : 1}`.padEnd(14) + '# -1: it turns the other way'] : [])].join('\n'));
   }
   if (classic.length) parts.push(MOTOR);
   if (strong.length) parts.push(STRONG);
@@ -187,7 +201,7 @@ export function starterProgram(plan) {
   if (plan.servos.length) parts.push(plan.board ? BOARD_SERVO : SERVO);
   if (round.length) parts.push(ROUND);
   if (plan.steppers.length) parts.push(STEPPER);
-  if (plan.windings.length) parts.push(COIL);
+  if (plan.windings.length) parts.push(around ? COIL.replace('way=1):', 'way=1, turn=0):').replace('the other way round\n\n', 'the other way round\n        self.turn = turn            # where in a round it has its turn, 0 to 1\n\n') : COIL);
   if (plan.sound.length) parts.push(SOUND);
 
   // ---- What is connected where ----
@@ -215,7 +229,7 @@ export function starterProgram(plan) {
   if (plan.steppers.length) setup.push(...rows('steppers', plan.steppers.map((s) => [`Stepper(${s.pins.join(', ')}, ${s.steps})`, s.name])));
   if (plan.coils.length) setup.push(...rows('magnets', plan.coils.map((c) => [`Pin(${c.pins[0]}, Pin.OUT)`, c.name])));
   if (plan.windings.length) {
-    setup.push(...rows('coils', plan.windings.map((c) => [`Coil(${c.pins.join(', ')}${c.way < 0 ? ', way=-1' : ''})`, c.name])));
+    setup.push(...rows('coils', plan.windings.map((c) => [`Coil(${c.pins.join(', ')}${around ? `, turn=${c.turn}` : c.way < 0 ? ', way=-1' : ''})`, c.name])));
   }
   if (plan.sound.length) setup.push(`eyes = ${plan.sound.length === 1 ? `SoundDistance(${plan.sound[0].pins.join(', ')})  # ${plan.sound[0].name}` : `[${plan.sound.map((s) => `SoundDistance(${s.pins.join(', ')})`).join(', ')}]`}`);
   // Line sensors from left to right
@@ -235,7 +249,7 @@ export function starterProgram(plan) {
     for m in right:
         m.run(forward + turn)`);
 
-  if (plan.windings.length) parts.push(plan.rhythm.how === 'turns' ? TURNS : BOTH);
+  if (plan.windings.length) parts.push(around ? CIRCLE(...[plan.rhythm.start.begin, plan.rhythm.start.gains].map((v) => Number(v.toPrecision(2)))) : plan.rhythm.how === 'turns' ? TURNS : BOTH);
 
   const far = plan.sound.length ? (plan.sound.length === 1 ? 'eyes.cm()' : 'eyes[0].cm()') : plan.light ? 'light.distance()' : null;
 

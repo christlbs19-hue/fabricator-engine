@@ -54,5 +54,6 @@ what is simplified is written down.
 
 - [x] “Make an actuator” builds A, B, C with a holder, for iron and for a magnet
 - [x] Ready-made ones, and saving one as an actuator
-- [ ] Coils and magnets in a circle: a motor of your own
-- [ ] Used from the beginning, clumsily too, on a tablet and on a phone; docs; report
+- [x] Coils and magnets in a circle: a motor of your own. The page finds out by itself when each coil has to be on
+- [x] Placed by hand: “Repeat” puts coils and magnets in a circle around the middle of their plate, north and south by turns
+- [x] Used from the beginning, clumsily too, on a simulated tablet and phone; docs. A real tablet still has to be tried

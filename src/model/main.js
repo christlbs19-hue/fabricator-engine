@@ -1160,7 +1160,13 @@ function setupButtons() {
     return withRiders(made, along, copies && [...choice.parts, ...along].some((id) => scene.parts.get(id).room), carriers.length > 0);
   };
   button('copy', () => openTool(together(tools.moveTool(parts(), box(), true, otherBoxes(parts())), true)));
-  button('repeat', () => openTool(together(tools.patternTool(parts(), box()), true)));
+  button('repeat', () => {
+    // A circle goes around the middle of what they sit on: coils on a plate, magnets on a disc
+    const host = bottomOf(scene.parts, choice.parts[0]);
+    const under = host === null || choice.parts.includes(host) ? null : scene.bounds([host]);
+    const magnets = choice.parts.some((id) => picture(id).real && partOf(picture(id).real).magnet && !scene.parts.get(id).of);
+    openTool(together(tools.patternTool(parts(), box(), { magnets, ...(under && { around: under.min.map((v, i) => (v + under.max[i]) / 2) }) }), true));
+  });
   button('split', () => openTool(tools.splitTool(parts(), box())));
   button('rotate', () => openTool(together(tools.rotateTool(parts()))));
   button('mirror', () => {

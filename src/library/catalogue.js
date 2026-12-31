@@ -105,5 +105,10 @@ export const findSized = (text, groupName = null) => Object.keys(SIZED_CHOICES).
   const part = partOf(write(...fields.map((f) => f.value)));
   if (groupName && part.group !== groupName) return false;
   const words = `${part.name} ${part.words}`.toLowerCase().split(/[ ,()]+/);
-  return text.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean).every((w) => words.some((x) => x.startsWith(w)));
+  // "bearing 625", "magnet 6x3": the size is chosen afterwards. A number alone only finds what comes in just that size
+  const sizes = SIZED_CHOICES[kind].fields.flatMap((f) => (f.options ?? []).map(([, label]) => String(label).toLowerCase().split(/[ (]/)[0]));
+  const typed = text.toLowerCase().split(/[^a-z0-9.]+/).filter(Boolean);
+  const isSize = (w) => /^(m?\d[\dx.]*(mm)?|x|mm)$/.test(w);
+  const named = typed.some((w) => !isSize(w));
+  return typed.every((w) => words.some((x) => x.startsWith(w)) || (isSize(w) && (named || (w.length > 2 && sizes.includes(w)))));
 });

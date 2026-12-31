@@ -370,3 +370,19 @@ test('"What fits" on a loose shaft: at its nearest end, with the whole hole on i
     assert.ok(Math.abs((eye[2] > 0 ? z1 - 70 : z0 - 30)) < 1e-6 && Math.hypot(at.at[0] - 10, at.at[1] - 20) < 1e-9, `${z0} to ${z1}`);
   }
 });
+
+test('a shaft goes into the hole of a bearing, also if the finger hit its ring', () => {
+  const place = { at: [10, 5, 6], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+  const face = { kind: 'flat', centre: [10, 5, 11], normal: [0, 0, 1], size: [16, 16] };
+  const look = (id) => goalFor(partOf(id), { hit: { point: [15, 8, 11], normal: [0, 0, 1] }, face, picture: { real: 'bearing-625', place }, eye: [50, -200, 300] });
+  const found = look('shaft-5x40');
+  nearAll(found.goal.point, [10, 5, 11], 1e-9, 'the middle');
+  assert.deepEqual([found.across, found.up, found.deep], [0, 0, 5]);
+  assert.notEqual(look('shaft-8x40').deep, 5, 'too thick for this hole');
+});
+
+test('a size may be part of what you search for', () => {
+  for (const [text, kind] of [['ball bearing 625', 'bearing'], ['625', 'bearing'], ['magnet 6x3', 'magnet'], ['shaft 5 mm', 'shaft'], ['screw m3 x 10', 'screw']]) assert.ok(findSized(text).includes(kind), `${text}: ${findSized(text)}`);
+  assert.deepEqual(findSized('777'), []);
+  assert.deepEqual(findSized('bananas 625'), []);
+});

@@ -12,6 +12,7 @@ import { limitsOfAll } from '../library/solids.js';
 import { dot, sub } from './vec.js';
 import { FRONT } from './builder.js';
 import { ModelError } from './modeler.js';
+import { circleKit } from './circleKit.js';
 import { magnetKit } from './magnetKits.js';
 
 const UP = [0, 0, 1];
@@ -210,11 +211,12 @@ function screw(b, { motor, lead, travel }) {
   return { motor: m, table: t, notes: [`Its table can go ${travel} mm.`], teeth: { lead } };
 }
 
-export const KITS = { planetary, pair, screw, magnets: magnetKit };
+export const KITS = { planetary, pair, screw, magnets: magnetKit, circle: circleKit };
+const NO_MOTOR = ['magnets', 'circle'];
 
 /** Build one in an empty modeler. Gives { notes, teeth, facts }. */
 export function buildKit(b, values) {
-  if (values.kind !== 'magnets' && !kitMotor(partOf(values.motor))) throw new ModelError('This motor has no shaft that turns through a plate. Choose another one.');
+  if (!NO_MOTOR.includes(values.kind) && !kitMotor(partOf(values.motor))) throw new ModelError('This motor has no shaft that turns through a plate. Choose another one.');
   const made = KITS[values.kind](b, values);
   return { notes: made.notes, teeth: made.teeth, facts: made.facts ?? [] };
 }

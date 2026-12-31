@@ -15,6 +15,10 @@ export const BASE = 'Base plate'; // the same in goals.js
 const ways = [[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]];
 const straightWay = (v) => ways.find((w) => dot(v, w) > 0.999) ?? null;
 
+/** What the functions here want to know about parts of a Modeler, in the order of the ids: its shapes and keys are counted in that order too. */
+export const listOf = (m, ids = m.parts.map((p) => p.id)) => ids.map((id) => m.part(id))
+  .map((p) => ({ ...m.describe(p), id: p.id, name: p.name, on: p.on, room: p.room, was: p.was ?? p.of }));
+
 /** parts: [{ id, name, on, room, was, …picture }]. joins: of the Machine page. Gives what analyse() gives, and what can be the output. */
 export function lookInside(parts, joins = {}) {
   const ids = new Set(parts.map((p) => String(p.id)));

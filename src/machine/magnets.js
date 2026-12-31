@@ -24,6 +24,7 @@ const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const SKIN = 5e-5;     // m: coating, varnish and rough surfaces keep even touching parts so far apart
 const MARK = 4e-5;     // m: how fine the ruler is for two on one axis
+const DEGREES = 360;   // places in one turn
 const row0 = (n) => new Array(n).fill(1);
 const invert = (m) => {
   const n = m.length;
@@ -325,6 +326,7 @@ export class Magnets {
     for (const pair of this.pairs) {
       const { source, target, pose, still } = pair;
       if (pose && still) continue;
+      if (this.round && pair.wheel) { this.fromRound(pair); continue; }
       const d = still ? [0, 1, 2].map((i) => target.at[i] - source.at[i]) : apart(source, target);
       const now = [...d, ...source.axis, ...target.axis];
       if (pose && now.every((v, i) => Math.abs(v - pose[i]) < SAME)) continue;
@@ -399,6 +401,39 @@ export class Magnets {
     const [a, b, c, d] = marks;
     for (let i = 0; i < row.length; i++) row[i] = w[0] * a[i] + w[1] * b[i] + w[2] * c[i] + w[3] * d[i];
     Object.assign(pair, { near, push });
+  }
+
+  /**
+   * The same for something that turns on a fixed axis: there only the angle counts. All it needs is worked
+   * out once for every degree of one turn. round: { angle: rad }, or null while the coils themselves move.
+   */
+  fromRound(pair) {
+    const { source, target } = pair;
+    const x = (this.round.angle / 2 / Math.PI) * DEGREES;
+    if (pair.round === this.round && pair.degree === x) return;
+    if (pair.round !== this.round) Object.assign(pair, { round: this.round, places: new Array(DEGREES), near: [], rows: null, pose: null });
+    pair.degree = x;
+    const { places } = pair;
+    const first = Math.floor(x) - 1;
+    const t = x - first - 1;
+    const marks = [0, 1, 2, 3].map((k) => {
+      const n = (((first + k) % DEGREES) + DEGREES) % DEGREES;
+      if (!places[n]) {
+        const undo = this.round.turn((2 * Math.PI * (first + k - x)) / DEGREES, [source, target]);
+        const rows = this.pushOn(source, target, false);
+        undo();
+        places[n] = Float64Array.from(rows.flat().flatMap((r) => [...r]));
+      }
+      return places[n];
+    });
+    const w = [(-t * (t - 1) * (t - 2)) / 6, ((t + 1) * (t - 1) * (t - 2)) / 2, (-(t + 1) * t * (t - 2)) / 2, ((t + 1) * t * (t - 1)) / 6];
+    const [a, b, c, d] = marks;
+    if (!pair.rows) {
+      pair.rows = new Float64Array(a.length);
+      pair.push = Array.from({ length: source.columns }, (_, k) => target.faces.map((__, f) => pair.rows.subarray(6 * (k * target.faces.length + f), 6 * (k * target.faces.length + f + 1))));
+    }
+    const { rows } = pair;
+    for (let i = 0; i < rows.length; i++) rows[i] = w[0] * a[i] + w[1] * b[i] + w[2] * c[i] + w[3] * d[i];
   }
 
   charge(iron) {

@@ -464,20 +464,25 @@ export function combineTool(type, part) {
   };
 }
 
-/** Copies of whole parts in a row, a grid or a circle. */
-export function patternTool(parts, box) {
+/** Copies of whole parts in a row, a grid or a circle. magnets: some of them are. around: [x, y, z], where a circle has its middle. */
+export function patternTool(parts, box, { magnets = false, around = [0, 0, 0] } = {}) {
+  const [x0, y0, z0] = around.map((v) => Number(v.toFixed(2)));
   const wide = [0, 1, 2].map((i) => Math.ceil(box.max[i] - box.min[i]) + 5);
   const others = (axis) => ['x', 'y', 'z'].filter((a) => a !== axis);
   const number = (key, label) => ({ key, label, min: 1, unit: '', step: 1 });
   return {
     title: 'Repeat',
     fit: true,
-    note: 'The numbers count the original too.',
-    values: { kind: 'row', axis: 'x', count: 3, apart: wide[0], countX: 2, countY: 2, apartX: wide[0], apartY: wide[1], x: 0, y: 0, z: 0 },
+    get note() {
+      const { kind, count, turns } = this.values;
+      return `The numbers count the original too.${magnets && kind === 'circle' && turns && count % 2 ? ' With an odd number, two equal poles come next to each other.' : ''}`;
+    },
+    values: { kind: 'row', axis: 'x', count: 3, apart: wide[0], countX: 2, countY: 2, apartX: wide[0], apartY: wide[1], x: x0, y: y0, z: z0, turns: false },
     get choices() {
       return [
         { key: 'kind', label: 'How to repeat', options: [['row', 'Row'], ['grid', 'Grid'], ['circle', 'Circle']] },
         ...(this.values.kind === 'grid' ? [] : [{ key: 'axis', label: 'Direction', options: AXIS_CHOICE }]),
+        ...(magnets ? [{ key: 'turns', label: 'Poles of the magnets', options: [[false, 'All the same way'], [true, 'By turns']] }] : []),
       ];
     },
     get fields() {
@@ -490,6 +495,7 @@ export function patternTool(parts, box) {
       if (key === 'kind') {
         this.values.axis = this.values.kind === 'circle' ? 'z' : 'x';
         this.values.count = this.values.kind === 'circle' ? 6 : 3;
+        this.values.turns = magnets && this.values.kind === 'circle'; // a motor: north and south by turns
       }
       if (key === 'axis' || key === 'kind') this.values.apart = wide['xyz'.indexOf(this.values.axis)];
       if (key) this.fit = true;
@@ -501,13 +507,13 @@ export function patternTool(parts, box) {
       return [-150, 150].map((v) => ['x', 'y', 'z'].map((a, i) => (a === axis ? v : [x, y, z][i])));
     },
     step() {
-      const { kind, axis, count, apart, countX, countY, apartX, apartY, x, y, z } = this.values;
+      const { kind, axis, count, apart, countX, countY, apartX, apartY, x, y, z, turns } = this.values;
       const pattern = {
         row: { kind, axis, count, apart },
         grid: { kind, countX, countY, apartX, apartY },
         circle: { kind, axis, count, centre: [x, y, z] },
       }[kind];
-      return (kind === 'grid' ? countX * countY : count) > 1 ? { type: 'pattern', parts, pattern } : null;
+      return (kind === 'grid' ? countX * countY : count) > 1 ? { type: 'pattern', parts, pattern: turns ? { ...pattern, turns } : pattern } : null;
     },
   };
 }
