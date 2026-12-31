@@ -70,6 +70,23 @@ export const MODULES = {
     },
     foot: 'header6', pads: [1, 2, 3, 4, 5, 6],
   },
+  motorDriverSmall: {
+    ...SENSOR, name: 'Motor driver, two small ones', words: 'drv8833 h-bridge small motor coil electromagnet board', label: () => 'DRV8833',
+    about: 'Two H-bridges for small motors or coils, both ways, up to 1.2 A each, already from 2.7 V. AIN1 high and AIN2 low: one way. Both high: the current goes on in a circle. Both low: it is let go. SLP has to be high.',
+    symbol: box('DRV8833', { top: ['VM', 'SLP'], left: ['AIN1', 'AIN2', null, 'BIN1', 'BIN2'], right: ['AOUT1', 'AOUT2', null, 'BOUT1', 'BOUT2'], bottom: ['GND'], wide: 90 }),
+    pins: ['VM', 'GND', 'SLP', 'AIN1', 'AIN2', 'BIN1', 'BIN2', 'AOUT1', 'AOUT2', 'BOUT1', 'BOUT2'], fields: [], values: {},
+    model: () => B.driverBoard({
+      pins: 11, plus: 0, minus: 1, least: 2.6, high: { volts: 0, ohms: 0.2 }, low: { volts: 0, ohms: 0.16 }, draws: 0.002,
+      inputs: [{ pin: 2 }, { pin: 3 }, { pin: 4 }, { pin: 5 }, { pin: 6 }],
+      halves: [[1, 2, 7], [2, 1, 8], [3, 4, 9], [4, 3, 10]].map(([a, b, out]) => ({ out, up: (v) => v[0] && v[a] && !v[b], down: (v) => v[0] && v[b] })),
+    }),
+    check(m) {
+      const most = Math.max(...['AOUT1', 'AOUT2', 'BOUT1', 'BOUT2'].map((pin) => Math.abs(m.amps(pin))));
+      if (most > 1.3) return { state: most > 2 ? 'bad' : 'careful', text: `${write(most, 'A')} through one output. It can take 1.2 A, and 2 A for a moment.` };
+      return supplyCheck(2.7, 10.8, ['VM', 'GND'])(m);
+    },
+    foot: 'header11', pads: Array.from({ length: 11 }, (_, i) => i + 1),
+  },
   motorDriverBig: {
     ...SENSOR, name: 'Motor driver, very strong', words: 'bts7960 ibt-2 h-bridge 43a strong motor board', label: () => 'BTS7960',
     about: 'One strong motor, both ways, up to 43 A for a moment. PWM on RPWM is forward, on LPWM backward. EN stands for R_EN and L_EN: connect both to 3.3 V. It needs a heat sink above about 10 A.',

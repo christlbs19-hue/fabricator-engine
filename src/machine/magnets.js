@@ -135,7 +135,7 @@ export class Magnets {
     this.iron = list.filter((m) => m.kind === 'iron');
     this.coils.forEach((c) => {
       const { spec } = c;
-      Object.assign(c, { ohms: spec.ohms, air: airInductance({ hole: spec.hole / 1000, outside: spec.outside / 1000, length: spec.length / 1000, turns: spec.turns }), amps: 0, volts: 0, flux: 0, linked: 0, added: 0, back: 0, driven: null, heat: 0 });
+      Object.assign(c, { ohms: spec.ohms, air: airInductance({ hole: spec.hole / 1000, outside: spec.outside / 1000, length: spec.length / 1000, turns: spec.turns }), amps: 0, volts: 0, flux: 0, linked: 0, added: 0, back: 0, driven: null, warms: null, heat: 0 });
     });
     const isCore = (a, b) => cores.some(([c, i]) => (c === a && i === b) || (c === b && i === a));
     this.pairs = [];
@@ -491,7 +491,7 @@ export class Magnets {
         c.back = c.moves + (flux - c.flux) / dt - ((c.air + c.added) * (c.amps - c.before)) / dt;
         c.flux = flux;
       } else c.back = c.volts - c.ohms * c.amps - ((c.air + c.added) * (c.amps - c.before)) / dt;
-      c.heat = c.amps * c.amps * c.ohms;
+      c.heat = c.driven === null || c.warms === null ? c.amps * c.amps * c.ohms : c.warms;
     }
     this.pull();
   }

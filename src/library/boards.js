@@ -84,6 +84,11 @@ export const BOARDS = [
     holes: at([[-7.6, -9.5], [7.6, -9.5]], 3.6, 2.5, 2.5), puts: FLAT, circuit: 'motorDriverOne',
   },
   {
+    id: 'driver-drv8833', group: 'drivers', name: 'Small motor driver DRV8833', words: 'drv8833 motor driver h-bridge two small motors coils electromagnets', from: 'own', about: 'Two H-bridges for small motors or your own coils: both ways, up to 1.2 A each, already from 2.7 V.', mass: 1.5,
+    solid: [block([0, 0, 0], [26, 18, 1.6], '#1f3a5f'), block([0, 0, 1.6], [5, 6.5, 1.1], '#20242a'), block([-8, -6, 1.6], [3, 1.6, 0.6], '#d9d9d9'), block([8, -6, 1.6], [3, 1.6, 0.6], '#d9d9d9')],
+    holes: [], puts: FLAT, circuit: 'motorDriverSmall', unsure: 'Drawn by us in the size of a common board. Yours can be a bit different.',
+  },
+  {
     id: 'driver-a4988', group: 'drivers', name: 'Stepper driver A4988', words: 'a4988 stepper driver step direction', ...ada(6109), about: 'Makes a stepper motor step: one pulse, one step.', mass: 5, unsure: LIGHT,
     solid: [box([-13.3, -12.1, 1.9], [13.3, 12.1, 3.5]), box([-7.8, 5.1, 0], [7.8, 11.3, 12]), box([-12.6, -1.1, 3.5], [-7.6, 3.9, 8.6]), box([-2.2, -2.5, 3.5], [3, 2.7, 4.4])],
     holes: at(corners(10.8, 9.5).slice(0, 2), 3.5, 2.5, 2.5), puts: FLAT, circuit: 'stepperDriver',

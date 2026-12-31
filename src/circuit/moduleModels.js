@@ -4,6 +4,7 @@
 // the Machine page from the simulated world (see machine/machineCircuit.js). Null: the sliders.
 
 import { inductor, logicChip, diode, regulator, together } from './models.js';
+import { Memory } from './solver.js';
 
 const OFF = 1e-9;
 const HANGS = 0.1; // V between switching on and off, or a board could flicker
@@ -265,6 +266,48 @@ export function converter(volts, { most, share = 0.88 }) {
       weak += (wish - weak) * (wish < weak ? 1 : Math.min(1, s.h / 1e-3));
       input += ((amps * out) / share / Math.max(3, vin) - input) * Math.min(1, s.h / 5e-5);
       return jumped;
+    },
+  };
+  return device;
+}
+
+/**
+ * A coil that you wound yourself. On the Machine page magnets and iron act on it: then "back" is the
+ * voltage that they make in it, and "henry" its inductance with all iron near it. Both come from there
+ * in every step. numbers() → { ohms, henry, most }
+ */
+export function winding(numbers) {
+  const flow = new Memory(0, 0.02 * numbers().most);
+  let mean = 0;
+  const line = (s) => {
+    const { ohms, henry } = numbers();
+    const l = device.henry ?? henry;
+    return { g: 1 / (ohms + l * s.first), back: l * s.rest(flow) + device.back };
+  };
+  const device = {
+    memories: [flow], flow, henry: null, back: 0,
+    watts: 0,           // heat, the mean of about 20 ms: with PWM one look says nothing
+    charge: 0, heat: 0, // A·s that went through and J that it made, since somebody took them
+    stamp(s) {
+      const { g, back } = line(s);
+      s.g(0, 1, g + 1 / 5000); // and losses, as in the relay
+      s.i(0, 1, -back * g);
+    },
+    remember(s) {
+      const { g, back } = line(s);
+      flow.now = g * (s.v(0) - s.v(1) - back);
+    },
+    after(s) {
+      const [a, b] = [flow.one, flow.two];
+      device.charge += ((a + b) / 2) * s.h;
+      const watts = (numbers().ohms * (a * a + a * b + b * b)) / 3;
+      device.heat += watts * s.h;
+      // At full speed the Pico's fast PWM is shown much slower (see pico/device.js). The current of so
+      // small a coil then jumps far more than it really would, so there only its mean counts.
+      mean += Math.min(1, s.h / 1.5e-3) * (a - mean);
+      const shown = s.longest > 5e-4 ? numbers().ohms * mean * mean : watts;
+      device.watts += Math.min(1, s.h / 0.02) * (shown - device.watts);
+      return false;
     },
   };
   return device;

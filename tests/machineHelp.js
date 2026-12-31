@@ -108,7 +108,7 @@ export function fourBar({ crank = 15, bar = 50, lever = 35, base = 45 } = {}) {
 }
 
 /** Lets a machine run with its circuit, waiting for the programs like the page does. each(time) every 10 ms. */
-export async function runMachine(machine, seconds, each) {
+export async function runMachine(machine, seconds, each, everyStep) {
   const { PicoRuns } = await import('../src/circuit/pico/runs.js');
   const { makeWorker } = await import('./picoCircuitThread.js');
   const runs = new PicoRuns(() => {}, makeWorker);
@@ -124,7 +124,7 @@ export async function runMachine(machine, seconds, each) {
     const start = sim.time;
     for (let n = 1; sim.time - start < seconds - 1e-9; n++) {
       if (hasPico) await runs.goOn(electric, electric.solver.time + SLICE);
-      sim.advance(SLICE, (dt) => machine.step(dt));
+      sim.advance(SLICE, (dt) => { machine.step(dt); everyStep?.(dt); });
       if (n % 4 === 0) machine.look();
       if (n % 2 === 0) each?.(sim.time - start, runs);
     }

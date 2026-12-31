@@ -37,7 +37,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
    Projects side by side, and six machines to start from (**built, waiting for my tablet check**)
-   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**being built**)
+   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**being built: parts, force and circuit are done**)
    Own actuators (`actuator-plan.md`): make and change motors, save what you built as an actuator, make a gearbox or lift around a motor, ready-made ones (**built, waiting for my tablet check**)
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
@@ -206,6 +206,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   formula. Iron gets rings of charge on its surface, so that no field is left inside. Compared with a separate calculation: within 5%.
   Machines with magnets run in steps of 0.1 ms. The flux of a coil is what is kept from step to step, so energy adds up (a test checks it).
 - **Two on one axis** look up what they do to each other in a table that fills itself. Parts that touch count as 0.05 mm apart.
+- **Coils in a circuit:** the circuit gives a coil its current, the machine gives back the voltage that moving magnets make in it.
+  Every coil gets an H-bridge of its own, so one circuit serves iron and magnets; only the program differs. With coils the circuit is
+  calculated in finer steps, so PWM of 20,000 per second is real there. On the Circuit page it is shown slower, and only the mean heats.
 - **What slides** (`glide.js`): a magnet or iron in a hole at least 0.1 mm wider. Its stops are limits of the joint, not collisions.
 - **The pages always work on one open machine;** a project is a kept copy (`src/projects/projects.js`). WHY: no page had
   to change how it saves. A tab that shows an old project never saves, and loads again (`belongs`, `whenAnother`).
@@ -274,6 +277,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **A round thing can't be spun by a magnet around its own axis.** Rounding in the sums did it, and a loose magnet became a perpetual
   motion machine. Energy that comes from nowhere is the best alarm there is: count it, in every new kind of physics.
 - **Iron sticks to an iron core that is switched off.** The iron version of a drive works better with coils without cores.
+- **PWM doesn't smooth the current of a tiny coil without iron:** its current follows within 15 millionths of a second. So such coils
+  get the lowest supply voltage that is enough (`makeCircuit.js`), or they are heated for nothing.
 - **A balancing robot must first be in balance.** With its weight 4 mm behind the axle no program could hold it: it had to
   race backwards from the start. Moving the battery helped more than all tuning.
 - **An old tab can overwrite new work.** The Circuit page saved on closing, also when nothing was changed there. Now it only

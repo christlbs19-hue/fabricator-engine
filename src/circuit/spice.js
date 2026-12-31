@@ -2,6 +2,7 @@
 // Chips are left out: every simulator has its own files for those. The file says so.
 
 import { PARTS, BATTERIES, COLORS, DIODES } from './parts.js';
+import { coilNumbers } from './movers.js';
 import { findNets, pinsOf } from './nets.js';
 
 const E = (v) => Number(v.toPrecision(8)).toString();
@@ -30,6 +31,10 @@ export function toSpice(circuit, { end = 0.1, step = 1e-4 } = {}) {
     } else if (type === 'inductor') {
       resistor(`${id}s`, n[0], inside, 0.05 + 5 * Math.sqrt(p.henry));
       lines.push(`L${id} ${inside} ${n[1]} ${E(p.henry)} IC=0`);
+    } else if (type === 'coil') {
+      const { ohms, henry } = coilNumbers(p);
+      resistor(`${id}s`, n[0], inside, ohms);
+      lines.push(`L${id} ${inside} ${n[1]} ${E(henry)} IC=0`);
     } else if (type === 'battery' || type === 'supply') {
       const [volts, ohms] = type === 'battery' ? [BATTERIES[p.kind].volts, BATTERIES[p.kind].ohms] : [p.volts, 0.02];
       lines.push(`V${id} ${inside} ${n[1]} DC ${E(volts)}`);

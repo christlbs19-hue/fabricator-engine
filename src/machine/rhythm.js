@@ -32,7 +32,7 @@ export class Rhythm {
     const mover = sliders.find((s) => s.thing)?.thing;
     const pulls = mover ? mover.kind === 'magnet' : things.some((t) => t.kind === 'magnet');
     const volts = Math.min(...coils.map(({ coil: { spec } }) => spec.mostAmps * spec.ohms)) || 3;
-    return { how: pulls ? 'both' : 'turns', speed: 50, share: 1, volts: Math.max(0.1, Math.min(12, Math.floor(volts * 10) / 10)), hand: {}, swapped: {} };
+    return { how: pulls ? 'both' : 'turns', speed: 50, share: 1, volts: Math.max(0.1, Math.min(12, Math.floor(volts * 8.5) / 10)), hand: {}, swapped: {} };
   }
 
   reset() { this.phase = 0; }
@@ -47,6 +47,23 @@ export class Rhythm {
       c.level = level * (swapped[c.id] ? -1 : 1);
       c.coil.volts = volts * c.level;
     });
+  }
+}
+
+/** How often per second the current of a coil starts anew: for a circuit, where only its program knows the rhythm. */
+export class Beat {
+  /** speed: what we believe until we have heard it. */
+  constructor(speed) { Object.assign(this, { speed, most: 0, on: false, since: 0 }); }
+  add(amps, dt) {
+    this.since += dt;
+    this.most = Math.max(Math.abs(amps), this.most * (1 - dt / 0.5));
+    if (this.since * this.speed > 2) this.speed = 1 / this.since; // it became slower, or stopped
+    if (this.on && amps < 0.15 * this.most) this.on = false;
+    if (this.on || amps < 0.6 * this.most || amps < 1e-4) return;
+    this.on = true;
+    if (this.heard) this.speed = 1 / this.since;
+    this.heard = true;
+    this.since = 0;
   }
 }
 

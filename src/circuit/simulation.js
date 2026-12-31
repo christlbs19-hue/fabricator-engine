@@ -129,7 +129,7 @@ export class Simulation {
     if (!r) return null;
     const v = (pin) => r.volts[pins.indexOf(pin)];
     return {
-      values: part.values, device: r.device, watts: Math.max(0, r.watts),
+      values: part.values, device: r.device, watts: r.device?.watts ?? Math.max(0, r.watts),
       volts: (a, b) => (b === undefined ? v(a) : v(a) - v(b)), amps: (pin) => r.amps[pins.indexOf(pin)],
     };
   }

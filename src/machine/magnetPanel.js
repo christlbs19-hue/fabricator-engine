@@ -9,8 +9,8 @@ const el = (id) => document.getElementById(id);
 const tag = (name, more = {}) => Object.assign(document.createElement(name), more);
 const G = 9.81;
 
-/** So slowly that one round takes about 1.5 s; or a number that you chose. */
-export const slowness = (choice, rhythm) => (choice !== 'follow' ? Number(choice) : rhythm && rhythm.how !== 'hand' ? Math.max(1, Math.min(1000, 1.5 * rhythm.speed)) : 1);
+/** So slowly that one round takes about 1.5 s; or a number that you chose. tempo: rounds per second, 0 = there are none. */
+export const slowness = (choice, tempo) => (choice !== 'follow' ? Number(choice) : Math.max(1, Math.min(1000, 1.5 * tempo)));
 
 /** A force in words: small ones in mN, or they would all be 0.00. */
 export const forceText = (f) => (f < 0.0995 ? `${(f * 1000).toFixed(f < 0.00995 ? 2 : 1)} mN` : `${f.toFixed(f < 9.95 ? 2 : 1)} N`);
@@ -83,8 +83,6 @@ export class MagnetPanel {
   /** A circuit drives now, or you again. */
   lock(yes) {
     if (!this.magnets?.rhythm) return;
-    this.magnets.rhythm.off = yes;
-    for (const c of this.magnets.coils) if (!yes) c.coil.driven = null;
     el('rhythm-box').inert = yes;
   }
 

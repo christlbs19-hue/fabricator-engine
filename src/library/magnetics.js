@@ -66,7 +66,7 @@ export const MAGNETIC = {
       unsure: 'You wind it yourself: neat layers, no bobbin. How warm it gets is an estimate.',
       solid: [upright(0, 0, 0, outside, length, { bore: hole, color: COPPER }), ...(core ? [upright(0, 0, 0, hole, length, { color: IRON })] : [])],
       round: { d: outside, length }, holes: [], bores: core ? [] : through(hole, length),
-      mass: coil.grams + (core ? 7.87e-3 * (Math.PI / 4) * hole ** 2 * length : 0), puts: lies(outside, length), coil: { ...coil, core: Boolean(core) },
+      mass: coil.grams + (core ? 7.87e-3 * (Math.PI / 4) * hole ** 2 * length : 0), puts: lies(outside, length), circuit: 'coil', coil: { ...coil, core: Boolean(core) },
     };
   },
   magnet(d, length, hole, grade, flip) {

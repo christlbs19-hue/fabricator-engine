@@ -30,14 +30,16 @@ export function electronicsFor(real) {
   const motors = cards.filter((c) => c.circuit === 'motor' && c.motor);
   const [servos, steppers, coils] = ['servo', 'stepper', 'solenoid'].map((kind) => count((c) => c.circuit === kind));
   const own = cards.filter((c) => c.circuit === 'brushless');
-  if (!motors.length && !own.length && !servos && !steppers && !coils) return null;
+  const windings = count((c) => c.circuit === 'coil');
+  if (!motors.length && !own.length && !servos && !steppers && !coils && !windings) return null;
   const huge = motors.filter((c) => c.motor.stallAmps > 3.6).length;
   const big = motors.filter((c) => c.motor.stallAmps > 2.5).length - huge;
   const wants = Math.max(0, ...[...motors, ...own].map((c) => c.motor.volts), ...cards.filter((c) => ['servo', 'stepper'].includes(c.circuit) && c.motor?.volts > 7.2).map((c) => c.motor.volts));
   const strong = wants > 7 || steppers > 0 || coils > 0;
   const parts = [
     ...times('driver-l298n', Math.ceil((motors.length - big - huge) / 2) - has('driver-l298n')),
-    ...times('driver-drv8871', big + coils - has('driver-drv8871')),
+    ...times('driver-drv8871', big + coils + (strong ? windings : 0) - has('driver-drv8871')),
+    ...times('driver-drv8833', (strong ? 0 : Math.ceil(windings / 2)) - has('driver-drv8833')),
     ...times('driver-bts7960', huge - has('driver-bts7960')),
     ...times('driver-a4988', steppers - has('driver-a4988')),
     ...times('servo-board', (servos > 4 ? 1 : 0) - has('servo-board')),

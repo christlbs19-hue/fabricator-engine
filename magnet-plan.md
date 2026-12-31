@@ -33,8 +33,8 @@ what is simplified is written down.
 ## 3. Rhythm, circuit and program
 
 - [x] By hand: take turns, pull and push, each coil alone; how fast; how long on; swapped wires
-- [ ] The circuit with its H-bridge and the program are made for you
-- [ ] The circuit and the machine work on each other: a moving magnet makes a voltage
+- [x] The circuit with its H-bridge and the program are made for you
+- [x] The circuit and the machine work on each other: a moving magnet makes a voltage
 
 ## 4. Compare
 

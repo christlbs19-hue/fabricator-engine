@@ -99,6 +99,46 @@ const STEPPER = `class Stepper:
             self.step.freq(steps)
         self.step.duty_u16(32768 if steps >= 10 else 0)`;
 
+const COIL = `class Coil:
+    """A coil on an H-bridge. More than 0: its poles one way round, less than 0: the other way."""
+    def __init__(self, a, b, way=1):
+        self.pins = [PWM(Pin(a)), PWM(Pin(b))]
+        for pin in self.pins:
+            pin.freq(20_000)        # so fast that the current hardly wobbles, and nobody hears it
+        self.way = way              # -1: this one has to be the other way round
+
+    def run(self, percent):
+        percent = max(-100, min(100, percent)) * self.way
+        a = b = 0                   # both low: it is let go
+        if percent > 0:
+            a, b = 100, 100 - percent
+        elif percent < 0:
+            a, b = 100 + percent, 100
+        for pin, part in zip(self.pins, (a, b)):
+            pin.duty_u16(int(part / 100 * 65535))`;
+
+const BOTH = `def one_round():
+    """Pull and push: all coils together, and then all of them the other way round."""
+    half = 500_000 / SPEED          # millionths of a second
+    for way in (1, -1):
+        for c in coils:
+            c.run(way * POWER)
+        time.sleep_us(int(half * ON / 100))
+        if ON < 100:
+            for c in coils:
+                c.run(0)
+            time.sleep_us(int(half * (100 - ON) / 100))`;
+
+const TURNS = `def one_round():
+    """Take turns: one coil after the other."""
+    turn = 1_000_000 / SPEED / len(coils)   # millionths of a second
+    for c in coils:
+        c.run(POWER)
+        time.sleep_us(int(turn * ON / 100))
+        c.run(0)
+        if ON < 100:
+            time.sleep_us(int(turn * (100 - ON) / 100))`;
+
 const SOUND = `class SoundDistance:
     """Sends a click and waits for its echo."""
     def __init__(self, trig, echo):
@@ -127,7 +167,7 @@ export function starterProgram(plan) {
   const shared = plan.board || plan.balance || plan.light || plan.angle || plan.screen;
   const measures = plan.knobs.length + plan.forces.length > 0;
 
-  const machine = ['Pin', ...(plan.motors.length || plan.servos.length || plan.steppers.length ? ['PWM'] : []), ...(measures ? ['ADC'] : []), ...(shared ? ['I2C'] : []), ...(plan.sound.length ? ['time_pulse_us'] : [])];
+  const machine = ['Pin', ...(plan.motors.length || plan.servos.length || plan.steppers.length || plan.windings.length ? ['PWM'] : []), ...(measures ? ['ADC'] : []), ...(shared ? ['I2C'] : []), ...(plan.sound.length ? ['time_pulse_us'] : [])];
   const parts = [[
     '# Made for your machine. Change what you like and press Run.',
     `from machine import ${machine.join(', ')}`,
@@ -137,12 +177,17 @@ export function starterProgram(plan) {
     ...(plan.screen ? ['from ssd1306 import SSD1306_I2C'] : []),
     'import math, time',
   ].join('\n')];
+  if (plan.windings.length) {
+    const { speed, share, power } = plan.rhythm;
+    parts.push([`SPEED = ${speed}`.padEnd(14) + '# rounds in one second', `ON = ${Math.round(share * 100)}`.padEnd(14) + '# % of its time that a coil is really on', `POWER = ${power}`.padEnd(14) + '# % of the voltage: more is stronger, and hotter'].join('\n'));
+  }
   if (classic.length) parts.push(MOTOR);
   if (strong.length) parts.push(STRONG);
   if (plan.motors.some((m) => m.brushless)) parts.push(BRUSHLESS);
   if (plan.servos.length) parts.push(plan.board ? BOARD_SERVO : SERVO);
   if (round.length) parts.push(ROUND);
   if (plan.steppers.length) parts.push(STEPPER);
+  if (plan.windings.length) parts.push(COIL);
   if (plan.sound.length) parts.push(SOUND);
 
   // ---- What is connected where ----
@@ -169,6 +214,9 @@ export function starterProgram(plan) {
   if (plain.length) setup.push(...rows('servos', plain.map((s) => [`Servo(${s.pin}${(s.drive.motor.range ?? 180) === 180 ? '' : `, most=${s.drive.motor.range / 2}`})`, s.name])));
   if (plan.steppers.length) setup.push(...rows('steppers', plan.steppers.map((s) => [`Stepper(${s.pins.join(', ')}, ${s.steps})`, s.name])));
   if (plan.coils.length) setup.push(...rows('magnets', plan.coils.map((c) => [`Pin(${c.pins[0]}, Pin.OUT)`, c.name])));
+  if (plan.windings.length) {
+    setup.push(...rows('coils', plan.windings.map((c) => [`Coil(${c.pins.join(', ')}${c.way < 0 ? ', way=-1' : ''})`, c.name])));
+  }
   if (plan.sound.length) setup.push(`eyes = ${plan.sound.length === 1 ? `SoundDistance(${plan.sound[0].pins.join(', ')})  # ${plan.sound[0].name}` : `[${plan.sound.map((s) => `SoundDistance(${s.pins.join(', ')})`).join(', ')}]`}`);
   // Line sensors from left to right
   const across = (p) => (wheels ? p.at.reduce((s, v, i) => s + v * wheels.left[i], 0) : -p.at[1]);
@@ -186,6 +234,8 @@ export function starterProgram(plan) {
         m.run(forward - turn)
     for m in right:
         m.run(forward + turn)`);
+
+  if (plan.windings.length) parts.push(plan.rhythm.how === 'turns' ? TURNS : BOTH);
 
   const far = plan.sound.length ? (plan.sound.length === 1 ? 'eyes.cm()' : 'eyes[0].cm()') : plan.light ? 'light.distance()' : null;
 
@@ -241,7 +291,11 @@ export function starterProgram(plan) {
     before.push('next_print = 0');
     loop.push('if t > next_print:', `    print(${says.join(', ')})`, '    next_print = t + 1');
   }
+  if (plan.windings.length) {
+    if (!loop.length) { parts.push('while True:\n    one_round()'); return `${parts.join('\n\n')}\n`; }
+    loop.push('one_round()');
+  }
   if (!loop.length) loop.push('print("Hello")', 'time.sleep(1)');
-  parts.push([...before, 'while True:', '    t = time.ticks_diff(time.ticks_ms(), start) / 1000   # seconds since the start', ...loop.filter(Boolean).map((l) => `    ${l}`), '    time.sleep(0.02)'].join('\n'));
+  parts.push([...before, 'while True:', '    t = time.ticks_diff(time.ticks_ms(), start) / 1000   # seconds since the start', ...loop.filter(Boolean).map((l) => `    ${l}`), ...(plan.windings.length ? [] : ['    time.sleep(0.02)'])].join('\n'));
   return `${parts.join('\n\n')}\n`;
 }

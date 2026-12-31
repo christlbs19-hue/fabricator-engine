@@ -7,6 +7,7 @@
 // Nothing here knows about graphics.
 
 import { partOf } from '../library/catalogue.js';
+import { coilValues } from '../circuit/movers.js';
 import { PARTS } from '../circuit/parts.js';
 import { Simulation } from '../circuit/simulation.js';
 import { Senses } from './senses.js';
@@ -14,7 +15,8 @@ import { Senses } from './senses.js';
 const DEG = 180 / Math.PI;
 const MEASURE_EVERY = 7; // steps
 const COARSE = 6;        // times less exact for the ripple of motor currents. Their mean stays within 1%, and it is twice as fast.
-const DRIVES = new Set(['motor', 'brushless', 'servo', 'stepper', 'solenoid']);
+const DRIVES = new Set(['motor', 'brushless', 'servo', 'stepper', 'solenoid', 'coil']);
+const PULSES = 0.05;     // machines with magnets: the circuit is calculated in 20 times finer steps, so that a coil feels each pulse of PWM
 const SPINS = new Set(['motor', 'brushless']); // the current in their coils pushes
 
 /** The parts of a circuit that can belong to something on the machine. */
@@ -24,7 +26,7 @@ export const canLink = (part) => DRIVES.has(part.type) || Boolean(PARTS[part.typ
 export function roleOf(id) {
   const { circuit, motor } = partOf(id);
   if (!circuit || !PARTS[circuit] || !canLink({ type: circuit })) return null;
-  return DRIVES.has(circuit) && !motor ? null : circuit; // a fan or pump turns nothing here
+  return DRIVES.has(circuit) && circuit !== 'coil' && !motor ? null : circuit; // a fan or pump turns nothing here
 }
 
 /**
@@ -61,8 +63,9 @@ export class MachineCircuit {
       // The motor on the machine counts, not the one that was chosen in the circuit.
       const kind = real.get(this.links.get(part.id));
       if (kind && 'kind' in part.values) part.values.kind = kind;
+      if (kind && part.type === 'coil') Object.assign(part.values, coilValues(kind));
     }
-    this.electric = new Simulation();
+    this.electric = new Simulation({ speed: sim.magnets?.coils.length ? PULSES : 1 });
     this.electric.build(this.circuit);
     this.steps = 0;
     this.connect();
@@ -72,10 +75,13 @@ export class MachineCircuit {
     const { devices } = this.electric;
     this.motors = [];
     this.sensors = [];
+    this.coils = [];
     for (const part of this.circuit.parts) {
       const id = this.links.get(part.id);
       const drive = this.sim.drives.find((d) => d.id === id);
       const sense = this.senses.list.find((s) => s.id === id);
+      const coil = this.sim.magnets?.coils.find((c) => c.id === id)?.coil;
+      if (coil) this.coils.push({ part, coil, device: devices.get(part.id) });
       if (drive) this.motors.push({ part, drive, device: devices.get(part.id) });
       else if (sense) this.sensors.push({ part, sense, device: devices.get(part.id) });
     }
@@ -84,12 +90,18 @@ export class MachineCircuit {
     // Motors without a wire get nothing
     const wired = new Set(this.motors.map((m) => m.drive));
     for (const d of this.sim.drives) if (!wired.has(d)) { d.command = d.kind === 'servo' ? d.command : 0; d.on = false; }
+    if (this.sim.magnets?.rhythm) this.sim.magnets.rhythm.off = true;
+    for (const { coil } of this.sim.magnets?.coils ?? []) coil.driven = 0;
     this.feel();
     for (const m of this.motors) this.tellCircuit(m);
   }
 
-  /** Give the motors back to the sliders. */
-  letGo() { for (const d of this.sim.drives) { d.wired = null; d.reset(); } }
+  /** Give the motors and coils back to the sliders. */
+  letGo() {
+    for (const d of this.sim.drives) { d.wired = null; d.reset(); }
+    if (this.sim.magnets?.rhythm) this.sim.magnets.rhythm.off = false;
+    for (const { coil } of this.sim.magnets?.coils ?? []) coil.driven = coil.warms = null;
+  }
 
   /** A part of the circuit got a new device: after it was replaced, or the power was switched on anew. */
   renew() { this.electric.build(this.circuit); this.connect(); }
@@ -134,6 +146,8 @@ export class MachineCircuit {
     this.senses.step(dt);
     this.feel();
     for (const m of this.motors) this.tellCircuit(m);
+    // Moving magnets make a voltage in a coil, and iron near it makes it slower
+    for (const { coil, device } of this.coils) { device.back = coil.back; device.henry = coil.air + coil.added; }
     const end = solver.time + dt;
     this.steps += 1;
     if (this.steps % MEASURE_EVERY === 0) {
@@ -143,6 +157,10 @@ export class MachineCircuit {
     }
     solver.runTo(end, { budget: 400 });
     for (const m of this.motors) this.tellMachine(m, dt);
+    for (const { coil, device } of this.coils) {
+      [coil.driven, coil.warms] = [device.charge / dt, device.heat / dt];
+      device.charge = device.heat = 0;
+    }
   }
 
   /** Call once per picture: does something break? */

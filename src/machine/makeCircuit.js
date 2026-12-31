@@ -10,12 +10,15 @@ import { splitPin } from '../circuit/nets.js';
 import { BATTERIES, PARTS } from '../circuit/parts.js';
 import { turned } from '../circuit/symbols.js';
 import { partOf } from '../library/catalogue.js';
+import { coilValues } from '../circuit/movers.js';
 import { roleOf } from './machineCircuit.js';
+import { Rhythm } from './rhythm.js';
 import { starterProgram } from './starterProgram.js';
 
 const DRIVER_PINS = [[10, 11, 12], [13, 14, 15], [6, 7, 8], [9, 0, 1]]; // the first of each can do PWM on its own
 const SERVO_PINS = [16, 17, 18, 19];
 const OTHER_PINS = [3, 2, 20, 21, 22, 19, 18, 17, 16, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 1, 0];
+const PAIRS = [[10, 11], [12, 13], [14, 15], [6, 7], [8, 9], [2, 3], [0, 1], [4, 5]]; // for coils: both can do PWM, and share their rhythm with nobody
 const MEASURE_PINS = [26, 27, 28];
 const SERVO_AMPS = 3; // A: what one converter can give
 
@@ -67,16 +70,18 @@ export function makeCircuit(sim, wheels, nameOf) {
   for (const d of sim.drives) if (!drives.includes(d)) notes.push(`${nameOf(d.id)} is not connected: it needs a driver that the circuit page doesn’t have yet.`);
   const kind = (type) => drives.filter((d) => roleOf(d.piece.part.real) === type);
   const [motors, brushless, servos, steppers, coils] = ['motor', 'brushless', 'servo', 'stepper', 'solenoid'].map(kind);
+  const own = sim.magnets?.coils ?? []; // electromagnets
+  const rhythm = own.length ? { ...sim.magnets.rhythm.settings } : null;
   const sensors = (type) => real.filter((p) => roleOf(p.real) === type);
 
   // ---- Power ----
   // The highest voltage that something is made for. Up to 7.2 V a servo is fine with 5 or 6 V.
-  const wants = Math.max(0, ...[...motors, ...brushless].map((d) => d.motor.volts), ...servos.map((d) => d.motor.volts).filter((v) => v > 7.2), ...(steppers.length || coils.length ? [12] : []), ...steppers.map((d) => d.motor.volts));
+  const wants = Math.max(0, ...[...motors, ...brushless].map((d) => d.motor.volts), ...servos.map((d) => d.motor.volts).filter((v) => v > 7.2), ...(steppers.length || coils.length ? [12] : []), ...steppers.map((d) => d.motor.volts), ...(own.length && rhythm.volts > 7.3 ? [rhythm.volts > 11 ? Math.max(13.5, rhythm.volts + 2) : 12] : []));
   const strong = wants > 7;
   const least = wants > 13 ? 0.7 * wants : strong ? 9 : motors.length ? 6 : 5.5;
-  const own = batteryOf(real);
-  if (own && own.volts < least) notes.push(`The battery on your machine gives ${own.volts} V. That is too little for what it has to drive, so the circuit has a stronger one.`);
-  const battery = own && own.volts >= least ? own.kind : wants > 16 ? 'lipo6' : wants > 13 ? 'lipo4' : strong ? 'lipo3' : 'lipo2';
+  const mine = batteryOf(real);
+  if (mine && mine.volts < least) notes.push(`The battery on your machine gives ${mine.volts} V. That is too little for what it has to drive, so the circuit has a stronger one.`);
+  const battery = mine && mine.volts >= least ? mine.kind : wants > 16 ? 'lipo6' : wants > 13 ? 'lipo4' : strong ? 'lipo3' : 'lipo2';
   for (const d of [...motors, ...brushless, ...servos]) if (d.motor.volts > 1.3 * BATTERIES[battery].volts) notes.push(`${nameOf(d.id)} is made for ${d.motor.volts} V. With ${BATTERIES[battery].volts} V it is slower and weaker.`);
   const bt = add('battery', { kind: battery });
   earth(`${bt}.−`);
@@ -84,18 +89,19 @@ export function makeCircuit(sim, wheels, nameOf) {
   const mostFor = ({ motor }, lost) => Math.min(100, 5 * Math.floor((20 * motor.volts) / (BATTERIES[battery].volts - lost)));
   const fiveVolts = (volts = '5') => { const id = add('converter', { volts }); wire(`${bt}.+`, `${id}.IN`); earth(`${id}.GND`); return `${id}.OUT`; };
   const pico = add('pico', { power: 'pins' });
-  wire(fiveVolts(), `${pico}.VSYS`);
+  const five = fiveVolts();
+  wire(five, `${pico}.VSYS`);
   earth(`${pico}.GND`);
   const gp = (n) => `${pico}.GP${n}`;
-  const small = `${pico}.3V3`;
+  const volts3 = `${pico}.3V3`;
 
   // ---- What the program has to know ----
-  const plan = { motors: [], servos: [], board: false, steppers: [], coils: [], sound: [], light: null, near: [], lines: [], switches: [], knobs: [], forces: [], balance: null, angle: null, screen: false, wheels };
+  const plan = { motors: [], servos: [], board: false, steppers: [], coils: [], windings: [], rhythm: null, sound: [], light: null, near: [], lines: [], switches: [], knobs: [], forces: [], balance: null, angle: null, screen: false, wheels };
 
   // ---- Everything on the two wires of I2C ----
   const shared = (id) => {
     used.add(4).add(5);
-    wire(small, `${id}.VCC`);
+    wire(volts3, `${id}.VCC`);
     earth(`${id}.GND`);
     wire(gp(4), `${id}.SDA`);
     wire(gp(5), `${id}.SCL`);
@@ -154,8 +160,8 @@ export function makeCircuit(sim, wheels, nameOf) {
     const m = add('motor', { kind: d.piece.part.real }, d.id);
     wire(`${bt}.+`, `${chip}.VM`);
     earth(`${chip}.GND`);
-    wire(small, `${chip}.VCC`);
-    wire(small, `${chip}.EN`);
+    wire(volts3, `${chip}.VCC`);
+    wire(volts3, `${chip}.EN`);
     wire(gp(pins[0]), `${chip}.RPWM`);
     wire(gp(pins[1]), `${chip}.LPWM`);
     wire(`${chip}.OUT1`, `${m}.1`);
@@ -182,13 +188,52 @@ export function makeCircuit(sim, wheels, nameOf) {
     if (!pins) { left(nameOf(d.id)); continue; }
     const chip = add('stepperDriver', { amps: Math.min(2, d.motor.amps) });
     const m = add('stepper', { kind: d.piece.part.real }, d.id);
-    wire(small, `${chip}.VDD`);
+    wire(volts3, `${chip}.VDD`);
     wire(`${bt}.+`, `${chip}.VM`);
     earth(`${chip}.GND`);
     wire(gp(pins[0]), `${chip}.STEP`);
     wire(gp(pins[1]), `${chip}.DIR`);
     [['1A', 'A1'], ['1B', 'A2'], ['2A', 'B1'], ['2B', 'B2']].forEach(([a, b]) => wire(`${chip}.${a}`, `${m}.${b}`));
     plan.steppers.push({ drive: d, name: nameOf(d.id), pins, steps: d.motor.steps });
+  }
+
+  // ---- Electromagnets: each on an H-bridge of its own, so that every one can pull, push or rest ----
+  if (own.length) {
+    const { volts } = BATTERIES[battery];
+    const amps = (c) => Math.min(rhythm.volts, volts) / c.coil.ohms;
+    const small = volts < 10 && own.every((c) => amps(c) < 1.2);
+    const free = PAIRS.filter(([a]) => ![...used].some((n) => ((n >> 1) & 7) === a >> 1) && !(servos.length && servos.length <= SERVO_PINS.length && a < 4) && !(a === 4 && sensors('distanceLight').length));
+    // PWM makes the current of such a small coil jump, and the more so the higher the voltage behind it.
+    // That heats it for nothing, so it gets the lowest supply that is enough.
+    const supply = !small || rhythm.volts > 6 ? null : rhythm.volts <= 3.3 ? '3.3' : rhythm.volts <= 5 ? '5' : '6';
+    const feed = supply === null ? `${bt}.+` : supply === '5' ? five : fiveVolts(supply);
+    let chip = null;
+    const row = [...own].sort((a, b) => a.turn - b.turn);
+    row.forEach((c, k) => {
+      const pins = free.shift();
+      if (!pins) { left(nameOf(c.id)); return; }
+      pins.forEach((n) => used.add(n));
+      const first = !small || k % 2 === 0;
+      if (first) {
+        chip = add(small ? 'motorDriverSmall' : 'motorDriverOne');
+        wire(feed, `${chip}.VM`);
+        earth(`${chip}.GND`);
+        if (small) wire(volts3, `${chip}.SLP`);
+      }
+      const side = small ? (first ? 'A' : 'B') : '';
+      const id = add('coil', coilValues(c.piece.part.real), c.id);
+      wire(gp(pins[0]), `${chip}.${side}IN1`);
+      wire(gp(pins[1]), `${chip}.${side}IN2`);
+      const ends = rhythm.swapped[c.id] ? ['2', '1'] : ['1', '2'];
+      wire(`${chip}.${side}OUT1`, `${id}.${ends[0]}`);
+      wire(`${chip}.${side}OUT2`, `${id}.${ends[1]}`);
+      plan.windings.push({ name: nameOf(c.id), pins, way: rhythm.how === 'turns' ? c.pulls : c.way });
+      if (amps(c) > 3.6) notes.push(`${nameOf(c.id)} takes ${amps(c).toFixed(1)} A at ${rhythm.volts} V. That is more than its driver can give.`);
+    });
+    // All of them turned round is the same movement, only half a round later
+    if (rhythm.how !== 'turns' && plan.windings.every((w) => w.way < 0)) plan.windings.forEach((w) => { w.way = 1; });
+    if (rhythm.how === 'hand') rhythm.how = Rhythm.fresh(sim.magnets).how;
+    plan.rhythm = { ...rhythm, power: Math.max(1, Math.min(100, Math.round((100 * rhythm.volts) / (Number(supply) || volts)))) };
   }
 
   // ---- Servos: up to four on pins of the Pico, more on a servo board ----
@@ -222,7 +267,7 @@ export function makeCircuit(sim, wheels, nameOf) {
   const measure = (list, connect) => { for (const p of list) { const pin = pinFrom(MEASURE_PINS); if (pin === undefined) left(nameOf(p.id)); else connect(p, pin); } };
   measure(sensors('potentiometer'), (p, pin) => {
     const id = add('potentiometer', { ohms: 10000, turn: 50 }, p.id);
-    wire(small, `${id}.B`);
+    wire(volts3, `${id}.B`);
     wire(gp(pin), `${id}.W`);
     earth(`${id}.A`);
     plan.knobs.push({ name: nameOf(p.id), pin });
@@ -230,7 +275,7 @@ export function makeCircuit(sim, wheels, nameOf) {
   measure(sensors('forceSensor'), (p, pin) => {
     const id = add('forceSensor', {}, p.id);
     const r = add('resistor', { ohms: 10000 });
-    wire(small, `${id}.1`);
+    wire(volts3, `${id}.1`);
     wire(`${id}.2`, gp(pin));
     wire(`${id}.2`, `${r}.1`);
     earth(`${r}.2`);
@@ -241,7 +286,7 @@ export function makeCircuit(sim, wheels, nameOf) {
       const pin = pinFrom(OTHER_PINS);
       if (pin === undefined) { left(nameOf(p.id)); continue; }
       const id = add(type, {}, p.id);
-      if (power) { wire(small, `${id}.VCC`); earth(`${id}.GND`); } else earth(`${id}.2`);
+      if (power) { wire(volts3, `${id}.VCC`); earth(`${id}.GND`); } else earth(`${id}.2`);
       wire(gp(pin), `${id}.${pinOut}`);
       plan[key].push({ name: nameOf(p.id), pin, at: sim.built.mass.get(sim.assembled.pieces.find((q) => q.part.id === p.id)).centre });
     }
@@ -250,7 +295,7 @@ export function makeCircuit(sim, wheels, nameOf) {
     const pins = [pinFrom(OTHER_PINS), pinFrom(OTHER_PINS)];
     if (pins.includes(undefined)) { left(nameOf(p.id)); continue; }
     const id = add('distanceSound', {}, p.id);
-    wire(small, `${id}.VCC`);
+    wire(volts3, `${id}.VCC`);
     earth(`${id}.GND`);
     wire(gp(pins[0]), `${id}.TRIG`);
     wire(gp(pins[1]), `${id}.ECHO`);

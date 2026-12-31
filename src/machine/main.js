@@ -287,7 +287,7 @@ function numbers(passed) {
 
 let pace = 1; // how fast time goes in the machine: 1 is as fast as it should
 /** Coils switch faster than you can see, so machines with them can run slowed down. */
-const slow = () => (sim.magnets ? slowness(settings.slow, sim.magnets.rhythm?.settings) : 1);
+const slow = () => (sim.magnets ? slowness(settings.slow, sim.magnets.tempo) : 1);
 
 function run() {
   let last = performance.now();
@@ -313,7 +313,7 @@ function run() {
     last = now;
     if (!playing) { owed = 0; return; }
     owed += gone / slow();
-    const chunk = sim.magnets && !program.driven ? CHUNK / 10 : CHUNK;
+    const chunk = sim.magnets ? CHUNK / 10 : CHUNK;
     const steps = Math.floor(owed / chunk);
     owed -= steps * chunk;
     if (!steps) return;
@@ -324,7 +324,7 @@ function run() {
     }
     busy = true;
     const mine = sim;
-    program.drive.advance(steps * CHUNK, Math.min(CALCULATE[1], Math.max(CALCULATE[0], 700 * gone)))
+    program.drive.advance(steps * chunk, Math.min(CALCULATE[1], Math.max(CALCULATE[0], 700 * gone)))
       .then((did) => { if (sim === mine) after(did, gone); })
       .catch((error) => { console.error(error); flash(`The circuit stopped: ${error.message}`); setPlaying(false); })
       .finally(() => { busy = false; });

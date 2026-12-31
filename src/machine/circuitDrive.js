@@ -6,6 +6,7 @@ import { keepChange, openKept } from '../circuit/store.js';
 import { MachineCircuit } from './machineCircuit.js';
 
 const SLICE = 0.005; // s: after this time a program gets news from its sensors
+const FINE = 0.0005; // s: the same with electromagnets. Those take much longer to calculate, so we look at the clock more often
 
 export class CircuitDrive {
   /** changed(id): there is news from a Pico. */
@@ -45,10 +46,11 @@ export class CircuitDrive {
   async advance(seconds, millis) {
     const { machine, sim, runner } = this;
     const { electric } = machine;
+    const most = sim.magnets ? FINE : SLICE;
     const stop = performance.now() + millis;
     let done = 0;
     while (done < seconds - 1e-9 && performance.now() < stop) {
-      const slice = Math.min(SLICE, seconds - done);
+      const slice = Math.min(most, seconds - done);
       if (this.pico) await runner.goOn(electric, electric.solver.time + slice);
       if (this.machine !== machine) return done; // meanwhile it was built anew
       sim.advance(slice, (dt) => machine.step(dt));

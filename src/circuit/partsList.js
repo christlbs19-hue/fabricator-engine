@@ -59,7 +59,7 @@ export function advice(circuit) {
       else if (!kind.board && !has('capacitor').some((c) => [net(c, '1'), net(c, '2')].includes(plus) && [net(c, '1'), net(c, '2')].includes(zero))) say(part, `Put a 100 nF capacitor between VCC and GND of ${part.id}, close to the chip. It isn’t needed in the simulation, but real chips need it.`);
     }
     // A coil that is switched off keeps pushing: that kills transistors
-    if (['motor', 'relay', 'inductor', 'solenoid'].includes(part.type)) {
+    if (['motor', 'relay', 'inductor', 'solenoid', 'coil'].includes(part.type)) {
       const ends = kind.pins.slice(0, 2).map((p) => net(part, p)); // of a relay: only the coil
       const switched = ends.some((n) => crowd(n).some((pin) => { const [id, name] = splitPin(pin); const t = circuit.parts.find((p) => p.id === id)?.type; return (['npn', 'pnp'].includes(t) && name === 'C') || (['nmos', 'pmos'].includes(t) && name === 'D'); }));
       const saved = has('diode', 'zener').some((d) => PARTS[d.type].pins.every((p) => ends.includes(net(d, p))));

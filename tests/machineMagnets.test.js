@@ -1,10 +1,13 @@
 // Coils, magnets and iron in a machine: what holds what, and does it move the way magnets push?
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { MachineCircuit } from '../src/machine/machineCircuit.js';
 import { MachineSim } from '../src/machine/machineSim.js';
+import { makeCircuit } from '../src/machine/makeCircuit.js';
 import { levelsAt } from '../src/machine/rhythm.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
-import { Builder } from './machineHelp.js';
+import { circuit } from './circuitHelp.js';
+import { Builder, runMachine } from './machineHelp.js';
 
 const mj = await loadMujoco();
 const up = (z, x = 0) => ({ at: [x, 0, z], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
@@ -110,4 +113,73 @@ test('levels: how long each coil is on', () => {
   assert.deepEqual(share('turns', 1, 2), [0.5, 0.5]);
   assert.deepEqual(share('turns', 0.5, 4), [0.13, 0.13, 0.13, 0.13]);
   assert.deepEqual(levelsAt('both', 0.7, 1, 2), [-1, -1]);
+});
+
+/** The circuit that the page makes, with its program, against the plain rhythm: how far does C go? */
+async function byCircuit(sim, rhythm, seconds = 0.12) {
+  Object.assign(sim.settings.rhythm, rhythm);
+  const c = sim.magnets.sliders[0].thing;
+  const far = () => { let [low, high] = [Infinity, -Infinity]; return { add: () => { low = Math.min(low, c.at[2] * 1000); high = Math.max(high, c.at[2] * 1000); }, get now() { return [low, high]; } }; };
+  const plain = far();
+  sim.advance(0.04);
+  sim.advance(Math.max(0.08, 1 / rhythm.speed), () => plain.add());
+  sim.reset();
+  const made = makeCircuit(sim, null, (id) => `part ${id}`);
+  const machine = new MachineCircuit(made.circuit, sim, made.links);
+  const real = far();
+  const { state, error } = await runMachine(machine, seconds, (t) => { if (t > 0.02) machine.watching = true; }, () => { if (machine.watching) real.add(); });
+  assert.equal(state, 'running', error?.text);
+  return { machine, made, plain: plain.now, real: real.now };
+}
+
+test('with an H-bridge and a program the magnet moves as with the plain rhythm', { timeout: 60_000 }, async () => {
+  const sim = run(abc());
+  const { made, machine, plain, real } = await byCircuit(sim, { volts: 1.5, speed: 50 });
+  assert.deepEqual(made.notes, []);
+  assert.ok(plain[1] - plain[0] > 3.5, `${plain}`);
+  plain.forEach((v, i) => assert.ok(Math.abs(v - real[i]) < 0.3, `${plain} and ${real}`));
+  assert.ok(Math.abs(sim.magnets.tempo - 50) < 2, `rounds per second: ${sim.magnets.tempo}`);
+  assert.equal(made.circuit.parts.filter((p) => p.type === 'motorDriverSmall').length, 1, 'one board has two bridges');
+  // Pulses heat a small coil more than a steady current would, but not much more
+  const { coil } = sim.magnets.coils[0];
+  assert.ok(machine.electric.devices.get('L1').watts > 0.8 * coil.ohms * 0.24 ** 2);
+  // The sliders have their coils back
+  machine.letGo();
+  sim.reset();
+  sim.advance(0.01);
+  assert.ok(Math.abs(coil.amps) > 0.05 && coil.driven === null);
+});
+
+test('with an H-bridge and a program iron goes from coil to coil', { timeout: 60_000 }, async () => {
+  const sim = run(abc({ middle: 'iron-4x4x0', coil: 'coil-3x6x400x0.15x0', gap: 1 }));
+  const { made, plain, real } = await byCircuit(sim, { volts: 12, speed: 15 }, 0.17);
+  assert.match(made.circuit.parts.find((p) => p.type === 'pico').values.code, /Take turns/);
+  assert.equal(made.circuit.parts.filter((p) => p.type === 'motorDriverOne').length, 2, 'too much voltage for the small driver');
+  assert.ok(plain[1] - plain[0] > 1.9, `${plain}`);
+  plain.forEach((v, i) => assert.ok(Math.abs(v - real[i]) < 0.1, `${plain} and ${real}`));
+});
+
+test('a moving magnet makes a current in a coil without a battery, and is braked by just as much', () => {
+  const sim = run(abc({ gap: 8 }));
+  sim.model.opt.gravity.fill(0);
+  const [s] = sim.magnets.sliders;
+  const machine = new MachineCircuit(circuit({ L1: ['coil'], R1: ['resistor', { ohms: 5 }] }, 'L1.1-R1.1 L1.2-R1.2'), sim);
+  const { coil } = machine.coils[0];
+  assert.equal(coil, sim.magnets.coils[0].coil);
+  sim.model.dof_damping[s.dof] = 0; // only the coil may brake it
+  const mass = sim.model.body_mass[s.thing.body];
+  const energy = () => 0.5 * mass * sim.data.qvel[s.dof] ** 2;
+  sim.data.qvel[s.dof] = -Math.sign(s.axis[2]) * 1; // m/s, towards coil A
+  const start = energy();
+  let [heat, rubbed, most] = [0, 0, 0];
+  const steps = 60;
+  for (let i = 0; i < steps; i++) {
+    sim.advance(0.0001, (dt) => machine.step(dt));
+    heat += coil.driven ** 2 * (coil.ohms + 5) * 0.0001;
+    rubbed += sim.model.dof_frictionloss[s.dof] * Math.abs(sim.data.qvel[s.dof]) * 0.0001;
+    most = Math.max(most, Math.abs(coil.driven));
+  }
+  const lost = start - energy() - rubbed;
+  assert.ok(most > 0.002, `only ${most} A`);
+  assert.ok(Math.abs(lost - heat) < 0.1 * lost, `lost ${lost} J, heat ${heat} J`);
 });

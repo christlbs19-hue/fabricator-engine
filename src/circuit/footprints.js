@@ -81,7 +81,7 @@ export const FOOTPRINTS = {
     outline: [frame(-2.6, -5.3, 7.68, 4.7), ['line', -2.6, 2.6, 7.68, 2.6], ['circle', 0, 0, 1.7], ['circle', 5.08, 0, 1.7]], body: [-2.8, -5.5, 7.9, 4.9], tall: 10, edge: true,
     kicad: 'TerminalBlock_Phoenix:TerminalBlock_Phoenix_MKDS-1,5-2-5.08_1x02_P5.08mm_Horizontal',
   },
-  ...Object.fromEntries([2, 3, 4, 6, 8, 10, 13].map((n) => [`header${n}`, pinRow(n)])),
+  ...Object.fromEntries([2, 3, 4, 6, 8, 10, 11, 13].map((n) => [`header${n}`, pinRow(n)])),
   cable22: {
     name: 'Pins, 2 × 11', holes: Array.from({ length: 22 }, (_, i) => [i + 1, (i % 2) * 2.54, Math.floor(i / 2) * 2.54]), drill: 1, ring: 1.7, square: true,
     outline: [frame(-1.33, -1.33, 3.87, 26.73)], body: [-1.5, -1.5, 4.04, 26.9], tall: 9, edge: true, kicad: 'Connector_PinHeader_2.54mm:PinHeader_2x11_P2.54mm_Vertical',

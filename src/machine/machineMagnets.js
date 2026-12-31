@@ -3,7 +3,7 @@
 
 import { spotOf } from '../library/place.js';
 import { Magnetic, Magnets } from './magnets.js';
-import { Rhythm, Swing } from './rhythm.js';
+import { Beat, Rhythm, Swing } from './rhythm.js';
 
 const MM = 1e-3;
 const RUBS = 0.2; // plastic on smooth metal: how hard it is to slide, for each N that presses it against the wall
@@ -43,6 +43,14 @@ export class MachineMagnets {
     const { settings } = sim;
     if (this.coils.length && !settings.rhythm) settings.rhythm = Rhythm.fresh(this);
     this.rhythm = this.coils.length ? new Rhythm(this, settings.rhythm) : null;
+    this.beat = new Beat(settings.rhythm?.speed ?? 0);
+  }
+
+  /** Rounds per second of the coils now. 0: there is no rhythm. */
+  get tempo() {
+    const { rhythm, beat } = this;
+    if (!rhythm) return 0;
+    return rhythm.off ? beat.speed : rhythm.settings.how === 'hand' ? 0 : rhythm.settings.speed;
   }
 
   /**
@@ -97,6 +105,7 @@ export class MachineMagnets {
     this.read();
     this.fields.reset();
     this.rhythm?.reset();
+    this.beat = new Beat(this.rhythm?.settings.speed ?? 0);
     for (const s of this.sliders) { s.swing.reset(); s.swing.last = null; }
   }
 
@@ -106,6 +115,8 @@ export class MachineMagnets {
     this.read();
     this.rhythm?.step(dt);
     fields.update(dt);
+    if (this.rhythm?.off) this.beat.add(this.coils[0].coil.amps, dt);
+    const { tempo } = this;
     const push = data.xfrc_applied;
     for (const { body, at, force, torque } of this.things) {
       const [k, c] = [6 * body, 3 * body];
@@ -119,8 +130,7 @@ export class MachineMagnets {
     // It rubs as hard as it is pressed sideways: by its weight, and by magnets that don't pull straight
     for (const { thing, dof, at, swing, axis } of this.sliders) {
       if (!thing) continue;
-      const rhythm = this.rhythm?.settings;
-      swing.add(data.qpos[at], thing.force.reduce((s, f, i) => s + f * axis[i], 0), dt, rhythm && rhythm.how !== 'hand' ? 1 / rhythm.speed : 0.1);
+      swing.add(data.qpos[at], thing.force.reduce((s, f, i) => s + f * axis[i], 0), dt, tempo ? 1 / tempo : 0.1);
       const { gravity } = model.opt;
       const mass = model.body_mass[thing.body];
       const f = [0, 1, 2].map((i) => thing.force[i] + mass * gravity[i]);
