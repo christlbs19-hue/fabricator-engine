@@ -6,6 +6,7 @@
 import '../style.css';
 import { MATERIALS } from '../parts/materials.js';
 import { partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
+import { spotOf, wayOf } from '../library/place.js';
 import { weightOf } from '../library/facts.js';
 import { fitsOn } from '../library/fits.js';
 import { ModelScene } from './modelScene.js';
@@ -15,7 +16,8 @@ import { SketchPad } from './sketchPad.js';
 import { ToolPanel } from './toolPanel.js';
 import { LiveMirror } from './liveMirror.js';
 import { belongs, keepPicture, openProject, whenAnother } from '../projects/projects.js';
-import { saveModel, loadModel, loadRecord, saveRecord } from './storage.js';
+import { forgetPart, keepPart, loadActuators, loadModel, loadRecord, saveModel, saveRecord } from './storage.js';
+import { loadSettings } from '../machine/store.js';
 import { recordOf } from '../machine/record.js';
 import { add, flatFrame } from './vec.js';
 import { DRAW_NOTES, outlineInputs, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
@@ -26,12 +28,14 @@ import { Bar } from './bar.js';
 import { ViewCube } from './viewCube.js';
 import { ToolFinder } from './toolFinder.js';
 import { StrengthTest } from './strengthTest.js';
-import { keepOwn, keptSpecs } from '../library/own.js';
+import { keptSpecs, learn, specOf } from '../library/own.js';
+import { belongsTo, saveTool } from './actuatorTools.js';
+import { makeActuator, middleOf } from './makeActuator.js';
 import { motorTool } from './ownTools.js';
 import { inWords, measureTool } from './measureTool.js';
 import { RealPanel } from './realPanel.js';
 import { electronicsFor, placeElectronics } from './electronics.js';
-import { bottomOf, carriersOf, ridersOf, withRiders } from './riders.js';
+import { bottomOf, carriersOf, ridersOf, wholes, withRiders } from './riders.js';
 import { againstTool, placeTool, roomTool, sizeTool } from './realTools.js';
 import { holesTool } from './holesTool.js';
 import { alikeEdges } from './alike.js';
@@ -87,6 +91,12 @@ const bar = new Bar();
 const allParts = () => [...scene.parts.keys()];
 /** The chosen parts, if all of them are real ones from the library. Else null. */
 const realOnes = () => (choice?.parts?.every((id) => scene.isReal(id)) ? choice.parts : null);
+/** The saved actuator that is chosen: { act, name, copy, … }, see modeler.js. Or null. */
+const chosenActuator = () => {
+  const { of } = scene.parts.get(choice?.parts?.[0]) ?? {};
+  return of && choice.parts.every((id) => scene.parts.get(id).of?.copy === of.copy) ? of : null;
+};
+const isOpen = () => [...scene.parts.values()].some((p) => p.was); // is an actuator being changed?
 /** The live mirror. A step that is changed keeps the mirror it was made with. */
 const mirrorNow = () => (changing ? changing.mirror : live.plane);
 const round = (mm) => Math.round(Math.round(mm / snap) * snap * 1000) / 1000;
@@ -110,7 +120,7 @@ function showSizes() {
   const one = choice?.parts?.length === 1 && !busy() ? choice.parts[0] : null;
   if (strength.active) labels.show([]);
   else if (drawingOn) labels.show(pad.newest ? drawingSizes(drawingOn.frame, () => pad.newest ?? { kind: 'outline', points: [[0, 0]] }) : []);
-  else if (one !== null && scene.isReal(one)) labels.show([]); // you can't change its size
+  else if (one !== null && scene.isWhole(one)) labels.show([]); // you can't change its size
   else if (one !== null) {
     labels.show(tools.partSizes(one, picture(one), mirrorNow, (next) => {
       if (next) openTool(next);
@@ -127,7 +137,7 @@ function fail(message, fits) {
 function openTool(next) {
   if (next !== changing?.tool) changing = null;
   tool = next;
-  scene.ignored = tool?.useSpot ? tool.part : null;
+  scene.ignored = tool?.useSpot && tool.part !== null ? wholes(scene.parts, [tool.part]) : null;
   panel.show(tool);
   fail(null);
   scene.highlight.visible = !tool?.hidesChoice;
@@ -201,7 +211,7 @@ function moveHighlight() {
 async function tryTool() {
   const mine = tool;
   const step = live.apply(tool?.step() ?? null, mirrorNow());
-  setReady(step !== null || Boolean(tool?.passive));
+  setReady(step !== null || Boolean(tool?.passive || (tool?.saves && !tool.wrong)));
   link.dropPreviews();
   if (!step) {
     fail(null);
@@ -233,6 +243,7 @@ function setReady(ready) {
 async function finishTool() {
   if (working) return false;
   if (tool?.makes) return finishMotor();
+  if (tool?.saves) return finishActuator();
   const step = live.apply(tool?.step(), mirrorNow());
   if (!step) {
     choose(tool?.passive || tool?.idle ? null : choice);
@@ -260,8 +271,59 @@ function finishMotor() {
   putPart(spec.id, spot);
   return true;
 }
-function keepMotor(spec, instead) {
-  if (!keepOwn(spec, instead)) flash('This device could not keep it in the list. It stays in this model.');
+async function keepMotor(spec, instead) {
+  if (!await keepPart(spec, instead)) flash('This device could not keep it in the list. It stays in this model.');
+}
+
+/** "Save as actuator": its recipe, then its parts in the model become one, then the library. */
+async function finishActuator() {
+  const { ids, found, was, replaces, values: { name, out } } = tool;
+  if (!ids.length) return false;
+  const parts = tool.listOf();
+  const place = was?.place ?? middleOf(parts); // the same middle as before, so that the others fit too
+  try {
+    const shapes = await link.ask('pack', { parts: ids, place });
+    const { spec, keys } = makeActuator({ name, parts, shapes, place, chosen: out, joins: loadSettings().joins, picture: scene.portrait(ids), ...(found && { found }) });
+    await know([spec]);
+    if (!await change('commit', { step: { type: 'group', parts: ids, keys, real: spec.id, place, follow: replaces === spec.id ? null : replaces }, id: ++stepId }, fail)) return false;
+    scene.focusOn(null);
+    await keepMotor(spec, replaces);
+    choose({ parts: ids });
+    flash(`“${spec.name}” is saved. Find it under “Real part”, “My own”.`);
+    return true;
+  } catch (error) {
+    fail(error.message);
+    return false;
+  }
+}
+
+/** Recipes of own parts, for this page and for the modeler behind it. */
+async function know(specs, guess = false) {
+  if (!specs.length) return;
+  learn(specs, guess);
+  await link.ask('learn', { own: specs });
+}
+
+/** A model from another device can have actuators that this one never saw. All their parts are there, so make the recipe again. */
+async function knowOthers() {
+  const unknown = [...scene.parts.values()].filter((p) => p.of && !specOf(p.of.act)).map(({ of }) => of);
+  for (const act of new Set(unknown.map((of) => of.act))) {
+    const { copy, place, name } = unknown.filter((of) => of.act === act).sort((a, b) => a.name.length - b.name.length)[0]; // "Hip", not "Hip 2"
+    const ids = allParts().filter((id) => scene.parts.get(id).of?.copy === copy);
+    const parts = ids.map((id) => ({ ...picture(id), id, name: scene.parts.get(id).name, on: scene.parts.get(id).on, was: scene.parts.get(id).of }));
+    const { spec } = makeActuator({ name, parts, place, shapes: await link.ask('pack', { parts: ids, place }) });
+    await know([{ ...spec, id: act }], true);
+  }
+}
+
+/** "Change it" for a saved actuator: its parts are free again, and nothing else is in the way. */
+async function openActuator({ copy, name }) {
+  const ids = allParts().filter((id) => scene.parts.get(id).of?.copy === copy);
+  if (!await change('commit', { step: { type: 'loosen', copy }, id: ++stepId })) return;
+  choose(null);
+  if (scene.parts.size > ids.length) { scene.focusOn(ids); scene.glideTo('corner'); }
+  showPanel();
+  flash(`“${name}” is open: change, add or delete parts. Then press “Save actuator”.`, true);
 }
 
 let stepId = 0;
@@ -309,8 +371,10 @@ async function change(what, extra, onError = say) {
 }
 
 function receive({ parts, select, undo, redo }) {
+  const wasOpen = isOpen();
   scene.setParts(parts);
-  if (select?.parts && !select.parts.includes(scene.focus)) scene.focusOn(null); // or new parts would be invisible
+  if (wasOpen && !isOpen()) scene.focusOn(null); // the opened actuator is closed again: show everything
+  if (scene.focus && select?.parts) scene.focusOn([...new Set([...scene.focus, ...select.parts])]); // or new parts would be invisible
   lastStep = undo || null;
   for (const [id, step] of [['undo', undo], ['redo', redo]]) {
     el(id).disabled = !step;
@@ -336,7 +400,7 @@ async function save() {
     const text = await link.ask('save');
     if (!belongs()) return; // another tab opened another machine: this page loads again
     await saveModel(text);
-    await saveRecord(recordOf([...scene.parts].map(([id, { name, picture: p }]) => ({ ...p, id, name }))));
+    await saveRecord(recordOf([...scene.parts].map(([id, { name, of, picture: p }]) => ({ ...p, id, name, of }))));
     clearTimeout(picturing);
     picturing = setTimeout(() => keepPicture(scene.drawNow()), 1500);
   } catch (error) {
@@ -349,8 +413,9 @@ async function save() {
 /** point: where it was tapped, if it was. */
 function choose(next, point = null) {
   touched = point;
+  tapped = null;
   el('other-choice').hidden = true;
-  choice = next;
+  choice = next?.parts ? { parts: wholes(scene.parts, next.parts) } : next;
   if (!choice) pick = 'faces';
   scene.showChoice(choice);
   const face = chosenFace();
@@ -424,6 +489,7 @@ function startAgainst(part, face, point = null) {
 /** Putting a real part on something: the tap says where. */
 function placeTap(spot) {
   if (tool.along?.includes(spot?.part)) return flash('That sits on the part you are moving. Tap something else, or move the other part instead.');
+  if (spot) spot.whole = Boolean(scene.parts.get(spot.part)?.of);
   if (!spot || !tool.useSpot(spot, snap)) return;
   flash(null);
   scene.showTouched(null);
@@ -455,6 +521,15 @@ function holeTap(spot, pointerType) {
 /** more: the tap adds to what is chosen (Shift on a keyboard). */
 async function tap(spot, pointerType, more = false) {
   if (strength.active) return strength.tap(spot, pointerType);
+  if (tool?.saves) {
+    const hit = scene.hit(spot, pointerType, true);
+    if (!hit) return;
+    tool.toggle(hit.part);
+    scene.showChoices([{ parts: tool.ids }]);
+    panel.show(tool);
+    setReady(!tool.wrong);
+    return;
+  }
   if (tool?.useSpot) return placeTap(scene.spotAt(spot, pointerType));
   if (tool?.wantsSide) return sideTap(scene.hit(spot, pointerType, true));
   if (tool?.useTap && holeTap(spot, pointerType)) return;
@@ -498,12 +573,18 @@ async function tap(spot, pointerType, more = false) {
   if (!hit) return choose(null);
   if (pick === 'parts') {
     const { parts = [] } = choice ?? {};
-    const next = parts.includes(hit.part) ? parts.filter((p) => p !== hit.part) : [...parts, hit.part];
+    const mates = wholes(scene.parts, [hit.part]);
+    const next = parts.includes(hit.part) ? parts.filter((p) => !mates.includes(p)) : [...parts, hit.part];
     choose(next.length ? { parts: next } : null);
     pick = 'parts';
     return showPanel();
   }
-  if (scene.isReal(hit.part)) return choose(isChosen(hit) ? null : { parts: [hit.part] });
+  if (scene.isWhole(hit.part)) {
+    const at = scene.spotAt(spot, pointerType);
+    choose(isChosen(hit) ? null : { parts: [hit.part] });
+    tapped = at;
+    return;
+  }
   if (hit.edge !== undefined) choose({ part: hit.part, edges: [hit.edge] });
   else if (hit.face === choice?.face && hit.part === choice.part) return choose({ parts: [hit.part] }); // twice: all of it
   else choose(hit, scene.spotAt(spot, pointerType)?.hit.point);
@@ -526,8 +607,8 @@ function listenForTaps() {
   // Show what a tap would choose, already while the finger is down or the mouse is over it.
   const showTouched = (spot, pointerType) => {
     const parts = pick === 'parts' || Boolean(tool?.withPart) || tool?.values.what === 'parts';
-    const hit = spot && !working && !drawingOn ? scene.hit(spot, pointerType, parts || Boolean(tool?.useFace || tool?.wantsSide)) : null;
-    scene.showTouched(hit, (parts || scene.isReal(hit?.part)) && !strength.active && !tool?.useSpot);
+    const hit = spot && !working && !drawingOn ? scene.hit(spot, pointerType, parts || Boolean(tool?.saves) || Boolean(tool?.useFace || tool?.wantsSide)) : null;
+    scene.showTouched(hit, (parts || tool?.saves || scene.isWhole(hit?.part)) && !strength.active && !tool?.useSpot);
   };
   let hover = null;
   view.addEventListener('pointermove', (e) => {
@@ -663,7 +744,7 @@ function describeChoice() {
   if (!scene.parts.size) return ['Model', 'Empty'];
   const { min, max } = scene.bounds(choice?.parts);
   const count = choice?.parts?.length ?? scene.parts.size;
-  const name = choice?.parts?.length === 1 ? scene.parts.get(choice.parts[0]).name : `${count} ${count > 1 ? 'parts' : 'part'}`;
+  const name = chosenActuator()?.name ?? (choice?.parts?.length === 1 ? scene.parts.get(choice.parts[0]).name : `${count} ${count > 1 ? 'parts' : 'part'}`);
   return [name, `${max.map((v, i) => mm(v - min[i])).join(' × ')} mm`];
 }
 
@@ -687,10 +768,11 @@ function showPanel() {
   el('history').hidden = drawing || testing;
   el('usual').hidden = drawing || testing || realPanel.open;
   const real = busy() ? null : realOnes();
-  const named = !busy() && choice?.parts?.length === 1;
+  const built = busy() ? null : chosenActuator();
+  const named = Boolean(built) || (!busy() && choice?.parts?.length === 1);
   el('part-info').hidden = !named;
   if (named && document.activeElement !== el('part-name')) el('part-name').value = name;
-  realPanel.showInfo(real?.length === 1 ? picture(real[0]).real : null);
+  realPanel.showInfo(built && specOf(built.act) ? built.act : !built && real?.length === 1 ? picture(real[0]).real : null);
   realPanel.showShopping(allParts().map(picture));
   el('shopping').hidden ||= busy();
   el('strength').hidden = el('strength-numbers').hidden = !testing;
@@ -717,6 +799,7 @@ const realIds = () => [...scene.parts.values()].map((p) => p.picture.real).filte
 function showBar() {
   if (strength.active || realPanel.open) return bar.show(null);
   if (drawingOn) return bar.show('draw', notWhileDrawing);
+  if (tool?.saves) return bar.show('tool');
   if (busy()) return bar.show(tool.passive ? 'look' : tool.withPart || tool.wantsSide ? 'tap' : 'tool');
   const face = chosenFace();
   const round = roundAtRim() ?? (face?.kind === 'round' ? face : null);
@@ -726,10 +809,16 @@ function showBar() {
   if (choice?.edges) return bar.show('edge', round ? [] : ['resize', 'fill']);
   if (!choice) {
     const cards = realIds().map(partOf);
-    return bar.show('none', [...(scene.parts.size ? [] : ['measure', 'test-strength']),
+    const loose = scene.parts.size > 1 && [...scene.parts.values()].some((p) => p.picture.real && !p.of && partOf(p.picture.real).motor);
+    return bar.show(isOpen() ? 'open' : 'none', [...(loose || isOpen() ? [] : ['save-actuator']), ...(scene.parts.size ? [] : ['measure', 'test-strength']),
       ...(cards.some((c) => c.moves) ? [] : ['to-machine']), ...(electronicsFor(realIds()) ? [] : ['add-electronics'])]);
   }
   const { parts } = choice;
+  const of = chosenActuator();
+  if (of) {
+    const spec = specOf(of.act);
+    return bar.show('group', [...(alone || parts.length === scene.parts.size ? ['focus', 'several', 'make-room', 'put-on'] : []), ...(spec ? [] : ['put-on', 'make-room']), ...(tapped ? [] : ['real-here']), ...(outputOf(parts) === null ? ['fits'] : [])]);
+  }
   if (parts.length > 1) return bar.show('parts', realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']);
   const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on'] : scene.focus === null ? [] : ['focus'];
   const { real } = picture(parts[0]);
@@ -737,6 +826,19 @@ function showBar() {
   return bar.show('part', without);
 }
 
+/** Something round that a saved actuator turns, for "What fits": the id of that part, or null. */
+function outputOf(parts) {
+  const turning = parts.filter((id) => picture(id).real).map((id) => [id, partOf(picture(id).real)]).filter(([, card]) => card.shaft || card.moves);
+  const end = specOf(scene.parts.get(parts[0]).of.act)?.card.moves?.at;
+  if (!end) return null;
+  const { place } = scene.parts.get(parts[0]).of;
+  const goal = spotOf(place, end);
+  const far = ([id]) => { const { min, max } = picture(id); return Math.hypot(...goal.map((v, i) => Math.max(min[i] - v, 0, v - max[i]))); };
+  const [best] = turning.filter(([, card]) => fitsOn(card).length).sort((a, b) => far(a) - far(b));
+  return best && far(best) < 3 ? best[0] : null;
+}
+
+let tapped = null;    // where a real part or an actuator was tapped, for "Part here"
 let goesTo = null; // where the next real part goes: a spot like that of scene.spotAt(), or null
 
 const realPanel = new RealPanel({
@@ -752,7 +854,15 @@ const realPanel = new RealPanel({
     openTool(motorTool({ free: place(40), taken: takenNames() }));
   },
   onChange(id) {
-    const parts = allParts().filter((p) => picture(p).real === id);
+    if (specOf(id)?.parts) {
+      const [one] = allParts().filter((p) => scene.parts.get(p).of?.act === id);
+      realPanel.show(false);
+      if (one !== undefined) return openActuator(scene.parts.get(one).of);
+      choose(null); // not in the model yet: put one there, open
+      const at = { at: [place(Math.max(...sizeOf(partOf(id)))), 0, 0], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
+      return change('commit', { step: { type: 'real', real: id, place: at }, id: ++stepId }).then((done) => { if (done) openActuator(scene.parts.get(choice.parts[0]).of); });
+    }
+    const parts = allParts().filter((p) => picture(p).real === id && !scene.parts.get(p).of);
     realPanel.show(false);
     if (parts.length) { choose({ parts: [parts[0]] }); return changeMotor(parts[0]); }
     choose(null);
@@ -760,6 +870,8 @@ const realPanel = new RealPanel({
     openTool(Object.assign(next, { makes: true }));
   },
   say: flash,
+  onKnow: know,
+  onForget: forgetPart,
   onClose: showPanel,
 });
 
@@ -768,7 +880,7 @@ const takenNames = () => keptSpecs().map((s) => s.name);
 /** "Change it": the numbers and the body of a motor or servo that is there. */
 function changeMotor(part) {
   const id = picture(part).real;
-  openTool(motorTool({ id, parts: [part, ...allParts().filter((p) => p !== part && picture(p).real === id)], taken: takenNames() }));
+  openTool(motorTool({ id, parts: [part, ...allParts().filter((p) => p !== part && picture(p).real === id && !scene.parts.get(p).of)], taken: takenNames() }));
 }
 
 /** The next thing to do with a part of the library: say where it goes. */
@@ -838,8 +950,7 @@ function setupButtons() {
   });
   el('change-last').addEventListener('click', changeLast);
   button('focus', () => {
-    const [part] = choice.parts;
-    scene.focusOn(part);
+    scene.focusOn([...choice.parts]);
     scene.glideTo('corner');
     showPanel();
   });
@@ -886,18 +997,22 @@ function setupButtons() {
   });
   button('real-here', () => {
     const face = chosenFace();
+    if (tapped && choice?.parts) return openLibrary({ ...tapped, whole: Boolean(chosenActuator()) });
     if (!face) return;
     const point = touched ?? face.centre;
     openLibrary({ hit: { point, normal: face.normal }, face, picture: picture(choice.part), part: choice.part, eye: scene.camera.position.toArray() });
   });
   // The part that is picked goes on the shaft, on the end that you look at.
   button('fits', () => {
-    const [part] = choice.parts;
+    const part = chosenActuator() ? outputOf(choice.parts) : choice.parts[0];
     const { real, place: at } = picture(part);
     const card = partOf(real);
     const eye = scene.camera.position.toArray();
     // Next to a gear: on the right of the screen, where there is usually room
-    const beside = card.gear || card.ring ? add(at.at, scene.rightOf(at.z), 1000) : eye;
+    const of = chosenActuator();
+    const end = of && specOf(of.act)?.card.moves; // of an actuator: on the end that comes out
+    const beside = end ? add(spotOf(of.place, end.at), wayOf(of.place, end.axis), 1000)
+      : card.gear || card.ring ? add(at.at, scene.rightOf(at.z), 1000) : eye;
     openLibrary({ hit: { point: beside, normal: [0, 0, 1] }, face: null, picture: picture(part), part, eye }, { title: `Fits on: ${card.name}`, ids: fitsOn(card) });
   });
   button('against', () => {
@@ -908,14 +1023,23 @@ function setupButtons() {
   });
   button('put-on', () => {
     const [part] = choice.parts;
-    openTool(placeTool({ id: picture(part).real, part, along: ridersOf(scene.parts, [part]) }));
+    openTool(placeTool({ id: chosenActuator()?.act ?? picture(part).real, part, along: ridersOf(scene.parts, choice.parts) }));
   });
   button('change-motor', () => { if (picture(choice.parts[0])?.real) changeMotor(choice.parts[0]); });
   button('real-size', () => {
     const [part] = choice.parts;
     openTool(sizeTool(part, picture(part).real, picture(part).place));
   });
-  button('make-room', () => openTool(roomTool([...choice.parts], choice.parts.map((id) => picture(id).real))));
+  button('make-room', () => openTool(roomTool([...choice.parts], chosenActuator() ? [chosenActuator().act] : choice.parts.map((id) => picture(id).real))));
+  button('open-actuator', () => { if (chosenActuator()) openActuator(chosenActuator()); });
+  button('save-actuator', () => {
+    const open = allParts().filter((id) => scene.parts.get(id).was);
+    const start = choice?.parts ?? (choice ? [choice.part] : open.length ? [open[0]] : allParts());
+    const ids = belongsTo(scene.parts, start, scene.focus);
+    choose(null);
+    openTool(saveTool({ ids, parts: scene.parts, joins: loadSettings().joins, taken: [...takenNames(), ...[...scene.parts.values()].map((p) => p.of?.name)], tell: () => { if (tool?.saves) panel.show(tool); } }));
+    scene.showChoices([{ parts: ids }]);
+  });
   button('add-blend', () => { choose(null); startDrawing(GROUND, null, 60, 'blend'); });
   button('slope', () => { if (chosenFace()) openTool(tools.slopeTool(choice.part, choice.face)); });
   button('measure', () => { choose(null); openTool(measureTool()); });
@@ -1062,11 +1186,13 @@ async function start() {
   strength = new StrengthTest(scene, { onClose: showPanel });
   setupButtons();
   const saved = await loadModel().catch(() => null); // private windows may refuse
+  await know(await loadActuators().catch(() => []));
   let opened = false;
   if (saved) {
     try {
       receive(await link.ask('load', { text: saved }));
       opened = true;
+      await knowOthers().catch(console.error);
     } catch (error) {
       console.error(error);
     }

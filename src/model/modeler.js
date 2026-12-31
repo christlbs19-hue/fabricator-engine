@@ -14,7 +14,7 @@
 
 import { cut, isSound, join, joinHalves, overlap, withoutSeams } from './combine.js';
 import { largestThatFits } from './largest.js';
-import { describe, describeFace, faceColors } from './describe.js';
+import { describe, describeAt, describeFace, describeOnce, faceColors } from './describe.js';
 import { PathError, roundedPath } from './path.js';
 import { roundAgain, squareOff, tilt } from './unround.js';
 import { isRoundWall, outerWalls, tiltRoundWall } from './walls.js';
@@ -31,6 +31,8 @@ import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
 import { add, cross, dot, flatFrame, fromFrame, length, sub } from './vec.js';
 
 const MOST_UNDO = 40;
+const MOST_PICTURES = 60;
+const pictures = new Map(); // real part → how it looks in the middle of the room, see describeAt()
 const SMALLEST = 0.01; // mm
 const AXES = { x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
 const REAL = 'This is a real part. It can be moved, turned and copied, but not changed.';
@@ -84,6 +86,7 @@ export class Modeler {
     this.tried = null;
     this.lastLimit = null; // see withLimit()
     this.shapes = new Set();
+    this.masters = new Map(); // shapes from the recipes of actuators
   }
 
   // ---- Trying, doing, undoing ---------------------------------------------
@@ -206,6 +209,7 @@ export class Modeler {
   own(id) {
     const part = this.part(id);
     if (part.real) throw new ModelError(REAL);
+    if (part.of) throw new ModelError(`This belongs to the actuator “${part.of.name}”. Press “Change it” first.`);
     return part;
   }
 
@@ -717,7 +721,7 @@ export class Modeler {
     let { parts } = this;
     for (const id of ids) {
       const part = this.part(id);
-      if (part.real || this.otherSide(part, mirror)) continue; // fine already
+      if (part.real || part.of || this.otherSide(part, mirror)) continue; // fine already
       const half = overlap(this.cad, part.shape, this.halfSpace(part, mirror));
       if (!this.solidsOf(half).length) continue; // all of it is on the other side
       parts = this.swap(part, joinHalves(this.cad, half, reflect(half, mirror)), parts);
@@ -747,17 +751,40 @@ export class Modeler {
   }
 
   movedPart(part, change) {
+    // An actuator goes to its new place as a whole. In a mirror too: like a servo, it isn't built the other way round.
+    if (part.of) return this.carriedPart(part, movement(part.of.place, change.place(part.of.place, partOf(part.of.act))));
     if (!part.real) return { ...part, shape: change.shape(part.shape.clone()) };
     const card = partOf(part.real);
     const place = change.place(part.place, card);
     return { ...part, place, shape: fitShape(this.cad, card, place) };
   }
 
+  /** by: a movement of the whole room, see library/place.js. */
+  carriedPart(part, by) {
+    const of = part.of && { of: { ...part.of, place: carried(part.of.place, by) } };
+    if (!part.real) return { ...part, ...of, shape: atPlace(part.shape.clone(), by) };
+    const place = carried(part.place, by);
+    return { ...part, ...of, place, shape: fitShape(this.cad, partOf(part.real), place) };
+  }
+
   copiesOf(parts, change) {
-    return hung(parts.map((p) => [p, this.copyOf(p, change)]));
+    const copies = new Map(); // a copy of an actuator is one of its own
+    const names = new Set(this.parts.map((p) => p.of?.name));
+    const own = (of) => {
+      if (!copies.has(of.copy)) {
+        const base = of.name.replace(/ \d+$/, '');
+        let name = base;
+        for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
+        names.add(name);
+        copies.set(of.copy, { copy: this.nextId++, name });
+      }
+      return { ...of, ...copies.get(of.copy) };
+    };
+    return hung(parts.map((p) => { const made = this.copyOf(p, change); return [p, p.of ? { ...made, of: own(made.of) } : made]; }));
   }
 
   copyOf(part, change) {
+    if (part.of) return { ...this.movedPart(part, change), id: this.nextId++ };
     const { shape, place } = this.movedPart(part, change);
     return part.real ? { ...part, id: this.nextId++, shape, place } : this.newPart(shape, 'Copy');
   }
@@ -779,7 +806,8 @@ export class Modeler {
 
   /** Copies of real parts get the same room that the first ones had. */
   withRoomFor(made, wanted, done) {
-    return wanted ? made.reduce((now, { id, room }) => ({ ...this.withRoomToo({ ...now, select: { parts: [id] } }, room), select: done.select }), done) : done;
+    const each = made.filter((p) => !p.of || made.find((q) => q.of?.copy === p.of.copy) === p); // an actuator counts once
+    return wanted ? each.reduce((now, { id, room, of }) => ({ ...this.withRoomToo({ ...now, select: { parts: [id] } }, of ? of.room : room), select: done.select }), done) : done;
   }
 
   /** The same step, and right after it room for these parts, if they stand in the way of your own. */
@@ -798,7 +826,8 @@ export class Modeler {
     const places = [place];
     const other = mirror && mirrored(place, mirror, sameSides(partOf(real)));
     if (other && length(sub(other.at, place.at)) > SMALLEST) places.push(other); // else it stands in the middle
-    const made = places.map((p) => ({ ...this.realPart(real, p), on }));
+    const card = partOf(real);
+    const made = places.flatMap((p) => (card?.made ? this.built(card, p, on) : [{ ...this.realPart(real, p), on }]));
     return this.withRoomToo({ parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } }, room);
   }
 
@@ -808,9 +837,87 @@ export class Modeler {
     return this.withRoomFor(made, true, { parts: [...this.parts, ...made], select: { parts: made.map((p) => p.id) } });
   }
 
+  // ---- Saved actuators -----------------------------------------------------------------
+  // part.of = { act: its id in the library, name, copy, key, place, room?, joins? }: this part belongs to
+  // copy number "copy" of an actuator, which stands at "place". All its parts always move together.
+  // While you change one, its parts have the same as part.was.
+
+  /** All parts of an actuator from the library, at a place. ids: Map of key → id, to keep the ids of old ones. */
+  built(card, place, on, { ids = new Map(), copy = this.nextId++, name, room } = {}) {
+    const taken = new Set(this.parts.map((p) => p.of?.name));
+    let called = name ?? card.name;
+    for (let n = 2; !name && taken.has(called); n++) called = `${card.name} ${n}`;
+    for (const { key } of card.made) if (!ids.has(key)) ids.set(key, this.nextId++);
+    return card.made.map((p, i) => {
+      const of = { act: card.id, name: called, copy, key: p.key, place, ...(room && { room }), ...(!i && card.joins && { joins: card.joins }) };
+      const mine = { id: ids.get(p.key), name: p.name, on: ids.get(p.on) ?? on, room: p.room, of };
+      if (!p.real) return { ...mine, shape: atPlace(this.masterOf(card.id, p).clone(), place) };
+      const where = carried(p.place, place);
+      return { ...mine, real: p.real, place: where, shape: fitShape(this.cad, partOf(p.real), where) };
+    });
+  }
+
+  /** The shape in a recipe, read once: a finger that drags asks for it many times. */
+  masterOf(act, { key, shape }) {
+    const name = `${act} ${key}`;
+    if (!this.masters.has(name)) this.masters.set(name, this.cad.deserializeShape(shape));
+    return this.masters.get(name);
+  }
+
+  /** The shapes of own parts as text, seen from this place: for the recipe of an actuator. */
+  pack(ids, place) {
+    return ids.map((id) => {
+      const { real, shape } = this.part(id);
+      return real ? null : atPlace(shape.clone(), movement(place, HERE)).serialize();
+    });
+  }
+
+  /**
+   * From now on these parts are the actuator "real" of the library. keys: which part of its recipe each is.
+   * follow: the id of the one it was before: all others of that kind in the model change too.
+   */
+  do_group({ parts: ids, keys, real, place, follow = null }) {
+    const card = partOf(real);
+    if (!card?.made) throw new ModelError('This actuator isn’t in the library.');
+    const copy = this.nextId++;
+    const was = ids.map((id) => this.part(id).was).find(Boolean);
+    const { room } = was ?? {};
+    const name = was && follow !== null && partOf(was.act)?.name !== was.name ? was.name : card.name; // "Left knee" stays that
+    let parts = this.parts.map((p) => {
+      const i = ids.indexOf(p.id);
+      if (i < 0) return p;
+      const { was: _, ...rest } = p;
+      return { ...rest, of: { act: real, name, copy, key: keys[i], place, ...(room && { room }), ...(!i && card.joins && { joins: card.joins }) } };
+    });
+    const others = follow === null ? [] : [...Map.groupBy(parts.filter((p) => p.of?.act === follow && p.of.copy !== copy), (p) => p.of.copy).values()];
+    for (const old of others) {
+      const { of } = old[0];
+      const inside = old.map((p) => p.id);
+      const host = old.find((p) => p.on !== undefined && !inside.includes(p.on))?.on;
+      const made = this.built(card, of.place, host, { ids: new Map(old.map((p) => [p.of.key, p.id])), copy: of.copy, name: of.name, room: of.room });
+      const now = new Set(made.map((p) => p.id));
+      const [first] = inside;
+      parts = parts.flatMap((p) => (p.id === first ? made : inside.includes(p.id) ? []
+        : [inside.includes(p.on) && !now.has(p.on) ? { ...p, on: made[0].id } : p])); // what sat on a part that is gone
+    }
+    return { parts, select: { parts: ids } };
+  }
+
+  /** Its parts can be changed one by one again. */
+  do_loosen({ copy }) {
+    const parts = this.parts.map((p) => { if (p.of?.copy !== copy) return p; const { of, ...rest } = p; return { ...rest, was: of }; });
+    return { parts, select: null };
+  }
+
   /** Put a real part somewhere else. real: only if its size changes too. */
   do_place({ part: id, place, real, room, on, along = [] }) {
     const part = this.part(id);
+    if (part.of) {
+      const { copy } = part.of;
+      const all = this.parts.filter((p) => p.of?.copy === copy).map((p) => p.id);
+      const parts = this.takeAlong([...all, ...along], movement(part.of.place, place));
+      return this.withRoomToo({ parts: parts.map((p) => (all.includes(p.id) && !all.includes(p.on) && on !== undefined ? { ...p, on } : p)), select: { parts: all } }, room);
+    }
     if (!part.real) throw new ModelError('Only real parts can be put on something.');
     const next = { ...this.realPart(real ?? part.real, place), id, on: on ?? part.on, room: part.room };
     const parts = this.takeAlong(along, movement(part.place, place)).map((p) => (p.id === id ? next : p));
@@ -822,7 +929,7 @@ export class Modeler {
     const next = partOf(real);
     if (!next) throw new ModelError('This part isn’t in the library.');
     const parts = this.parts.map((p) => {
-      if (!ids.includes(p.id) || !p.real) return p;
+      if (!ids.includes(p.id) || !p.real || p.of) return p;
       const old = partOf(p.real);
       const made = this.realPart(real, swapPlace(old, next, p.place));
       return { ...p, ...made, id: p.id, name: p.name === old.name ? next.name : p.name };
@@ -859,12 +966,15 @@ export class Modeler {
   makeRoom(parts, ids, { space, screws, wires }, air = true) {
     if (!(space >= 0 && space <= 5)) throw new ModelError('The space around it must be between 0 and 5 mm.');
     const changed = new Set();
-    parts = parts.map((p) => (p.real && ids.includes(p.id) ? { ...p, room: { space, screws, wires } } : p));
-    for (const id of ids) {
-      const part = parts.find((p) => p.id === id);
-      if (!part?.real) continue;
-      const rooms = roomFor(partOf(part.real), { space, screws, wires });
-      for (const own of parts.filter((p) => !p.real)) {
+    const copies = new Set(parts.filter((p) => p.of && ids.includes(p.id)).map((p) => p.of.copy));
+    parts = parts.map((p) => (copies.has(p.of?.copy) ? { ...p, of: { ...p.of, room: { space, screws, wires } } } : p.real && ids.includes(p.id) ? { ...p, room: { space, screws, wires } } : p));
+    const makers = [...ids.map((id) => parts.find((p) => p.id === id)).filter((p) => p?.real && !p.of),
+      ...[...copies].map((copy) => parts.find((p) => p.of?.copy === copy).of).map(({ act, place }) => ({ real: act, place }))];
+    for (const part of makers) {
+      const card = partOf(part.real);
+      if (!card) continue;
+      const rooms = roomFor(card, { space, screws, wires });
+      for (const own of parts.filter((p) => !p.real && !p.of)) {
         const left = this.withRoom(own.shape, rooms, part.place, air);
         if (!left) continue;
         parts = this.swap(own, left, parts);
@@ -896,11 +1006,11 @@ export class Modeler {
 
   /** The first part stays; the others are cut out of it and disappear, unless keep. Real ones stay: you still need them. */
   do_cut({ parts, keep = false }) {
-    const [first, ...others] = parts.map((id) => this.part(id)).sort((a, b) => Boolean(a.real) - Boolean(b.real));
-    if (first.real) throw new ModelError(REAL);
+    const [first, ...others] = parts.map((id) => this.part(id)).sort((a, b) => Boolean(a.real ?? a.of) - Boolean(b.real ?? b.of));
+    if (first.real || first.of) throw new ModelError(REAL);
     if (!others.length) throw new ModelError('Choose at least two parts.');
     const result = others.reduce((left, p) => cut(this.cad, left, p.shape), first.shape);
-    const rest = this.parts.filter((p) => keep || p.real || !others.includes(p));
+    const rest = this.parts.filter((p) => keep || p.real || p.of || !others.includes(p));
     return { parts: this.swap(first, result, rest), select: { parts: [first.id] } };
   }
 
@@ -917,6 +1027,8 @@ export class Modeler {
   do_rename({ part: id, name }) {
     const text = name.trim().slice(0, 60);
     if (!text) throw new ModelError('A part needs a name.');
+    const { of } = this.part(id);
+    if (of) return { parts: this.parts.map((p) => (p.of?.copy === of.copy ? { ...p, of: { ...p.of, name: text } } : p)), select: { parts: this.parts.filter((p) => p.of?.copy === of.copy).map((p) => p.id) } };
     return { parts: this.parts.map((p) => (p.id === id ? { ...p, name: text } : p)), select: { parts: [id] } };
   }
 
@@ -952,7 +1064,7 @@ export class Modeler {
     return JSON.stringify({
       version: 2,
       own: specsOf(this.parts.map((p) => p.real)), // recipes of your own motors
-      parts: this.parts.map(({ id, name, on, shape, real, place, room }) => (real ? { id, name, on, real, place, room } : { id, name, on, shape: shape.serialize() })),
+      parts: this.parts.map(({ id, name, on, shape, real, place, room, of, was }) => (real ? { id, name, on, real, place, room, of, was } : { id, name, on, shape: shape.serialize(), of, was })),
     });
   }
 
@@ -961,12 +1073,12 @@ export class Modeler {
     const { version, parts, own } = JSON.parse(text);
     learn(own);
     if (version !== 1 && version !== 2) throw new ModelError('This model was saved by a newer version.');
-    const made = parts.map(({ id, name, on, shape, real, place, room }) => {
+    const made = parts.map(({ id, name, on, shape, real, place, room, of, was }) => {
       const part = real ? this.realPart(real, place) : this.newPart(this.cad.deserializeShape(shape), 'Part');
       this.shapes.add(part.shape);
-      return { ...part, name, id: id ?? part.id, on, room };
+      return { ...part, name, id: id ?? part.id, on, room, ...(of && { of }), ...(was && { was }) };
     });
-    this.nextId = Math.max(this.nextId, ...made.map((p) => p.id + 1));
+    this.nextId = Math.max(this.nextId, ...made.map((p) => Math.max(p.id, p.of?.copy ?? 0, p.was?.copy ?? 0) + 1));
     this.replace(made, { type: 'open' });
   }
 
@@ -1003,11 +1115,17 @@ export class Modeler {
   }
 
   describe({ shape, real, place }) {
-    const picture = describe(this.cad, shape);
-    if (!real) return picture;
+    if (!real) return describe(this.cad, shape);
     const card = partOf(real);
-    // Edges of a real part can't be rounded, so there is no use in tapping them.
-    return { ...picture, real, place, edges: [], colors: hasPicture(card) ? null : faceColors(card, picture, place) };
+    if (!pictures.has(real)) {
+      const at = fitShape(this.cad, card, HERE);
+      const once = describeOnce(this.cad, at);
+      at.delete();
+      // Edges of a real part can't be rounded, so there is no use in tapping them.
+      pictures.set(real, { ...once, edges: [], colors: hasPicture(card) ? null : faceColors(card, once, HERE) });
+      if (pictures.size > MOST_PICTURES) pictures.delete(pictures.keys().next().value);
+    }
+    return { ...describeAt(pictures.get(real), shape, place), real, place };
   }
 }
 
@@ -1016,12 +1134,16 @@ export const GROUND = flatFrame([0, 0, 0], [0, 0, 1]);
 
 /** Which of its own directions has two equal sides? Servos: y. See mirrored() in library/place.js. */
 function sameSides(card) {
+  if (!card) return 'y'; // an actuator that this device doesn't know
   const solids = solidsOf(card).map(limitsOf);
   const uneven = (i) => Math.max(...solids.map(({ min, max }) => {
     const [a, b] = [-max[i], -min[i]];
     return Math.min(...solids.map((o) => Math.max(...[0, 1, 2].map((k) => (k === i ? Math.abs(o.min[k] - a) + Math.abs(o.max[k] - b) : Math.abs(o.min[k] - min[k]) + Math.abs(o.max[k] - max[k]))))));
   }));
-  return uneven(0) < uneven(1) - 0.01 ? 'x' : 'y';
+  // What turns must still come out on the right side: so never along its own axis
+  const along = card.made && card.moves ? card.moves.axis.findIndex((v) => Math.abs(v) > 0.9) : 2;
+  const [first, second] = [0, 1, 2].filter((i) => i !== along); // of the usual parts, x and y
+  return uneven(first) < uneven(second) - 0.01 ? 'xyz'[first] : 'xyz'[second];
 }
 
 function boxesMeet(a, b) {

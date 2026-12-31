@@ -1,7 +1,7 @@
 // storage.js — keeps the model on this device, so closing the page loses nothing.
 // WHY IndexedDB and not localStorage: a model can be bigger than localStorage allows.
 
-import { learn } from '../library/own.js';
+import { familyOf, forgetOwn, keepOwn, keptActuators, learn, specOf } from '../library/own.js';
 
 const open = () => new Promise((resolve, reject) => {
   const request = indexedDB.open('fabricator-model', 1);
@@ -41,6 +41,27 @@ export async function loadModel() {
 /** Your own motors in the text of a model. */
 export function learnFrom(text) {
   try { learn(JSON.parse(text).own); } catch { /* it is said when it is opened */ }
+}
+
+// ---- Your own actuators: their shapes don't fit in localStorage, see library/own.js ----------
+
+const nameOf = (id) => `actuator ${id}`;
+/** Into "My own". instead: the id of the one it replaces there. Gives false if this device refuses. */
+export async function keepPart(spec, instead = null) {
+  try {
+    if (spec.parts) await change({ [nameOf(spec.id)]: familyOf(spec), ...(instead && instead !== spec.id && { [nameOf(instead)]: undefined }) });
+  } catch { return false; }
+  return keepOwn(spec, instead);
+}
+export async function forgetPart(id) {
+  forgetOwn(id);
+  if (specOf(id)?.parts) await change({ [nameOf(id)]: undefined }).catch(() => {});
+}
+/** Reads the actuators of "My own", so that partOf() knows them. Gives their recipes. */
+export async function loadActuators() {
+  const specs = (await Promise.all(keptActuators().map((id) => read(nameOf(id)).catch(() => null)))).flat().filter(Boolean); // each with the own motors in it
+  learn(specs);
+  return specs;
 }
 
 /** The same model for the Machine page: only shapes and places (see machine/record.js). */

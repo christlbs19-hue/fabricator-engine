@@ -2,7 +2,7 @@
 // and what each face and edge is, so a tap can say "a hole of 8 mm".
 
 import { colorAt } from '../library/fitShape.js';
-import { spotIn } from '../library/place.js';
+import { spotIn, spotOf, wayOf } from '../library/place.js';
 import { add, cross, dot, flatFrame, fromFrame, length, sub, toFrame, unit } from './vec.js';
 
 const FINENESS = { tolerance: 0.05, angularTolerance: 0.2 }; // mm, radians
@@ -32,6 +32,38 @@ export function describe(cad, shape) {
     max: max.map(tidy),
     volume: cad.measureVolume(shape), // mm³
   };
+}
+
+/**
+ * The same for a real part, much faster: picture is that of the same part at the middle of the room, and
+ * only its places change. A ring gear takes a second to describe, and an actuator has many gears.
+ */
+export function describeAt(picture, shape, place) {
+  const ids = shape.faces.map((f) => f.hashCode); // in the same order as those of the first one
+  const [min, max] = shape.boundingBox.bounds;
+  const all = (list, by) => { const out = new Float32Array(list.length); for (let i = 0; i < list.length; i += 3) out.set(by(list.subarray(i, i + 3)), i); return out; };
+  const [spot, way] = [(p) => spotOf(place, p), (v) => wayOf(place, v)];
+  const vertices = all(picture.vertices, spot);
+  const faces = picture.faces.map((face, i) => {
+    const { kind, centre, normal, base, axis } = face;
+    const now = { ...face, id: ids[picture.order[i]], edges: [], outline: [], ...(centre && { centre: spot(centre), normal: way(normal) }), ...(base && { base: spot(base), axis: way(axis), rims: [] }) };
+    if (kind === 'flat') {
+      const frame = flatFrame(now.centre, now.normal);
+      const flat = pointsOf({ vertices, triangles: picture.triangles }, face.start, face.count).map((p) => toFrame(frame, p));
+      const limits = [0, 1].map((k) => [Math.min, Math.max].map((f) => f(...flat.map((p) => p[k]))));
+      now.size = limits.map(([a, b]) => tidy(b - a));
+      now.centre = fromFrame(frame, limits.map(([a, b]) => (a + b) / 2)); // the middle as it lies now
+    }
+    return now;
+  });
+  return { ...picture, order: undefined, vertices, normals: all(picture.normals, way), lines: all(picture.lines, spot), triangles: picture.triangles.slice(), faces, min: min.map(tidy), max: max.map(tidy) };
+}
+
+/** The picture that describeAt() starts from. */
+export function describeOnce(cad, shape) {
+  const ids = shape.faces.map((f) => f.hashCode);
+  const picture = describe(cad, shape);
+  return { ...picture, order: picture.faces.map((f) => ids.indexOf(f.id)) };
 }
 
 /**

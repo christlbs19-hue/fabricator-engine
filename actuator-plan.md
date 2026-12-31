@@ -26,11 +26,11 @@ A step gets its tick when it is built **and** tested. Each section is published 
 5. - [x] Tap the teeth of a gear, and a new one goes where their teeth fit
 
 ## Section 3: “Save as actuator”
-1. - [ ] Find out by itself what comes out, how strong and how fast it is
-2. - [ ] Save it with a name; it is in the library, as one part
-3. - [ ] On the Machine page everything inside really runs: motor, gears, loads
-4. - [ ] Edit a saved one: open it, change motor, gears or housing, save it again. Those in your model follow
-5. - [ ] The same for the ready-made ones. As a file, for another device
+1. - [x] Find out by itself what comes out, how strong and how fast it is
+2. - [x] Save it with a name; it is in the library, as one part
+3. - [x] On the Machine page everything inside really runs: motor, gears, loads
+4. - [x] Edit a saved one: open it, change motor, gears or housing, save it again. Those in your model follow
+5. - [x] As a file, for another device (the ready-made ones come with section 4)
 
 ## Section 4: “Make an actuator” around a motor
 1. - [ ] Planetary gearbox: choose how much stronger, and gears, housing and output appear

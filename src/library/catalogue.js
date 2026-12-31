@@ -19,6 +19,7 @@ import { BOARDS } from './boards.js';
 import { MECHANICS, SIZED, SIZED_CHOICES } from './mechanics.js';
 import { MOTORS } from './motors.js';
 import { isOwn, specOf } from './own.js';
+import { ownActuatorCard } from './ownActuator.js';
 import { ownMotorCard } from './ownMotor.js';
 import { limitsOfAll } from './solids.js';
 
@@ -40,12 +41,17 @@ export const SOURCES = {
 const group = (part) => ({ group: 'motors', ...part });
 export const PARTS = [...MOTORS.map(group), ...BOARDS, ...MECHANICS].map((p) => ({ holes: [], bores: [], ...p }));
 const byId = new Map(PARTS.map((p) => [p.id, p]));
+const ownCards = new Map(); // id → { own: its recipe, card }
 
 /** The part with this id, or null. Parts in sizes have the size in their id: "screw-m3x10". Your own ones: see own.js. */
 export function partOf(id) {
   if (byId.has(id)) return byId.get(id);
   const own = isOwn(id) ? specOf(id) : null;
-  const card = own ? ownMotorCard(own, partOf) : sized(id);
+  if (own) { // its recipe can still be replaced by a better one, see learn()
+    if (ownCards.get(id)?.own !== own) ownCards.set(id, { own, card: own.parts ? ownActuatorCard(own) : ownMotorCard(own, partOf) });
+    return ownCards.get(id).card;
+  }
+  const card = sized(id);
   if (card) byId.set(id, card); // not "nothing": your own parts may come later
   return card;
 }

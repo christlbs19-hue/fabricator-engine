@@ -102,7 +102,7 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
       if (!found) return false;
       this.goal = found.goal;
       this.teeth = found.teeth ? spot : null;
-      this.onto = spot.picture && !spot.picture.real ? spot.part : null;
+      this.onto = spot.picture && !spot.picture.real && !spot.whole ? spot.part : null; // no holes in a saved actuator
       this.host = spot.picture ? spot.part ?? null : null;
       Object.assign(this.values, { put: found.put, across: found.across, up: found.up, turn: found.turn ?? 0, distance: 0 });
       // A shaft goes through the hole, not only up to it

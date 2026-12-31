@@ -40,6 +40,7 @@ export function goalFor(card, { hit, face, picture, eye, snap = 1 }) {
     const ends = shaftEnds(other, picture.place);
     if (ends.length) return pick(nearest(ends, hit.point), (p) => isAxis(p) && !p.into);
   }
+  if (other?.shaft && sleeve && !face && !card.nut) return onTip(card, other, picture.place, hit.point, pick); // "What fits" on a loose shaft
   if (other && (card.screw || card.nut)) {
     const holes = screwHoles(other, picture.place);
     if (holes.length) return pick(nearest(holes, hit.point), isAxis);
@@ -119,6 +120,17 @@ export function otherSide({ hit, face, picture, ...spot }) {
   };
   const [back] = picture.faces.filter((f) => f.kind === 'flat' && dot(f.normal, face.normal) < -0.999 && through(f) > 0.1 && under(f)).sort((a, b) => through(a) - through(b));
   return back ? { ...spot, picture, face: back, hit: { point: add(hit.point, face.normal, -through(back)), normal: back.normal } } : null;
+}
+
+/** On the end of a loose shaft that is nearest: all of its hole on the shaft, level with the tip. */
+function onTip(card, other, place, point, pick) {
+  const [{ from = [0, 0, 0], axis = [0, 0, 1], length: long }] = other.solid;
+  const tips = [[from, axis.map((v) => -v)], [add(from, axis, long), axis]].map(([at, out]) => ({ tip: spotOf(place, at), normal: wayOf(place, out) }));
+  const { tip, normal } = tips.reduce((a, b) => (length(sub(b.tip, point)) < length(sub(a.tip, point)) ? b : a));
+  const wanted = (p) => isAxis(p) && !p.into;
+  const put = card.puts.find(wanted);
+  const bore = card.bores.find((b) => length(sub(b.at, put.at)) < 3) ?? card.bores[0];
+  return pick({ point: add(tip, normal, -Math.min(long, bore?.length ?? 0) - (put.gap ?? 0)), normal }, wanted);
 }
 
 /** On a post: against the end where it is joined to the rest. If both ends are free, where you tapped. */

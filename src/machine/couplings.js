@@ -19,7 +19,7 @@ const straight = (a, b) => Math.abs(dot(a, b)) > 0.999;
 const offAxis = (at, centre, axis) => { const r = sub(at, centre); return length(add(r, axis, -dot(r, axis))); };
 
 /** From any piece to any other: which joints move them, and which way round. */
-class Ways {
+export class Ways {
   constructor(tree, joints) {
     this.hangs = new Map(tree.map((t) => [t.piece, t]));
     this.joints = new Map(joints.map((j) => [j.piece, j]));

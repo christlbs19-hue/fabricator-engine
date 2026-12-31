@@ -37,8 +37,9 @@ function onTriangle(corners, apart, use) {
 
 const cornersOf = ({ vertices: v, triangles }, t) => [0, 1, 2].map((k) => [0, 1, 2].map((i) => v[3 * triangles[t + k] + i]));
 
-/** Points on the surface of simple solids, in the part's own directions. */
-function onSolid(solid, apart, use) {
+/** Points on the surface of simple solids, in the part's own directions. near(p): is this one worth a closer look? */
+function onSolid(solid, apart, near, wanted) {
+  const use = (p, area) => { if (near(p)) wanted(p, area); };
   const patch = (o, u, v, lu, lv) => {
     const [nu, nv] = [Math.max(1, Math.ceil(lu / apart)), Math.max(1, Math.ceil(lv / apart))];
     for (let i = 0; i < nu; i++) for (let j = 0; j < nv; j++) use(add(add(o, u, (lu * (i + 0.5)) / nu), v, (lv * (j + 0.5)) / nv), (lu * lv) / nu / nv);
@@ -85,7 +86,7 @@ function onSolid(solid, apart, use) {
       const turns = Math.ceil((2 * Math.PI * r) / apart);
       for (let i = 0; i < turns; i++) for (const z of [solid.from, solid.from + solid.length]) {
         const p = [r * Math.cos((2 * Math.PI * i) / turns), r * Math.sin((2 * Math.PI * i) / turns), z];
-        if (distanceTo(solid, p) < 1e-9) use(p, (2 * Math.PI * r * step) / turns);
+        if (near(p) && distanceTo(solid, p) < 1e-9) wanted(p, (2 * Math.PI * r * step) / turns);
       }
     }
     return;
@@ -173,7 +174,7 @@ function closePoints(piece, other, apart) {
     }
   } else {
     for (const solid of piece.solids) {
-      onSolid(solid, apart, (q, area) => {
+      onSolid(solid, apart, (q) => inside(other.box, spotOf(piece.place, q), NEAR), (q, area) => {
         // Not where another solid of the same part covers it
         if (piece.solids.some((s) => s !== solid && distanceTo(s, q) < -0.01)) return;
         test(spotOf(piece.place, q), area);

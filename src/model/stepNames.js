@@ -37,6 +37,8 @@ const NAMES = {
   place: () => 'Put on',
   swap: ({ parts }) => `Change ${several(parts, 'part')}`,
   against: ({ joined = null }) => (joined === null ? 'Put against' : 'Put against and join'),
+  group: ({ real }) => `Save “${partOf(real)?.name}”`,
+  loosen: () => 'Open the actuator',
   electronics: () => 'Add the electronics',
   room: () => 'Make room',
   delete: ({ parts }) => `Delete ${several(parts, 'part')}`,

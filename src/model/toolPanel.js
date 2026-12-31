@@ -32,7 +32,7 @@ export class ToolPanel {
     const inputs = [];
     const choice = ({ key, label, options }) => {
       const group = document.createElement('div');
-      group.className = 'choice';
+      group.className = options.length > 4 ? 'choice thirds' : 'choice'; // five words in one row can't be read
       group.setAttribute('role', 'radiogroup');
       group.setAttribute('aria-label', label);
       fillChoice(group, `tool-${key}`, options, tool.values[key], (value) => this.onChange(key, value));

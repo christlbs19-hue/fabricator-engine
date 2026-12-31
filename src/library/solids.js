@@ -94,8 +94,24 @@ export function distanceTo(solid, p) {
     return Math.max(-along, along - solid.length, out - solid.d / 2, solid.bore ? solid.bore / 2 - out : -Infinity);
   }
   const out = Math.hypot(p[0], p[1]);
+  // Far from the teeth nobody needs the exact number, and going round all of them takes long
+  const [least, most] = reachOf(solid.outline);
+  const up = Math.max(solid.from - p[2], p[2] - solid.from - solid.length);
+  if (up > FAR) return up;
+  if (solid.kind === 'ring' && out < least - FAR) return least - out;
+  if (solid.kind === 'ring' && out > most + FAR) return Math.max(up, out - solid.d / 2, most - out);
+  if (solid.kind !== 'ring' && out > most + FAR) return out - most;
+  if (solid.kind !== 'ring' && out < least - FAR) return Math.max(up, out - least, solid.bore ? solid.bore / 2 - out : -Infinity);
   if (solid.kind === 'ring') return Math.max(solid.from - p[2], p[2] - solid.from - solid.length, out - solid.d / 2, -toOutline(solid.outline, p));
   return Math.max(solid.from - p[2], p[2] - solid.from - solid.length, solid.bore ? solid.bore / 2 - out : -Infinity, toOutline(solid.outline, p));
+}
+
+const FAR = 1; // mm
+const reaches = new WeakMap();
+/** The nearest and the farthest that an outline comes to the middle. */
+function reachOf(outline) {
+  if (!reaches.has(outline)) reaches.set(outline, [-toOutline(outline, [0, 0]), Math.max(...outline.map(([x, y]) => Math.hypot(x, y)))]);
+  return reaches.get(outline);
 }
 
 function toOutline(outline, [x, y]) {

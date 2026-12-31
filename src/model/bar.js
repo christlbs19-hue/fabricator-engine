@@ -8,14 +8,16 @@ const el = (id) => document.getElementById(id);
 
 /** What is chosen → the ids of the buttons. */
 const SHOWN = {
-  none: ['to-machine', 'add-electronics', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'],
+  open: ['save-actuator', 'to-machine', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'], // a saved actuator is being changed
+  none: ['to-machine', 'add-electronics', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'save-actuator', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'],
   flat: ['hole', 'real-here', 'draw-here', 'round-edges', 'against', 'hollow', 'inset', 'slope', 'whole-part'],
   round: ['real-here', 'against', 'fill', 'whole-part'],
   curved: ['whole-part'],
   edge: ['resize', 'fill', 'alike', 'every-edge', 'whole-part'],
-  part: ['rotate', 'copy', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength'],
-  real: ['fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus'],
-  parts: ['join', 'cut', 'overlap', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room'],
+  part: ['rotate', 'copy', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength', 'save-actuator'],
+  real: ['fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus', 'save-actuator'],
+  group: ['open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'focus'], // a saved actuator
+  parts: ['join', 'cut', 'overlap', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room', 'focus', 'save-actuator'],
   tool: ['done', 'cancel'],
   tap: ['cancel'], // it only waits for a tap
   look: ['done'],

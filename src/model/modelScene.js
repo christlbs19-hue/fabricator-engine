@@ -1,6 +1,7 @@
 // modelScene.js — the 3D picture of the model: parts, what is chosen, and what a tap hits.
 // Units are mm, z is up. It draws only after a change, to save the battery.
 
+import { wholes } from './riders.js';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -73,8 +74,8 @@ export class ModelScene {
     });
     this.touchLine = new LineMaterial({ color: 0xffffff, linewidth: 7, depthTest: false, transparent: true });
     this.touched = new THREE.Group();
-    this.focus = null; // the only part to show, or null for all
-    this.ignored = null; // a part that a tap goes through, because it is being put somewhere
+    this.focus = null; // ids of the only parts to show, or null for all
+    this.ignored = null; // ids of parts that a tap goes through, because they are being put somewhere
 
     this.parts = new Map(); // id → { name, picture, group }
     this.highlight = new THREE.Group();
@@ -178,20 +179,21 @@ export class ModelScene {
   /** The list from the worker. picture: null means "the same as before". */
   setParts(list) {
     const next = new Map();
-    for (const { id, name, on, room, picture } of list) {
+    for (const { id, name, on, room, of, was, picture } of list) {
       const old = this.parts.get(id);
       if (!picture && old) {
-        next.set(id, { ...old, name, on, room });
+        next.set(id, { ...old, name, on, room, of, was });
         continue;
       }
       const group = this.build(picture);
       this.scene.add(group);
-      next.set(id, { name, on, room, picture, group });
+      next.set(id, { name, on, room, of, was, picture, group });
     }
     for (const [id, { group }] of this.parts) if (next.get(id)?.group !== group) this.remove(group);
     this.parts = next;
     this.touched.clear();
-    if (!next.has(this.focus)) this.focus = null;
+    this.focus = this.focus?.filter((id) => next.has(id)) ?? null;
+    if (!this.focus?.length) this.focus = null;
     this.clearPreview();
   }
 
@@ -215,16 +217,16 @@ export class ModelScene {
   }
 
   shows(id) {
-    return this.focus === null || this.focus === id;
+    return this.focus === null || this.focus.includes(id);
   }
 
   dim(yes) {
     this.material.color.set(yes ? PART_BEHIND : PART);
   }
 
-  /** Show only this part, or null for all. */
-  focusOn(id) {
-    this.focus = id;
+  /** Show only these parts, or null for all. */
+  focusOn(ids) {
+    this.focus = ids;
     this.clearPreview();
   }
 
@@ -232,7 +234,7 @@ export class ModelScene {
   showTouched(hit, whole = false) {
     if (!hit && !this.touched.children.length) return;
     for (const child of [...this.touched.children]) this.remove(child);
-    if (hit) this.markChoice(whole ? { part: hit.part, whole } : { part: hit.part, face: hit.face, edges: hit.edge === undefined ? [] : [hit.edge] }, this.touched, this.touchFace, this.touchLine);
+    if (hit) for (const part of whole ? wholes(this.parts, [hit.part]) : [hit.part]) this.markChoice(whole ? { part, whole } : { part: hit.part, face: hit.face, edges: hit.edge === undefined ? [] : [hit.edge] }, this.touched, this.touchFace, this.touchLine);
     this.redraw();
   }
 
@@ -339,7 +341,7 @@ export class ModelScene {
 
   /** The best guess of what is meant, and other: what else it could be, or null. */
   hits(spot, pointerType, facesOnly = false) {
-    const meshes = [...this.parts].filter(([id]) => this.shows(id) && id !== this.ignored).map(([id, { group }]) => Object.assign(group.children[0], { partId: id }));
+    const meshes = [...this.parts].filter(([id]) => this.shows(id) && !this.ignored?.includes(id)).map(([id, { group }]) => Object.assign(group.children[0], { partId: id }));
     const [first] = this.rayAt(spot).intersectObjects(meshes);
     let face = null;
     if (first) {
@@ -347,7 +349,7 @@ export class ModelScene {
       const corner = 3 * first.faceIndex;
       face = { part, face: this.parts.get(part).picture.faces.find((f) => corner >= f.start && corner < f.start + f.count).id };
     }
-    if (facesOnly || this.isReal(face?.part)) return { best: face, other: null };
+    if (facesOnly || this.isWhole(face?.part)) return { best: face, other: null };
     let reach = EDGE_REACH[pointerType] ?? EDGE_REACH.touch;
     // On a face that is small on the screen, its middle must stay a place where you can tap.
     const { size } = face ? this.parts.get(face.part).picture.faces.find((f) => f.id === face.face) : {};
@@ -362,6 +364,11 @@ export class ModelScene {
     return { best: between ? face : edge, other };
   }
 
+  /** Only chosen as a whole: a real part, or one of a saved actuator. */
+  isWhole(id) {
+    return this.isReal(id) || Boolean(this.parts.get(id)?.of);
+  }
+
   isReal(id) {
     return Boolean(this.parts.get(id)?.picture.real);
   }
@@ -373,7 +380,7 @@ export class ModelScene {
   spotAt(spot, pointerType) {
     const ray = this.rayAt(spot);
     const eye = this.camera.position.toArray();
-    const meshes = [...this.parts].filter(([id]) => this.shows(id) && id !== this.ignored).map(([, { group }]) => group.children[0]);
+    const meshes = [...this.parts].filter(([id]) => this.shows(id) && !this.ignored?.includes(id)).map(([, { group }]) => group.children[0]);
     const [first] = ray.intersectObjects(meshes);
     const hit = this.hit(spot, pointerType);
     if (!hit) {
@@ -401,7 +408,7 @@ export class ModelScene {
   nearestEdge(spot, reach, meshes) {
     const found = [];
     for (const [part, { picture }] of this.parts) {
-      if (!this.shows(part) || part === this.ignored) continue;
+      if (!this.shows(part) || this.ignored?.includes(part)) continue;
       for (const { id, start, count } of picture.edges) {
         let nearest = null; // the closest point of this edge
         for (let n = start; n < start + count; n += 2) {
@@ -428,6 +435,31 @@ export class ModelScene {
     const boxes = ids.map((id) => this.parts.get(id)?.picture).filter(Boolean);
     if (!boxes.length) return { min: [-40, -40, 0], max: [40, 40, 30] };
     return around(boxes);
+  }
+
+  /** A small picture of just these parts, for the library, as a data: address. */
+  portrait(ids) {
+    const { camera, controls: { target }, canvas, renderer } = this;
+    const [at, to, aspect, background] = [camera.position.clone(), target.clone(), camera.aspect, this.scene.background];
+    const seen = [this.grid, this.highlight, this.touched, this.previews, this.line].filter((o) => o?.visible);
+    this.showChoices([]);
+    for (const o of seen) o.visible = false;
+    for (const [id, { group }] of this.parts) group.visible = ids.includes(id);
+    this.look('corner', this.bounds(ids));
+    camera.updateMatrixWorld();
+    renderer.render(this.scene, camera);
+    const size = Math.min(canvas.width, canvas.height);
+    const small = Object.assign(document.createElement('canvas'), { width: 128, height: 128 });
+    small.getContext('2d').drawImage(canvas, (canvas.width - size) / 2, (canvas.height - size) / 2, size, size, 0, 0, 128, 128);
+    for (const o of seen) o.visible = true;
+    for (const [id, { group }] of this.parts) group.visible = this.shows(id);
+    camera.position.copy(at);
+    target.copy(to);
+    camera.aspect = aspect;
+    this.scene.background = background;
+    this.controls.update();
+    this.redraw();
+    return small.toDataURL('image/webp', 0.8);
   }
 
   look(view, box = this.bounds()) {

@@ -1,4 +1,4 @@
-// own.js — the parts you made yourself: motors with your numbers, and actuators.
+// own.js — the parts you made yourself: motors with your numbers, and actuators you built.
 //
 // Every page asks catalogue.js for a part by its id, so your parts are found the same way. What is
 // kept here is only the recipe ("spec"); catalogue.js makes the card from it.
@@ -7,10 +7,12 @@
 // why Undo, other projects and files always find exactly the motor they were made with. Files carry the
 // recipes of all own parts they use (see specsOf), so they also work on another device.
 
+import { cleanActuator } from './ownActuator.js';
 import { cleanForm } from './ownMotor.js';
 
 const KEY = 'fabricator-own';
 const known = new Map(); // id → spec
+const guessed = new Set(); // ids whose recipe was worked out again from a model, see knowOthers in main.js
 const listeners = [];
 
 export const isOwn = (id) => typeof id === 'string' && id.startsWith('mine-');
@@ -39,15 +41,24 @@ export function motorSpec(name, form) {
   return { id: `mine-${hash(JSON.stringify(spec))}`, ...spec };
 }
 
+/** The recipe of a saved actuator, see ownActuator.js. */
+export function actuatorSpec(raw) {
+  const spec = cleanActuator(raw);
+  const { picture, facts, ...what } = spec; // how it looks and what it can do follows from the rest
+  return { id: `mine-${hash(JSON.stringify(what))}`, ...spec };
+}
+const specFrom = (raw) => (raw.parts ? actuatorSpec(raw) : motorSpec(raw.name, raw.form));
+
 /** Get to know recipes: from a file, from this device, or just made. What makes no sense is left out. */
-export function learn(specs) {
+export function learn(specs, guess = false) {
   for (const raw of Array.isArray(specs) ? specs : []) {
-    if (!raw?.form || known.has(raw.id)) continue;
+    if (!(raw?.form || raw?.parts) || (known.has(raw.id) && !guessed.has(raw.id))) continue;
     let spec = null;
-    try { spec = motorSpec(raw.name, raw.form); } catch { continue; }
+    try { spec = specFrom(raw); } catch { continue; }
     // A recipe of an older version may give another id now; the file still asks for the old one.
     if (/^mine-[a-z0-9]{1,30}$/.test(raw.id)) spec.id = raw.id;
     known.set(spec.id, spec);
+    if (guess) guessed.add(spec.id); else guessed.delete(spec.id);
     for (const tell of listeners) tell(spec);
   }
 }
@@ -63,11 +74,19 @@ export function specsOf(ids) {
   const found = [...new Set(ids)].filter(isOwn).map(specOf).filter(Boolean);
   return found.length ? found : undefined;
 }
+/** The recipe of one own part with those of the motors in it, those first: what goes into its file. */
+export const familyOf = (spec) => [...(specsOf((spec.parts ?? []).map((p) => p.real)) ?? []), spec];
 
 // ---- Your own library, on this device -----------------------------------------------------------
 
 const readKept = () => { try { return JSON.parse(globalThis.localStorage?.getItem(KEY)) ?? []; } catch { return []; } };
 const writeKept = (specs) => { try { localStorage.setItem(KEY, JSON.stringify(specs)); return true; } catch { return false; } };
+
+// WHY two places: localStorage can be read at once, but it is too small for the shapes of actuators.
+// So of those only the id is in this list; model/storage.js keeps the rest.
+const lightly = (spec) => (spec.parts ? { id: spec.id, name: spec.name, actuator: true } : spec);
+/** The ids of the actuators in the list, for whoever loads the rest. */
+export const keptActuators = () => readKept().filter((s) => s.actuator).map((s) => s.id);
 
 /** What is in "My own" in the library, newest first. */
 export function keptSpecs() {
@@ -79,7 +98,7 @@ export function keptSpecs() {
 /** Keep one. instead: the id of the one it replaces in the list. */
 export function keepOwn(spec, instead = null) {
   learn([spec]);
-  return writeKept([spec, ...readKept().filter((s) => s.id !== spec.id && s.id !== instead)]);
+  return writeKept([lightly(spec), ...readKept().filter((s) => s.id !== spec.id && s.id !== instead)]);
 }
 /** Out of the list. Machines that use it keep it. */
 export const forgetOwn = (id) => writeKept(readKept().filter((s) => s.id !== id));

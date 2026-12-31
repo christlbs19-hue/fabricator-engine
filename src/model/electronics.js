@@ -88,7 +88,7 @@ const meet = (a, b) => [0, 1, 2].every((i) => a.min[i] < b.max[i] + AIR && b.min
 function shelvesOf(parts) {
   // An arm on a servo moves: the electronics belong on what carries the servo.
   const moves = new Set(ridersOf(parts, [...parts].filter(([, { picture: { real } }]) => real && partOf(real).moves).map(([id]) => id)));
-  return [...parts].filter(([id, p]) => !p.picture.real && !moves.has(id)).flatMap(([id, { picture }]) => picture.faces
+  return [...parts].filter(([id, p]) => !p.picture.real && !p.of && !moves.has(id)).flatMap(([id, { picture }]) => picture.faces
     .filter((f) => f.kind === 'flat' && Math.abs(f.normal[2]) > 0.99 && Math.min(...f.size) >= 10)
     .map((face) => ({ id, face, picture })))
     .sort((a, b) => Number(a.face.normal[2] < 0) - Number(b.face.normal[2] < 0) || b.face.size[0] * b.face.size[1] - a.face.size[0] * a.face.size[1]);

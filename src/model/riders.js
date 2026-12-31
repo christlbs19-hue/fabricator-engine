@@ -3,13 +3,21 @@
 //
 // parts: Map of id → { on }. "on" is the id of another part, or nothing.
 
+const copiesIn = (parts, ids) => new Set([...ids].map((id) => parts.get(id)?.of?.copy).filter((c) => c !== undefined));
+/** The same ids, but of a saved actuator always all parts. */
+export function wholes(parts, ids) {
+  const copies = copiesIn(parts, ids);
+  return copies.size ? [...new Set([...ids, ...[...parts].filter(([, { of }]) => copies.has(of?.copy)).map(([id]) => id)])] : ids;
+}
+
 /** Everything that sits on these parts, and what sits on that, without the parts themselves. */
 export function ridersOf(parts, ids) {
   const found = new Set(ids);
   let before;
   do {
     before = found.size;
-    for (const [id, { on }] of parts) if (found.has(on)) found.add(id);
+    const copies = copiesIn(parts, found);
+    for (const [id, { on, of }] of parts) if (found.has(on) || copies.has(of?.copy)) found.add(id);
   } while (found.size > before);
   return [...found].filter((id) => !ids.includes(id));
 }

@@ -10,9 +10,13 @@ export const recordOf = (pictures) => ({
   version: 1,
   saved: Date.now(),
   own: specsOf(pictures.map((p) => p.real)), // the recipes of your own motors
-  parts: pictures.map(({ id, name, real, place, volume, min, max, vertices, triangles, normals, lines, faces }) => (real
-    ? { id, name, real, place }
-    : { id, name, volume, min, max, vertices, triangles, normals, lines, faces: faces.map(({ rims, ...f }) => f) })),
+  parts: pictures.map(({ id, name: called, of, real, place, volume, min, max, vertices, triangles, normals, lines, faces }) => {
+    const name = of ? `${of.name} · ${called}` : called;
+    const inside = of && { of: { copy: of.copy, key: of.key, ...(of.joins && { joins: of.joins }) } };
+    return real
+    ? { id, name, real, place, ...inside }
+    : { id, name, ...inside, volume, min, max, vertices, triangles, normals, lines, faces: faces.map(({ rims, ...f }) => f) };
+  }),
 });
 
 // ---- As a text, for files: machines that come with the page, and projects you save ------------

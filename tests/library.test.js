@@ -340,3 +340,33 @@ test('real parts: put on a plate, each of them really touches it', () => {
     }
   }
 });
+
+test('a real part that was described before looks the same as a new one, wherever it is', async () => {
+  const { describe } = await import('../src/model/describe.js');
+  const m = new Modeler(cad);
+  const place = spun(spun({ ...HERE, at: [12, -30, 7] }, [1, 0, 0], 90, [0, 0, 0]), [0, 0, 1], 25, [3, 4, 0]);
+  for (const id of ['servo-sg90', 'gear-20x1x6x5', 'ring-30x1x6x48', 'bearing-625', 'screw-m3x10', 'motor-tt']) {
+    const { parts: [part] } = m.commit({ type: 'real', real: id, place });
+    const [slow, fast] = [describe(cad, m.part(part).shape), m.describe(m.part(part))];
+    const close = (a, b, what, off = 0.02) => assert.ok(a.length === b.length && [...a].every((v, i) => Math.abs(v - b[i]) < off), `${id} ${what}: ${a} and ${b}`);
+    close(fast.min, slow.min, 'min', 1e-3);
+    close(fast.max, slow.max, 'max', 1e-3);
+    assert.ok(Math.abs(fast.volume - slow.volume) < 1e-3 * slow.volume);
+    assert.equal(fast.faces.length, slow.faces.length);
+    for (const face of slow.faces) {
+      const same = fast.faces.find((f) => f.id === face.id);
+      assert.equal(same?.kind, face.kind, `${id}: every face can be tapped`);
+      for (const key of ['centre', 'normal', 'base', 'axis', 'size']) if (face[key]) close(same[key], face[key], key, key === 'size' || key === 'centre' ? 0.15 : 0.02);
+    }
+  }
+});
+
+test('"What fits" on a loose shaft: at its nearest end, with the whole hole on it', () => {
+  const place = { ...HERE, at: [10, 20, 30] };
+  for (const eye of [[10, 20, 900], [10, 20, -900]]) {
+    const { goal, put } = goalFor(partOf('pulley-40x7x5'), { hit: { point: eye, normal: [0, 0, 1] }, face: null, picture: { real: 'shaft-5x40', place }, eye });
+    const at = putOn(partOf('pulley-40x7x5').puts[put], goal);
+    const [z0, z1] = [at.at[2], at.at[2] + 9.4 * at.z[2]].sort((a, b) => a - b);
+    assert.ok(Math.abs((eye[2] > 0 ? z1 - 70 : z0 - 30)) < 1e-6 && Math.hypot(at.at[0] - 10, at.at[1] - 20) < 1e-9, `${z0} to ${z1}`);
+  }
+});

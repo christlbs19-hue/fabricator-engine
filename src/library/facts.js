@@ -31,6 +31,7 @@ const threadFacts = (lead) => [
 
 export function factsOf(card) {
   const screws = [...new Set(card.holes.map((h) => h.screw))].sort((a, b) => a - b);
+  if (card.made) return [...card.facts, ['Size', `${sizeOf(card).map((v) => number(v, 3)).join(' × ')} mm`], ['Weight', `${number(card.mass, 3)} g`]];
   return [
     ['Size', `${sizeOf(card).map((v) => number(v, 3)).join(' × ')} mm`],
     ['Weight', `${number(weightOf(card), 3)} g`],

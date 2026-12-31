@@ -118,14 +118,18 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/library/motors.js`, `boards.js`, `mechanics.js` | One card per part: size, holes, weight, what it can do. Start here to add one |
 | `src/library/catalogue.js` | Finds a part; the list of sources and licences |
 | `src/library/own.js`, `ownMotor.js`, `swap.js` | Your own motors: the recipe, what comes out of it, and putting one in the place of another |
+| `src/library/ownActuator.js` | A saved actuator: its parts, how it looks, where it can be put |
 | `src/library/threads.js` | Threaded rod and nut: how hard to turn, how much is lost |
 | `src/library/fits.js` | What goes on the shaft of a motor (“What fits”) |
 | `src/library/solids.js`, `fitShape.js` | The simple exact shape of a part, and making room for it |
 | `src/library/place.js`, `gears.js`, `look.js` | Placing parts; tooth shapes; loading the makers' 3D pictures |
 | `public/library/`, `tools/library/` | The light 3D files, and the scripts that made them |
 | `src/model/realPanel.js`, `realTools.js`, `ownTools.js` | The list and the tools on the Model page; “Make a motor” and “Change it” |
+| `src/model/actuatorTools.js`, `makeActuator.js` | “Save as actuator”: which parts belong to it, and the recipe that comes out |
+| `src/machine/actuatorFacts.js` | How strong and how fast something is that you built, and what moves |
 | `tests/library.test.js` | Compares every part with its datasheet |
 | `tests/own.test.js` | Own motors: do they behave like their numbers say? |
+| `tests/actuators.test.js` | Saved actuators: strength, places, copies, changing them, files |
 
 ### The machine page
 

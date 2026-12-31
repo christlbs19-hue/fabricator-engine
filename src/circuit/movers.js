@@ -113,7 +113,8 @@ export const MOVERS = {
 
 // Your own motors can be chosen like the others, as soon as they are known.
 const LISTS = { motor: DC, brushless: BRUSHLESS, servo: SERVOS, stepper: STEPPERS };
-whenOwn(({ id }) => {
+whenOwn(({ id, form }) => {
+  if (!form) return; // an actuator: its motors are in the model themselves
   const { name, motor, circuit } = partOf(id) ?? {};
   if (!LISTS[circuit]) return;
   LISTS[circuit][id] = { name, ...motor, own: true };

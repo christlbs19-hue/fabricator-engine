@@ -3,7 +3,8 @@
 
 import { MATERIALS } from '../parts/materials.js';
 import { findParts, findSized, GROUPS, hasPicture, looksLike, partOf, SIZED_CHOICES, sizedKind, SOURCES } from '../library/catalogue.js';
-import { forgetOwn, keepOwn, keptSpecs, learn, motorSpec, specOf } from '../library/own.js';
+import { actuatorSpec, familyOf, keptSpecs, motorSpec, specOf } from '../library/own.js';
+import { keepPart } from './storage.js';
 import { factsOf, weightOf } from '../library/facts.js';
 import { svgOf } from '../ui/icons.js';
 import { saveFile } from '../ui/saveFile.js';
@@ -21,12 +22,13 @@ export class RealPanel {
   /**
    * onPick(id): a part, or the kind of a sized part, was chosen. onClose(): the list goes away.
    * onMake(): make a motor. onChange(id): change this own one. say(text): a short message.
+   * onKnow(recipes): these exist now. onForget(id): out of the list.
    */
-  constructor({ onPick, onClose, onMake, onChange, say }) {
+  constructor({ onPick, onClose, onMake, onChange, onKnow, onForget, say }) {
     this.open = false;
     this.group = null;
     this.only = null; // ids of the only parts to show, or null for all
-    Object.assign(this, { onPick, onMake, onChange, say });
+    Object.assign(this, { onPick, onMake, onChange, onKnow, onForget, say });
     el('library-close').addEventListener('click', () => { this.show(false); onClose(); });
     el('library-text').addEventListener('input', () => this.list());
     el('library-text').addEventListener('keydown', (e) => {
@@ -87,22 +89,24 @@ export class RealPanel {
     };
     const rows = fits.map(({ id, name }) => make('div', { className: 'mine' },
       make('button', { type: 'button', className: 'use', onclick: () => this.onPick(id) },
-        hasPicture(partOf(id)) ? make('img', { src: pictureOf(looksLike(id)), alt: '', width: 40, height: 40 }) : make('i', { innerHTML: svgOf('servo') }), make('span', { textContent: name })),
+        partOf(id).picture ? make('img', { src: partOf(id).picture, alt: '', width: 40, height: 40 }) : hasPicture(partOf(id)) ? make('img', { src: pictureOf(looksLike(id)), alt: '', width: 40, height: 40 }) : make('i', { innerHTML: svgOf('servo') }), make('span', { textContent: name })),
       small('tune', `Change ${name}`, () => this.onChange(id)),
       small('save', `Save ${name} as a file`, () => saveOwn(id)),
       small('bin', `Delete ${name}`, () => {
         if (this.sure !== id) { this.sure = id; return this.say(`Tap the bin once more to delete “${name}”. Machines that use it keep it.`); }
-        forgetOwn(id);
+        this.onForget(id);
         this.list();
         this.say(`“${name}” is out of the list.`);
       })));
     const new_ = make('button', { type: 'button', id: 'make-motor', onclick: () => this.onMake() });
     new_.innerHTML = `${svgOf('plus')}<span>Make a motor</span>`;
+    const hint = make('p', { className: 'note', textContent: all.some((s) => s.parts) ? '' : 'You can also build an actuator out of parts: a motor, gears, a housing. Choose them and press “Save actuator”.' });
+    hint.hidden = !hint.textContent;
     const file = make('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'own-file' });
     file.addEventListener('change', () => this.openOwn(file.files[0]));
     const open = make('button', { type: 'button', onclick: () => file.click() });
     open.innerHTML = `${svgOf('open')}<span>Open a file</span>`;
-    place.replaceChildren(make('h3', { textContent: 'My own' }), ...rows, make('div', { className: 'toolbar' }, new_, open, file));
+    place.replaceChildren(make('h3', { textContent: 'My own' }), ...rows, make('div', { className: 'toolbar' }, new_, open, file), hint);
     return fits.length;
   }
 
@@ -110,11 +114,14 @@ export class RealPanel {
     try {
       const data = JSON.parse(await file.text());
       if (data.fabricator !== 'part' || !Array.isArray(data.own) || !data.own.length) throw new Error('no');
-      const specs = data.own.map(({ name, form }) => motorSpec(name, form));
-      learn(specs);
-      for (const spec of specs) keepOwn(spec);
+      const specs = data.own.map((own) => (own.parts ? actuatorSpec(own) : motorSpec(own.name, own.form)));
+      // An actuator names its motors by their id, which can be of an older version of this page
+      await this.onKnow(specs.map((spec, i) => ({ ...spec, id: /^mine-[a-z0-9]{1,30}$/.test(data.own[i].id) ? data.own[i].id : spec.id })));
+      const main = specOf(data.own.at(-1).id) ?? specs.at(-1);
+      if (main.parts?.some((p) => p.real && !partOf(p.real))) throw new Error('unknown part');
+      await keepPart(main);
       this.list();
-      this.say(`“${specs[0].name}” is in your list now.`);
+      this.say(`“${main.name}” is in your list now.`);
     } catch { this.say('This is not a file of an own part.'); }
   }
 
@@ -154,6 +161,6 @@ export class RealPanel {
 /** An own part as a file, for another device or somebody else. */
 function saveOwn(id) {
   const spec = specOf(id);
-  const file = `${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'motor'}.part.json`;
-  saveFile(new Blob([JSON.stringify({ fabricator: 'part', version: 1, own: [spec] })], { type: 'application/json' }), file);
+  const file = `${spec.name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'part'}.part.json`;
+  saveFile(new Blob([JSON.stringify({ fabricator: 'part', version: 1, own: familyOf(spec) })], { type: 'application/json' }), file);
 }

@@ -4,6 +4,7 @@
 import { loadCad } from '../cad/loadCad.js';
 import { Modeler, ModelError } from './modeler.js';
 import { nameOf } from './stepNames.js';
+import { learn } from '../library/own.js';
 
 const ready = loadCad().then((cad) => new Modeler(cad));
 let onScreen = new Map(); // part id → the shape the page already has
@@ -14,7 +15,9 @@ function news(modeler, select) {
     id: part.id,
     name: part.name,
     on: part.on, // see riders.js
-    room: Boolean(part.room), // was room cut for it?
+    of: part.of, // the saved actuator that it belongs to, see modeler.js
+    was: part.was,
+    room: Boolean(part.of ? part.of.room : part.room), // was room cut for it?
     picture: onScreen.get(part.id) === part.shape ? null : modeler.describe(part),
   }));
   onScreen = new Map(modeler.parts.map((p) => [p.id, p.shape]));
@@ -41,6 +44,8 @@ const ANSWERS = {
   redo(m) { m.redo(); return news(m, null); },
   measure: (m, { a, b }) => m.measure(a, b),
   save: (m) => m.save(),
+  pack: (m, { parts, place }) => m.pack(parts, place),
+  learn(m, { own }) { learn(own); },
   load(m, { text }) { m.load(text); m.past = []; return news(m, null); },
   async open(m, { file }) { await m.openSTEP(file); return news(m, null); },
   stl: (m, { parts }) => m.exportSTL(parts),

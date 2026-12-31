@@ -24,7 +24,7 @@ export const KINDS = { fixed: 'Fixed', turns: 'Turns', slides: 'Slides', loose: 
 export function assemble(record, settings = {}) {
   const pieces = piecesOf(record);
   const byKey = new Map(pieces.map((p) => [p.key, p]));
-  const contacts = findContacts(pieces, settings.joins ?? {});
+  const contacts = findContacts(pieces, { ...savedJoins(record), ...settings.joins });
   const own = pieces.filter((p) => p.half !== 'still').map((p) => ownJoint(p, byKey.get(keyOf(p.part.id))));
   const { joints, rootOf } = join(pieces, contacts, own);
   const groups = Map.groupBy(pieces, (p) => rootOf(p.key));
@@ -38,6 +38,24 @@ export function assemble(record, settings = {}) {
   };
 }
 
+/**
+ * What was set by hand in an actuator before it was saved. part.of (see model/modeler.js) says which
+ * parts belong together, and the first of them carries of.joins, with keys instead of ids.
+ */
+function savedJoins({ parts }) {
+  const found = {};
+  for (const { of } of parts) {
+    if (!of?.joins) continue;
+    const ids = new Map(parts.filter((p) => p.of?.copy === of.copy).map((p) => [String(p.of.key), p.id]));
+    for (const [id, join] of Object.entries(of.joins)) {
+      const sides = id.split('|').map((side) => side.replace(/^\d+/, (key) => ids.get(key) ?? '?'));
+      if (sides.some((side) => side.startsWith('?'))) continue;
+      for (const name of [sides, sides.toReversed()]) found[name.join('|')] = { ...join, saved: true };
+    }
+  }
+  return found;
+}
+
 // ---- What touches, and what that means --------------------------------------------------
 
 function findContacts(pieces, chosen) {
@@ -46,7 +64,7 @@ function findContacts(pieces, chosen) {
     for (const b of pieces.slice(i + 1)) {
       if (a.part === b.part) continue;
       const pin = pinInHole(a, b) ?? pinInHole(b, a);
-      const touch = touching(a, b);
+      const touch = teeth(a) && teeth(b) ? teethNear(a, b) : touching(a, b);
       const ride = rides(a, b) ?? rides(b, a);
       if (!touch && !pin && !ride) continue;
       const id = `${a.key}|${b.key}`;
@@ -64,6 +82,12 @@ function findContacts(pieces, chosen) {
     if (on(c.a).some((p) => p !== c.b && on(c.b).includes(p))) Object.assign(c, { kind: 'loose', auto: 'loose', why: 'They share a loose shaft.' });
   }
   return contacts;
+}
+
+/** Teeth that are in each other hold nothing, so where exactly they touch doesn't matter. It takes long to find out. */
+function teethNear(a, b) {
+  const near = [0, 1, 2].every((i) => a.box.min[i] <= b.box.max[i] + 0.25 && b.box.min[i] <= a.box.max[i] + 0.25);
+  return near ? { area: 0, points: [a.place.at], areas: [0], deep: 0 } : null;
 }
 
 /** Middle and main direction of a contact: straight out of a flat one, along a pin. */
@@ -142,10 +166,10 @@ function guess({ a, b, pin, area }, ride) {
 }
 const rolls = (p) => Boolean(p.card?.bearing);
 
-function picked(contact, { kind, along }) {
+function picked(contact, { kind, along, saved }) {
   const axes = { out: contact.axis, long: contact.long, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
   const axis = axes[along ?? (kind === 'slides' && !contact.pin ? 'long' : 'out')] ?? contact.axis;
-  return { kind, axis, range: null, spin: false, why: 'You chose this.' };
+  return { kind, axis, range: null, spin: false, why: saved ? 'It was saved with the actuator.' : 'You chose this.' };
 }
 
 /** Between the two halves of one real part. */
