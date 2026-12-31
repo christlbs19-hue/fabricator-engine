@@ -896,7 +896,9 @@ function setupButtons() {
     const { real, place: at } = picture(part);
     const card = partOf(real);
     const eye = scene.camera.position.toArray();
-    openLibrary({ hit: { point: eye, normal: [0, 0, 1] }, face: null, picture: picture(part), part, eye }, { title: `Fits on: ${card.name}`, ids: fitsOn(card) });
+    // Next to a gear: on the right of the screen, where there is usually room
+    const beside = card.gear || card.ring ? add(at.at, scene.rightOf(at.z), 1000) : eye;
+    openLibrary({ hit: { point: beside, normal: [0, 0, 1] }, face: null, picture: picture(part), part, eye }, { title: `Fits on: ${card.name}`, ids: fitsOn(card) });
   });
   button('against', () => {
     const face = chosenFace();

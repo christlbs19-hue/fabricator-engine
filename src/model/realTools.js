@@ -6,6 +6,7 @@ import { goalFrame, putOn } from '../library/place.js';
 import { add, dot, flatFrame, fromFrame, length, sub, toFrame } from './vec.js';
 import { wantsRoom } from '../library/fits.js';
 import { goalFor, otherSide } from './goals.js';
+import { sizesToFit } from './teeth.js';
 
 /** id: "screw" or "screw-m3x10". What can be chosen about its size, or undefined. */
 const choicesOf = (id) => SIZED_CHOICES[sizedKind(id)?.kind ?? id];
@@ -31,10 +32,12 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
     values,
     onto: null, // the own part it was put on, or null
     host: null, // the part it was put on, own or real, or null
+    teeth: null, // the tapped spot, if it is put on the teeth of another gear
     spots: null, // { this, other }: the tapped side of a plate and its back
     get card() { return own ?? partOf(sized ? sized.write(...start.map((_, i) => this.values[`size${i}`])) : id); },
     get title() { return own ? 'Put against' : part === null ? this.card?.name ?? sized.name : `Put on: ${partOf(id).name}`; },
     get note() {
+      if (this.teeth) return 'Its teeth fit into those of the other one. Tap another side of that one to bring it there. It still needs a shaft.';
       if (this.goal) return 'Drag the arrows, or tap another place.';
       return part === null ? 'Tap where it goes: a face, a hole or a shaft. Or press Done and put it somewhere later.' : 'Tap where it goes: a face, a hole or a shaft.';
     },
@@ -72,6 +75,7 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
       }));
     },
     changed(key) {
+      if (this.teeth && key.startsWith('size')) this.sitOn(this.teeth); // more teeth: further away
       if (key === 'side') this.sitOn(this.spots[this.values.side]);
       if (key === 'put' && this.onto !== null && !own) this.values.room = wantsRoom(this.card, this.card.puts[this.values.put]);
     },
@@ -89,12 +93,21 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
       return this.sitOn(this.spots[this.values.side]);
     },
     sitOn(spot) {
+      const other = spot.picture?.real ? partOf(spot.picture.real) : null;
+      if (sized && this.card && other) {
+        const fits = sizesToFit(this.card, start.map((_, i) => this.values[`size${i}`]), other, spot.picture.place, spot.hit.point);
+        if (fits && partOf(sized.write(...fits))) fits.forEach((v, i) => { this.values[`size${i}`] = v; });
+      }
       const found = this.card && goalFor(this.card, spot);
       if (!found) return false;
       this.goal = found.goal;
+      this.teeth = found.teeth ? spot : null;
       this.onto = spot.picture && !spot.picture.real ? spot.part : null;
       this.host = spot.picture ? spot.part ?? null : null;
       Object.assign(this.values, { put: found.put, across: found.across, up: found.up, turn: found.turn ?? 0, distance: 0 });
+      // A shaft goes through the hole, not only up to it
+      const { shaft, puts } = own ? { puts: [] } : this.card;
+      if (shaft && found.deep && puts[found.put].slides) this.values.distance = -Math.min(found.deep, partOf(this.card.id).solid[0].length);
       this.values.room = !own && this.onto !== null && (wantsRoom(this.card, this.card.puts[found.put]) || Boolean(this.card.screw && spot.face?.kind === 'flat'));
       if (this.onto === null) this.values.joined = false;
       return true;

@@ -8,10 +8,11 @@ import { weightOf } from '../library/facts.js';
 import { spotOf, wayOf } from '../library/place.js';
 import { volumeOf } from '../library/solids.js';
 import { MATERIALS } from '../parts/materials.js';
-import { dot, unit } from '../model/vec.js';
+import { unit } from '../model/vec.js';
 import { shapesFor } from './collide.js';
 import { massAt, massOfMesh, massOfSolids } from './massOf.js';
 import { constantsOf } from './motors.js';
+import { couplingsOf } from './couplings.js';
 
 const MM = 1e-3;
 const GRIP = 0.4;         // printed plastic on wood
@@ -51,7 +52,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     const at = text(from(piece, j.at));
     const name = `j${joints.length}`;
     const motor = j.b.half === 'twin' ? null : j.own?.motor; // the second jaw only follows the first
-    const info = { name, joint: j, piece, kind: j.kind, motor, card: j.own };
+    const info = { name, joint: j, piece, kind: j.kind, axis, spin: j.spin && j.kind === 'slides', motor, card: j.own };
     joints.push(info);
     if (j.kind === 'ball') return `<joint name="${name}" type="ball" pos="${at}" damping="1e-6"/>`;
     const slides = j.kind === 'slides';
@@ -64,7 +65,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
       inside = `frictionloss="${n(friction)}" armature="${n(inertia)}" solreffriction="0.004 1" solimpfriction="0.9999 0.9999 0.001"`;
     }
     if (j.spring) inside = `stiffness="${j.spring * 1000}" damping="${n(0.4 * Math.sqrt(j.spring * 1000 * 0.05))}"`;
-    const spin = j.spin && slides ? `<joint name="${name}s" type="hinge" axis="${text(axis)}" pos="${at}" frictionloss="1e-4" armature="1e-8"/>` : '';
+    const spin = info.spin ? `<joint name="${name}s" type="hinge" axis="${text(axis)}" pos="${at}" frictionloss="1e-4" armature="1e-8"/>` : '';
     return `<joint name="${name}" type="${slides ? 'slide' : 'hinge'}" axis="${text(axis)}" pos="${at}" ${limits} ${inside}/>${spin}`;
   };
 
@@ -117,8 +118,16 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   }).join('');
 
   const bodies = tree.filter((t) => !t.parent).map(body).join('\n    ');
-  const { list: gears, notes, ratios } = couple(assembled, joints);
-  held.push(...gears);
+  for (const twin of joints.filter((j) => j.joint.b.half === 'twin')) {
+    const first = joints.find((j) => j.joint.b.part === twin.joint.b.part && j.joint.b.half === 'moves');
+    if (first) held.push(`<joint name="twin${twin.name}" joint1="${twin.name}" joint2="${first.name}" polycoef="0 1 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
+  }
+  const { list: couplings, notes } = couplingsOf(assembled, joints);
+  const sums = couplings.map((c, i) => {
+    held.push(`<tendon name="sum${i}" tendon1="sum${i}" polycoef="0 0 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
+    return sumText(`sum${i}`, c.terms) + (c.rubs ? sumText(`rub${i}`, c.rubs.terms, 'frictionloss="1e-9" solreffriction="0.004 1" solimpfriction="0.9999 0.9999 0.001"') : '')
+      + (c.ends ? sumText(`end${i}`, c.ends.terms, `limited="true" range="${text(c.ends.range.map((v) => v * MM))}"`) : '');
+  });
   const halves = pieces.flatMap((p) => pieces.filter((q) => q.part === p.part && q.half > p.half).map((q) => [names.get(p), names.get(q)]));
   const near = [...halves, ...contacts.map((c) => [names.get(c.a), names.get(c.b)])];
   const never = new Map([...near, ...apart].map(([a, b]) => [[a, b].sort().join(), [a, b]]));
@@ -139,10 +148,14 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     ${things.filter((t) => t.kind !== 'line').map(thingText).join('\n    ')}
   </worldbody>
   <contact>${[...never.values()].map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
+  <tendon>${sums.join('\n')}</tendon>
   <equality>${held.join('\n')}</equality>
 </mujoco>`;
-  return { xml, names, mass, joints, loops: loopNames, lift, notes, ratios };
+  return { xml, names, mass, joints, loops: loopNames, lift, notes, couplings };
 }
+
+/** A sum of joints, which MuJoCo calls a tendon. */
+const sumText = (name, terms, more = '') => `<fixed name="${name}" ${more}>${terms.map((t) => `<joint joint="${t.name}" coef="${n(t.times)}"/>`).join('')}</fixed>`;
 
 /** What a piece bumps into things with. */
 function shapesOf(piece, covers) {
@@ -152,11 +165,25 @@ function shapesOf(piece, covers) {
   const put = (s) => (s.kind === 'box' ? { ...s, place: piece.place } : s.kind === 'ball' ? { ...s, at: spotOf(piece.place, s.at) } : { ...s, from: spotOf(piece.place, s.from), axis: wayOf(piece.place, s.axis) });
   if (card.roll) return [put({ kind: 'rod', from: [0, 0, card.roll.from], axis: [0, 0, 1], d: card.roll.d, length: card.roll.length })];
   if (piece.half === 'moves' && card.motor && !card.moves.slides) return []; // a bare shaft
-  return piece.solids.map((s) => {
+  return piece.solids.flatMap((s) => {
+    if (s.kind === 'ring') return blocksAround(piece.place, s, card.ring);
     if (s.kind !== 'prism') return put(s);
     const { teeth, size } = card.gear ?? {};
     if (teeth) return put({ kind: 'rod', from: [0, 0, s.from], axis: [0, 0, 1], d: (teeth + 2) * size, length: s.length });
     return { kind: 'cover', points: s.outline.flatMap(([x, y]) => [s.from, s.from + s.length].map((z) => spotOf(piece.place, [x, y, z]))) };
+  });
+}
+
+/** A ring is hollow, and what turns in it must not bump into a cover: so it is made of blocks. */
+function blocksAround(place, { d, from, length }, { teeth, size }) {
+  const inner = ((teeth + 2.5) * size) / 2;
+  const [count, middle, half] = [16, (inner + d / 2) / 2, (d / 2 - inner) / 2];
+  return Array.from({ length: count }, (_, i) => {
+    const a = (2 * Math.PI * i) / count;
+    const x = wayOf(place, [Math.cos(a), Math.sin(a), 0]);
+    const y = wayOf(place, [-Math.sin(a), Math.cos(a), 0]);
+    const wide = inner * Math.tan(Math.PI / count);
+    return { kind: 'box', min: [middle - half, -wide, from], max: [middle + half, wide, from + length], place: { at: place.at, x, y, z: place.z } };
   });
 }
 
@@ -173,51 +200,6 @@ function pointsOf({ vertices }) {
 export function coversXML(parts) {
   return `<mujoco><asset>${parts.map((p, i) => `<mesh name="m${i}" inertia="convex" vertex="${text(pointsOf(p).flat())}"/>`).join('')}</asset>
   <worldbody>${parts.map((p, i) => `<body name="b${i}"><freejoint/><geom type="mesh" mesh="m${i}" density="1"/></body>`).join('')}</worldbody></mujoco>`;
-}
-
-// ---- Gears --------------------------------------------------------------------------------
-
-/** Gears and belt pulleys that turn on the same frame: one follows the other. */
-function couple({ meshes, belts, tree }, joints) {
-  const list = [];
-  const notes = [];
-  const ratios = new Map(); // pair → how much b turns for one turn of a
-  for (const twin of joints.filter((j) => j.joint.b.half === 'twin')) {
-    const first = joints.find((j) => j.joint.b.part === twin.joint.b.part && j.joint.b.half === 'moves');
-    if (first) list.push(`<joint name="twin${twin.name}" joint1="${twin.name}" joint2="${first.name}" polycoef="0 1 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
-  }
-  const hangs = new Map(tree.map((t) => [t.piece, t]));
-  /** The joint that lets this piece move, and the rigid group on the other side of it. */
-  const moverOf = (piece) => {
-    let t = hangs.get(piece);
-    while (t?.parent && t.link.kind === 'fixed') t = hangs.get(t.parent);
-    if (!t?.parent) return null;
-    let base = hangs.get(t.parent);
-    while (base.parent && base.link.kind === 'fixed') base = hangs.get(base.parent);
-    return { info: joints.find((j) => j.piece === t.piece), base: base.piece };
-  };
-  for (const pair of [...meshes, ...belts.filter((x) => x.on)]) {
-    const { a, b, belt } = pair;
-    const [one, two] = [moverOf(a), moverOf(b)];
-    const names = `${a.name} and ${b.name}`;
-    const fit = belt ? 'a belt could join them' : 'their teeth fit';
-    if (!one && !two) continue;
-    if (!one || !two || one.base !== two.base) { notes.push(`${names}: ${fit}, but they don’t turn on the same part. That can’t be calculated yet.`); continue; }
-    const along = (m, axis) => dot(m.info.joint.axis, axis) * (m.info.joint.back ? -1 : 1);
-    const radius = (p) => (p.card.gear.teeth * p.card.gear.size) / 2;
-    let ratio;
-    if (belt) ratio = (a.card.pulley.d / b.card.pulley.d) * Math.sign(along(one, a.place.z)) * Math.sign(along(two, a.place.z)); // both turn the same way
-    else if (b.card.gear) ratio = (-radius(a) / radius(b)) * Math.sign(along(one, a.place.z)) * Math.sign(along(two, a.place.z));
-    else if (two.info.kind === 'slides') {
-      // The rack lies at −y of the gear; the tooth there moves along z × (−y) = +x of the rack
-      ratio = radius(a) * MM * Math.sign(along(one, b.place.z)) * along(two, b.place.x);
-    }
-    if (!ratio || one.info.kind !== 'turns') { notes.push(`${names}: ${fit}, but one of them can’t move the right way.`); continue; }
-    list.push(`<joint name="gear${list.length}" joint1="${two.info.name}" joint2="${one.info.name}" polycoef="0 ${n(ratio)} 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
-    Object.assign(pair, { works: true, base: one.base });
-    ratios.set(pair, ratio);
-  }
-  return { list, notes, ratios };
 }
 
 // ---- Things that lie around -----------------------------------------------------------------

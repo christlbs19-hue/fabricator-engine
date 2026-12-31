@@ -6,7 +6,7 @@
 // Inside, everything is in mm at the place where the machine was built, like in the record.
 
 import { spotIn, wayIn, wayOf } from '../library/place.js';
-import { limitsOf } from '../library/solids.js';
+import { distanceTo, limitsOf } from '../library/solids.js';
 import { add, dot, sub, unit } from '../model/vec.js';
 
 const EDGE = 1e-6;
@@ -84,6 +84,24 @@ const HIT = {
     });
     return best;
   },
+};
+
+/** A ring gear: its outside, the teeth inside, and the flat ends between them. */
+HIT.ring = ({ outline, d, from: low, length }, from, way) => {
+  const tall = { from: low, length };
+  const outside = HIT.rod({ ...tall, from: [0, 0, low], axis: [0, 0, 1], d }, from, way);
+  const hole = HIT.prism({ ...tall, outline }, from, way);
+  const flat = (hit) => hit && Math.abs(hit.normal[2]) > 0.5;
+  const free = (hit) => { // a flat end that isn't there, because it lies over the hole
+    const [x, y] = add(from, way, hit.far);
+    return distanceTo({ kind: 'prism', outline, from: low, length }, [x, y, low + length / 2]) < 0;
+  };
+  if (outside && !(flat(outside) && free(outside))) return outside;
+  if (!outside && !hole) return null;
+  // In through the hole: the teeth, seen from inside
+  const start = outside ? add(from, way, outside.far + 1e-4) : from;
+  const inner = HIT.prism({ ...tall, outline }, start, way);
+  return inner && !flat(inner) ? { far: inner.far + (outside ? outside.far + 1e-4 : 0), normal: inner.normal } : null;
 };
 
 // ---- Own parts: triangles, sorted into boxes so that most are never looked at ----------------

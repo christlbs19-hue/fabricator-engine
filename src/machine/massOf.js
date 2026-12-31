@@ -2,7 +2,7 @@
 // In mm and grams, so inertia is in g·mm². { mass, centre, inertia: [xx, yy, zz, xy, xz, yz] around the centre }
 
 import { cross, unit } from '../model/vec.js';
-import { volumeOf } from '../library/solids.js';
+import { areaOf, volumeOf } from '../library/solids.js';
 
 const box3 = (mass, [a, b, c]) => [(mass * (b * b + c * c)) / 12, (mass * (a * a + c * c)) / 12, (mass * (a * a + b * b)) / 12, 0, 0, 0];
 
@@ -34,6 +34,7 @@ export function massOfMesh({ vertices: v, triangles }, density) {
 function massOfSolid(solid, mass) {
   if (solid.kind === 'box') return { mass, centre: solid.min.map((m, i) => (m + solid.max[i]) / 2), inertia: box3(mass, solid.max.map((m, i) => m - solid.min[i])) };
   if (solid.kind === 'ball') { const i = 0.1 * mass * solid.d ** 2; return { mass, centre: solid.at, inertia: [i, i, i, 0, 0, 0] }; }
+  if (solid.kind === 'ring') return massOfSolid({ kind: 'rod', from: [0, 0, solid.from], axis: [0, 0, 1], d: solid.d, bore: 2 * Math.sqrt(areaOf(solid.outline) / Math.PI), length: solid.length }, mass);
   if (solid.kind === 'rod') {
     const axis = unit(solid.axis);
     const [r2, long] = [(solid.d ** 2 + solid.bore ** 2) / 4, solid.length];

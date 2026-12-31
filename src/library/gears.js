@@ -38,6 +38,41 @@ export function gearOutline(teeth, size) {
   return points;
 }
 
+/**
+ * The hole of a ring gear: teeth that point inward. A gap here has the shape of a tooth of a
+ * normal gear with as many teeth, a bit wider, so that printed teeth don't jam.
+ */
+export function ringOutline(teeth, size) {
+  const pitch = (teeth * size) / 2;
+  const base = pitch * Math.cos(PRESSURE);
+  const [tip, root] = [Math.max(pitch - size, base), pitch + 1.25 * size]; // of the ring's own teeth: the tip is inside
+  const spread = (r) => { const a = Math.acos(Math.min(1, base / r)); return Math.tan(a) - a; };
+  const half = Math.PI / (2 * teeth) + (PLAY * size) / pitch / 2 + spread(pitch);
+  const side = [0, 1, 2, 3].map((i) => { const r = tip + ((root - tip) * i) / 3; return [r, half - spread(r)]; });
+  const points = [];
+  for (let n = 0; n < teeth; n++) {
+    const middle = (2 * Math.PI * n) / teeth;
+    const gap = [...side.map(([r, a]) => [r, middle - a]), ...[...side].reverse().map(([r, a]) => [r, middle + a])];
+    points.push(...gap.map(([r, a]) => [r * Math.cos(a), r * Math.sin(a)]));
+  }
+  return points;
+}
+
+/**
+ * How far to turn gear b around its own axis, in degrees, so that its teeth go into the gaps of a.
+ * way: angle of the line from the middle of a to that of b, in degrees; turnA, turnB: how both
+ * stand now, all seen along the same axis. inside: b turns inside the ring gear a.
+ */
+export function toothTurn({ teethA, turnA, teethB, turnB = 0, way, inside = false }) {
+  const step = 360 / teethB;
+  // A gear has a tooth at its angle 0, a ring gear a gap. How far past the middle of a's tooth is the line?
+  const past = (((way - turnA) * teethA) / 360) % 1;
+  // Outside: b must have a gap there, and turns the other way. Inside, a's gap is where b's tooth goes.
+  const wanted = inside ? way - past * step : way + 180 + (past + 0.5) * step;
+  const off = (wanted - turnB) % step;
+  return off > step / 2 ? off - step : off < -step / 2 ? off + step : off;
+}
+
 /** A straight row of teeth. Its pitch line is y = 0; the teeth point up. */
 export function rackOutline(teeth, size, back) {
   const step = Math.PI * size;

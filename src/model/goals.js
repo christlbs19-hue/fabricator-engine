@@ -5,6 +5,7 @@
 import { partOf, sizeOf } from '../library/catalogue.js';
 import { goalFrame, putOn, spotOf, wayOf } from '../library/place.js';
 import { limitsOfAll } from '../library/solids.js';
+import { besideTeeth, meansTeeth, onRod } from './teeth.js';
 import { add, dot, length, sub, toFrame, unit } from './vec.js';
 
 const isAxis = (put) => put.kind === 'axis';
@@ -20,7 +21,7 @@ const screwHoles = ({ holes }, place) => holes.map((h) => ({ point: spotOf(place
  * card: the part that is being put. hit: { point, normal } of the surface under the finger.
  * face: what is known about that face (see describe.js), or null. picture: of the part that was
  * hit, with real and place if it is a real one. eye: where the camera is. snap: in mm.
- * Returns { goal, put (its number in card.puts), across, up } or null.
+ * Returns { goal, put (its number in card.puts), across, up, turn?, teeth?, deep? (how deep the hole is) } or null.
  */
 export function goalFor(card, { hit, face, picture, eye, snap = 1 }) {
   const other = picture?.real ? partOf(picture.real) : null;
@@ -32,6 +33,8 @@ export function goalFor(card, { hit, face, picture, eye, snap = 1 }) {
     const point = spotOf(place, [0, 0, sizeOf(other)[2]]);
     return pick({ point, normal, along }, (p) => p.name === 'On the rail', { across: rounded(dot(sub(hit.point, point), along), snap) });
   }
+  if (other && meansTeeth(card, other, picture.place, hit.point)) return besideTeeth(card, other, picture.place, hit.point);
+  if (other?.lead && card.leadnut) return onRod(card, other, picture.place, face && hit.point);
   const sleeve = card.puts.some((p) => isAxis(p) && !p.into);
   if (other && sleeve && !card.nut) {
     const ends = shaftEnds(other, picture.place);
@@ -41,11 +44,18 @@ export function goalFor(card, { hit, face, picture, eye, snap = 1 }) {
     const holes = screwHoles(other, picture.place);
     if (holes.length) return pick(nearest(holes, hit.point), isAxis);
   }
+  if (other && !face && card.shaft && other.bores.length) { // "What fits" on a gear: a shaft through its hole
+    const [bore] = other.bores;
+    const mouth = { point: spotOf(picture.place, bore.at), normal: wayOf(picture.place, bore.dir) };
+    // A gear has its hole all the way through: from above it is easier to see
+    if (other.print && mouth.normal[2] < -0.1) Object.assign(mouth, { point: add(mouth.point, mouth.normal, -bore.length), normal: mouth.normal.map((v) => -v) });
+    return pick(mouth, (p) => isAxis(p) && p.into, { deep: bore.length });
+  }
   if (face?.kind === 'round' && face.hole) {
     // The end of the hole that you look at
     const end = add(face.base, face.axis, face.height);
     const [near, far] = length(sub(eye, face.base)) < length(sub(eye, end)) ? [face.base, end] : [end, face.base];
-    return pick({ point: near, normal: unit(sub(near, far)) }, (p) => isAxis(p) && p.into);
+    return pick({ point: near, normal: unit(sub(near, far)) }, (p) => isAxis(p) && p.into, { deep: face.height });
   }
   if (face?.kind === 'round') return onPost(card, { hit, face, picture, snap, pick });
   if (face?.kind === 'flat') {

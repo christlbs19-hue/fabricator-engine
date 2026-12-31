@@ -18,6 +18,7 @@ function solidShape(cad, solid) {
     const whole = cad.makeCylinder(solid.d / 2, solid.length, solid.from, unit(solid.axis));
     return solid.bore ? whole.cut(cad.makeCylinder(solid.bore / 2, solid.length, solid.from, unit(solid.axis))) : whole;
   }
+  if (solid.kind === 'ring') return cad.makeCylinder(solid.d / 2, solid.length, [0, 0, solid.from], [0, 0, 1]).cut(solidShape(cad, { ...solid, kind: 'prism', bore: 0 }));
   const [first, ...others] = solid.outline;
   const pen = others.reduce((p, point) => p.lineTo(point), cad.draw(first));
   const whole = pen.close().sketchOnPlane('XY', solid.from).extrude(solid.length);

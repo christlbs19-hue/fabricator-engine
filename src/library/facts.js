@@ -3,6 +3,7 @@
 import { sizeOf, solidsOf } from './catalogue.js';
 import { SCREWS } from './mechanics.js';
 import { volumeOf } from './solids.js';
+import { goodOf, staysPut, turnFor } from './threads.js';
 
 const PLA = 1.24e-3; // g per mm³
 const number = (v, digits = 2) => String(Number(v.toPrecision(digits)));
@@ -23,6 +24,11 @@ function motorFacts({ type, volts, stall, free, stallAmps, freeAmps, range, roun
   ];
 }
 
+const threadFacts = (lead) => [
+  ['One turn', `${number(lead.lead, 3)} mm`], ['0.1 N·m pushes', `${number(100 / turnFor(lead).push)} N (${Math.round(100 * goodOf(lead))}% arrives, the thread rubs away the rest)`],
+  ['Without power', staysPut(lead) ? 'It stays where it is' : 'A load pushes it back'],
+];
+
 export function factsOf(card) {
   const screws = [...new Set(card.holes.map((h) => h.screw))].sort((a, b) => a - b);
   return [
@@ -33,6 +39,7 @@ export function factsOf(card) {
     ...(card.bearing ? [['Carries standing still', `${card.bearing.static} N`], ['Carries turning', `${card.bearing.dynamic} N (for a million turns)`]] : []),
     ...(card.sensor?.type === 'distance' ? [['Measures', `${number(card.sensor.least * 100)} cm to ${number(card.sensor.most)} m`]] : []),
     ...(card.gear ? [['Pitch diameter', `${number(card.gear.teeth * card.gear.size, 4)} mm. Two gears fit if their middles are half of both pitch diameters apart.`]] : []),
+    ...(card.lead ? threadFacts(card.lead) : []),
     ...(card.screw ? [['Head', `⌀ ${SCREWS[card.screw.size].head} mm`]] : []),
     ...(screws.length ? [['Screw holes', `${card.holes.length} for ${screws.map((s) => `M${s}`).join(' and ')}${card.holes.some((h) => h.tapped) ? ', with thread' : ''}`]] : []),
   ];

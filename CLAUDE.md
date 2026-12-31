@@ -193,6 +193,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   to change how it saves. A tab that shows an old project never saves, and loads again (`belongs`, `whenAnother`).
 - **Machines to start from are scripts** (`tools/machines/`), built step by step with our own modeller, so they open and
   change like your own work. A test runs every one with its program.
+- **Teeth, belts and threads are one kind of sum** (`couplings.js`): “how fast do the two run past each other where they
+  touch” stays 0, over all joints on the way between them. So planets on a turning carrier need no rule of their own. The sum
+  is in metres, so what MuJoCo needs to keep it is the force on the teeth. A nut that is guided gets no joint from its thread.
 - **A belt isn't a part.** Two toothed pulleys in one line get a belt, unless you take it off.
 - **A row of buttons under the picture** (`bar.js`) shows only what fits the thing you tapped. Tap = face or edge, tap it
   again = whole part, tap next to everything = nothing. There is no switch between faces and parts any more.
@@ -211,7 +214,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - On the Machine page the ripple of motor currents is calculated more coarsely (mean within 1%).
   A motor driver rests 3 ms after its voltage was too low; the real time differs by type.
 - Machines: parts don't bend while they move, gears and joints have no play, belts don't slip or stretch,
-  gears only work if both turn on the same part. Own parts bump with a smooth cover if they are
+  gears and threads rub as hard as they press (grip 0.15, an estimate). A nut stops at the ends of its rod. Own parts bump with a smooth cover if they are
   hollow-shaped. Motor inertia is an estimate (0.04 s to spin up). The magnets' pull of a stepper is ideal.
 - Load: a force is spread evenly over the place where two parts touch, and a screw isn't tightened. The heat of motors is an
   estimate for still air at 20 °C. No wear, no layers that split, no hard knocks. Boards and wheels aren't judged.

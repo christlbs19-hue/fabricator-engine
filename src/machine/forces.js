@@ -130,30 +130,31 @@ export class Forces {
     this.closing = assembled.loops.map((j) => make(j, {}, [j]));
   }
 
-  /** Teeth and belts that really work. The force is worked out on both sides, a and b. */
+  /** Teeth, belts and threads that really work: see couplings.js. What they do to a, they do to b the other way round. */
   toothLinks() {
-    const { assembled, built } = this.sim;
-    const joint = (piece) => {
-      const g = this.groupOf.get(piece);
-      return this.hanging.find((h) => this.groupOf.get(h.piece) === g);
+    const { sim } = this;
+    const parentOf = new Map(this.hanging.map((h) => [this.groupOf.get(h.piece), h]));
+    /** Everything this piece hangs on, down to the ground: the joints its forces go through. */
+    const under = (piece) => {
+      const list = [];
+      for (let h = parentOf.get(this.groupOf.get(piece)); h; h = parentOf.get(this.groupOf.get(h.parent))) list.push(h);
+      return list;
     };
-    this.teeth = [...assembled.meshes, ...assembled.belts].filter((m) => m.works).map((m) => {
-      const { a, b, belt, base } = m;
-      const axis = a.place.z;
-      const between = sub(b.place.at, a.place.at);
-      const wheel = (p) => (belt ? p.card.pulley.d : p.card.gear.teeth * p.card.gear.size) / 2;
-      const wide = belt ? a.card.pulley.width : a.card.gear.width;
-      const rack = !belt && !b.card.gear;
-      // From the middle of a to b, straight across
-      const out = rack ? b.place.y.map((v) => v * Math.sign(dot(between, b.place.y))) : unit(sub(between, axis.map((v) => v * dot(between, axis))));
-      const middle = a.place.at.map((v, i) => v + axis[i] * ((belt ? a.card.pulley.from ?? 0 : 0) + wide / 2));
-      const r = wheel(a);
-      const tooth = { a, b, belt, base, rack, axis, out, r, at: belt ? middle : middle.map((v, i) => v + out[i] * r), wide, force: 0 };
-      const h = joint(a);
-      h.teeth.push({ tooth, piece: a, sign: 1 });
-      joint(b).teeth.push({ tooth, piece: b, sign: -1 });
-      tooth.joint = h;
-      tooth.ratio = built.ratios.get(m);
+    this.teeth = sim.built.couplings.map((c, i) => {
+      const { pair: { a, b, belt }, axis, out, along, r, kind } = c;
+      const tooth = { a, b, belt, thread: kind === 'thread', coupling: c, axis, out, along, r, force: 0, rubbing: sim.rubbing.find((x) => x.coupling === c) };
+      if (kind === 'thread') tooth.at = b.place.at.map((v, k) => v + b.place.z[k] * (b.card.leadnut.length / 2));
+      else {
+        const wide = belt ? a.card.pulley.width : a.card.gear.width;
+        const middle = a.place.at.map((v, k) => v + axis[k] * ((belt ? a.card.pulley.from ?? 0 : 0) + wide / 2));
+        Object.assign(tooth, { wide, at: belt ? middle : middle.map((v, k) => v + out[k] * r) });
+        if (belt) tooth.strands = strandsOf(tooth, sub(b.place.at, a.place.at));
+      }
+      // Where both hang on the same joint, it doesn't feel them: they push against each other
+      const [one, two] = [under(a), under(b)];
+      for (const h of one) if (!two.includes(h)) h.teeth.push({ tooth, sign: 1 });
+      for (const h of two) if (!one.includes(h)) h.teeth.push({ tooth, sign: -1 });
+      tooth.row = i;
       return tooth;
     });
   }
@@ -202,6 +203,10 @@ export class Forces {
       if (parent) addTo(this.load.get(parent), w);
     }
     this.readRings();
+    for (const { a, b, now } of this.teeth) {
+      addTo(this.load.get(a), this.toStart(a, now.at, now.f, now.m));
+      addTo(this.load.get(b), this.toStart(b, now.at, now.f, now.m), -1);
+    }
     for (const h of this.hanging) this.readJoint(h, inside);
     for (const g of this.groups) this.share(g);
     this.readOutside();
@@ -235,13 +240,12 @@ export class Forces {
     const theirs = this.toStart(parent, com, six.subarray(3, 6), six.subarray(0, 3)).map((v) => -v);
     const [near, far] = [this.load.get(piece), this.load.get(parent)];
     // The engine puts the turning force of gears into the joint. Really it comes from the teeth.
-    for (const { tooth, piece: wheel, sign } of teeth) {
+    for (const { tooth, sign } of teeth) {
       const { at, f, m } = tooth.now;
       const [here, there] = [piece, parent].map((p) => this.toStart(p, at, f, m).map((v) => sign * v));
       addTo(mine, here, -1);
       addTo(theirs, there);
       addTo(near, here, -1);
-      addTo(this.load.get(wheel), here);
       addTo(far, there);
     }
     holders.forEach((h, i) => {
@@ -272,25 +276,41 @@ export class Forces {
       h.onB.set(this.toStart(b, p, f, m).map((v) => -v));
     }
     row += built.joints.filter((j) => j.joint.b.half === 'twin').length;
-    for (const tooth of this.teeth) this.readTooth(tooth, data.efc_force[row++]);
+    const rubs = this.teeth.length ? this.readRubbing() : null;
+    for (const tooth of this.teeth) this.readTooth(tooth, data.efc_force[row + tooth.row], rubs.get(tooth.rubbing?.tendon) ?? 0);
   }
 
-  /** pull: the engine keeps "turn of b = ratio × turn of a" with this turning force on b, so −ratio × pull on a. */
-  readTooth(tooth, pull) {
+  /** How hard teeth and threads rub now: the tendon → N·m, or N along a thread. */
+  readRubbing() {
+    const { mj, data } = this.sim;
+    const found = new Map();
+    const kind = mj.mjtConstraint.mjCNSTR_FRICTION_TENDON.value;
+    const { efc_type: types, efc_id: ids, efc_force: forces, ne, nf } = data;
+    for (let i = ne; i < ne + nf; i++) if (types[i] === kind) found.set(ids[i], forces[i]);
+    return found;
+  }
+
+  /** pull: what the engine needs to keep the sum of this coupling at 0, in N. rub: how hard it rubs. Both as they push b away from a. */
+  readTooth(tooth, pull, rub) {
     const { sim } = this;
-    const { joint: { joint }, base, axis, out, r, ratio, belt, at } = tooth;
-    const body = sim.bodies.get(base);
-    const { centre } = sim.built.mass.get(base);
+    const { coupling: { from, slope }, axis, out, along, r, belt, thread, at, strands } = tooth;
+    const body = sim.bodies.get(from);
+    const { centre } = sim.built.mass.get(from);
     const { xmat } = sim.data;
     const turn = (v) => [0, 1, 2].map((i) => xmat[9 * body + 3 * i] * v[0] + xmat[9 * body + 3 * i + 1] * v[1] + xmat[9 * body + 3 * i + 2] * v[2]);
-    const about = dot(joint.axis, axis) * (joint.back ? -1 : 1);
-    const twist = -ratio * pull * 1000 * about; // on a, around its own axis, in N·mm
-    const force = twist / r;
-    const side = cross(axis, out);
-    const f = belt ? out.map((v) => v * Math.abs(force)) : side.map((v, i) => v * force - out[i] * Math.abs(force) * PRESSURE);
-    const p = sim.pointOf(body, at.map((v, i) => (v - centre[i]) / 1000));
-    tooth.force = Math.abs(force);
-    tooth.now = { at: p, f: turn(f), m: belt ? turn(axis.map((v) => (v * twist) / 1000)) : null };
+    const pointOf = (p) => sim.pointOf(body, p.map((v, i) => (v - centre[i]) / 1000));
+    tooth.force = Math.abs(pull);
+    if (thread) {
+      // On the nut: along the rod, and around it. The rod gets the opposite, and that is what "now" is about
+      const push = pull + rub * Math.sin(slope);
+      const twist = (r / 1000) * (rub * Math.cos(slope) - pull * Math.tan(slope));
+      tooth.force = Math.abs(push);
+      tooth.pushes = push;
+      tooth.now = { at: pointOf(at), f: turn(axis.map((v) => -v * push)), m: turn(axis.map((v) => -v * twist)) };
+    } else if (belt) {
+      const { p, way } = strands[pull > 0 ? 0 : 1]; // only the side that is pulled tight
+      tooth.now = { at: pointOf(p), f: turn(way.map((v) => v * Math.abs(pull))), m: null };
+    } else tooth.now = { at: pointOf(at), f: turn(along.map((v, i) => v * pull - out[i] * Math.abs(pull) * PRESSURE)), m: turn(axis.map((v) => v * rub)) };
   }
 
   share(g) {
@@ -351,6 +371,18 @@ export class Forces {
     const spot = { at: turn(p.map((v, i) => v - xpos[3 * body + i])).map((v, i) => 1000 * v + centre[i]), f: turn(f) };
     if (this.spots.has(piece)) this.spots.get(piece).push(spot); else this.spots.set(piece, [spot]);
   }
+}
+
+/** Both straight sides of a belt: where it leaves pulley a, and which way it goes to b. First the one that turns a forwards. */
+function strandsOf({ a, b, axis, out, at }, between) {
+  const [r, s] = [a.card.pulley.d / 2, b.card.pulley.d / 2];
+  const far = dot(between, out);
+  const side = cross(axis, out);
+  const cos = (r - s) / far;
+  return [-1, 1].map((sign) => {
+    const n = out.map((v, i) => v * cos + sign * side[i] * Math.sqrt(1 - cos * cos));
+    return { p: at.map((v, i) => v + n[i] * r), way: unit(out.map((v, i) => v * far + n[i] * (s - r))) };
+  });
 }
 
 /** A bit of table, just as large as the piece above it. */

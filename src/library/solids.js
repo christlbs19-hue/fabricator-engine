@@ -9,6 +9,7 @@
 //   rod:   { kind: 'rod', from, axis, d, length, bore }     bore: a hole along its axis, or 0
 //   prism: { kind: 'prism', outline: [[x, y], …], from: z, length, bore }    stands along z
 //   ball:  { kind: 'ball', at, d }
+//   ring:  { kind: 'ring', outline: of the hole, d: outside, from: z, length }     round the z axis
 
 import { add, dot, length, sub, unit } from '../model/vec.js';
 
@@ -20,8 +21,9 @@ export const upright = (x, y, z, d, height, more) => rod([x, y, z], [0, 0, 1], d
 export const prism = (outline, from, length, { bore = 0, color } = {}) => ({ kind: 'prism', outline, from, length, bore, color });
 
 export const ball = (at, d, color) => ({ kind: 'ball', at, d, color });
+export const ring = (outline, d, from, length, { color } = {}) => ({ kind: 'ring', outline, d, from, length, color });
 
-const areaOf = (outline) => Math.abs(outline.reduce((sum, [x, y], i) => {
+export const areaOf = (outline) => Math.abs(outline.reduce((sum, [x, y], i) => {
   const [u, v] = outline[(i + 1) % outline.length];
   return sum + x * v - u * y;
 }, 0)) / 2;
@@ -30,6 +32,7 @@ const areaOf = (outline) => Math.abs(outline.reduce((sum, [x, y], i) => {
 export function volumeOf(solid) {
   if (solid.kind === 'box') return solid.max.reduce((v, m, i) => v * (m - solid.min[i]), 1);
   if (solid.kind === 'ball') return (Math.PI * solid.d ** 3) / 6;
+  if (solid.kind === 'ring') return ((Math.PI * solid.d ** 2) / 4 - areaOf(solid.outline)) * solid.length;
   const across = solid.kind === 'rod' ? (Math.PI * solid.d ** 2) / 4 : areaOf(solid.outline);
   return (across - (Math.PI * solid.bore ** 2) / 4) * solid.length;
 }
@@ -38,6 +41,7 @@ export function volumeOf(solid) {
 export function limitsOf(solid) {
   if (solid.kind === 'box') return { min: solid.min, max: solid.max };
   if (solid.kind === 'ball') return { min: solid.at.map((v) => v - solid.d / 2), max: solid.at.map((v) => v + solid.d / 2) };
+  if (solid.kind === 'ring') return { min: [-solid.d / 2, -solid.d / 2, solid.from], max: [solid.d / 2, solid.d / 2, solid.from + solid.length] };
   if (solid.kind === 'prism') {
     const [x, y] = [0, 1].map((i) => solid.outline.map((p) => p[i]));
     return { min: [Math.min(...x), Math.min(...y), solid.from], max: [Math.max(...x), Math.max(...y), solid.from + solid.length] };
@@ -64,6 +68,7 @@ export function grown(solid, space) {
   if (solid.kind === 'box') return box(solid.min.map((v) => v - space), solid.max.map((v) => v + space));
   if (solid.kind === 'rod') return rod(add(solid.from, unit(solid.axis), -space), solid.axis, solid.d + 2 * space, solid.length + 2 * space);
   if (solid.kind === 'ball') return ball(solid.at, solid.d + 2 * space);
+  if (solid.kind === 'ring') return upright(0, 0, solid.from - space, solid.d + 2 * space, solid.length + 2 * space); // what turns inside needs room too
   // Outward from the middle. Good enough: these outlines are all roughly round.
   const middle = [0, 1].map((i) => solid.outline.reduce((s, p) => s + p[i], 0) / solid.outline.length);
   const outline = solid.outline.map((p) => {
@@ -89,6 +94,7 @@ export function distanceTo(solid, p) {
     return Math.max(-along, along - solid.length, out - solid.d / 2, solid.bore ? solid.bore / 2 - out : -Infinity);
   }
   const out = Math.hypot(p[0], p[1]);
+  if (solid.kind === 'ring') return Math.max(solid.from - p[2], p[2] - solid.from - solid.length, out - solid.d / 2, -toOutline(solid.outline, p));
   return Math.max(solid.from - p[2], p[2] - solid.from - solid.length, solid.bore ? solid.bore / 2 - out : -Infinity, toOutline(solid.outline, p));
 }
 

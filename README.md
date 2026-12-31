@@ -101,6 +101,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `tools.js`, `toolPanel.js` | What each tool asks for, and how that is shown |
 | `bar.js`, `viewCube.js` | The row of buttons under the picture; the cube that shows how you look |
 | `holesTool.js`, `alike.js`, `align.js` | Holes for screws in one go; edges that are alike; catching where parts line up |
+| `teeth.js` | Puts a gear on the teeth of another one, and a nut on its rod |
 | `goals.js`, `riders.js`, `electronics.js` | What a tap means when you put a part somewhere; what comes along; free places for the electronics |
 | `modelScene.js`, `handles.js`, `sketchPad.js` | The 3D view, the arrows and drawing |
 | `storage.js` | Keeps your model on this device |
@@ -117,6 +118,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/library/motors.js`, `boards.js`, `mechanics.js` | One card per part: size, holes, weight, what it can do. Start here to add one |
 | `src/library/catalogue.js` | Finds a part; the list of sources and licences |
 | `src/library/own.js`, `ownMotor.js`, `swap.js` | Your own motors: the recipe, what comes out of it, and putting one in the place of another |
+| `src/library/threads.js` | Threaded rod and nut: how hard to turn, how much is lost |
 | `src/library/fits.js` | What goes on the shaft of a motor (“What fits”) |
 | `src/library/solids.js`, `fitShape.js` | The simple exact shape of a part, and making room for it |
 | `src/library/place.js`, `gears.js`, `look.js` | Placing parts; tooth shapes; loading the makers' 3D pictures |
@@ -139,6 +141,7 @@ Model page ──► record.js ──► assemble.js ──► machineModel.js �
 |---|---|
 | `pieces.js`, `touch.js` | Cuts a machine into pieces that can move, and finds where they touch |
 | `assemble.js`, `belts.js` | What is fixed, turns or slides; gears and belts |
+| `couplings.js` | Teeth, planetary gears, belts and threads: how one thing moves another |
 | `massOf.js`, `collide.js` | True weight and balance; simple shapes to bump with |
 | `machineModel.js`, `machineSim.js` | Turns it into MJCF, and runs it. No graphics |
 | `motors.js` | How dc motors, servos and steppers behave, from their datasheet numbers |
@@ -152,6 +155,7 @@ Model page ──► record.js ──► assemble.js ──► machineModel.js �
 | `ownStress.js` | Live stress in your own parts, from sums made once in the background (`src/stress/loadedPart.js`) |
 | `loadPanel.js` | The tab “Load”: the hardest working part first, and the colours |
 | `tests/forces.test.js`, `tests/ownStress.test.js` | Checks forces, strength and stress against formulas |
+| `tests/gearbox.test.js` | Planetary gears and threaded rods, compared with the formulas of a book |
 | `tests/machine.test.js`, `machineHelp.js` | Checks movement against formulas and datasheets |
 | `tests/machineCircuit.test.js` | Checks machines with circuits: motor formulas, sensors, a car that follows a line |
 

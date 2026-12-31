@@ -28,12 +28,13 @@ export function assemble(record, settings = {}) {
   const own = pieces.filter((p) => p.half !== 'still').map((p) => ownJoint(p, byKey.get(keyOf(p.part.id))));
   const { joints, rootOf } = join(pieces, contacts, own);
   const groups = Map.groupBy(pieces, (p) => rootOf(p.key));
-  const real = mergeJoints(joints, rootOf);
+  const real = [...mergeJoints(joints.filter((j) => !j.thread), rootOf), ...joints.filter((j) => j.thread && !j.stuck).map((j) => ({ ...j, also: [] }))];
   const stand = standsHow(pieces, real, settings.stand);
   const { tree, loops } = grow(pieces, contacts, real, groups, rootOf, stand);
   return {
     pieces, contacts, groups: [...groups.values()], joints: real, tree, loops, stand,
     meshes: meshing(pieces), belts: beltsOf(pieces, settings.noBelts), stuck: joints.filter((j) => j.stuck),
+    threads: contacts.filter((c) => c.kind === 'slides' && c.thread).map(({ a, b }) => (a.card.lead ? { rod: a, nut: b, a, b } : { rod: b, nut: a, a: b, b: a })),
   };
 }
 
@@ -95,6 +96,7 @@ function directions(m) {
 
 /** A carriage on its rail, or a sliding bearing on a rod. */
 function rides(a, b) {
+  if (a.card?.leadnut && b.card?.lead) return onThread(a, b);
   if (a.half !== 'still' || !a.card?.rides) return null;
   const along = wayOf(a.place, a.card.rides.guide ? [1, 0, 0] : [0, 0, 1]);
   if (a.card.rides.guide) {
@@ -114,15 +116,23 @@ function rides(a, b) {
   return { axis: pin.axis, at: pin.at, spin: true, range: rod ? [half - t, rod.length - half - t] : [-20, 20] };
 }
 
+/** A nut on its threaded rod. Only if both have the same thread: else it wouldn't go on. */
+function onThread(nut, rod) {
+  const pin = pinInHole(rod, nut);
+  if (!pin || nut.card.leadnut.lead !== rod.card.lead.lead) return null;
+  const t = dot(sub(pin.at, rod.place.at), pin.axis);
+  return { axis: pin.axis, at: pin.at, spin: true, thread: true, range: [pin.length / 2 - t, rod.card.lead.length - pin.length / 2 - t], why: `One turn brings it ${rod.card.lead.lead} mm further.` };
+}
+
 const fastens = (p) => p.card?.screw || p.card?.nut;
-const teeth = (p) => p.card?.gear ?? p.card?.rack;
+const teeth = (p) => p.card?.gear ?? p.card?.rack ?? p.card?.ring;
 
 function guess({ a, b, pin, area }, ride) {
   if (ride) return { kind: 'slides', rank: 2, ...ride };
   if (fastens(a) || fastens(b)) return { kind: 'fixed', rank: 3 };
   if (teeth(a) && teeth(b)) return { kind: 'loose', rank: 0, why: 'Their teeth pass on the movement.' };
   if (pin) {
-    const [ownHole, turning] = [a.mesh || b.mesh, [a, b].some((p) => p.half === 'moves')];
+    const [ownHole, turning] = [a.mesh || b.mesh || [a, b].some((p) => p.card?.print && !p.card.shaft), [a, b].some((p) => p.half === 'moves')];
     if ([a, b].some((p) => p.card?.pulley?.smooth)) return { kind: 'turns', rank: 2, why: 'A smooth pulley turns on its shaft.' };
     // A shaft in a wide hole turns; a motor's shaft is pressed or glued into what it moves.
     if (ownHole && !turning && !rolls(a) && !rolls(b) && pin.space >= PRESSED) return { kind: 'turns', rank: 2, why: `The hole is ${pin.space.toFixed(1)} mm wider.` };
@@ -269,22 +279,23 @@ function grow(pieces, contacts, joints, groups, rootOf, stand) {
     for (;;) {
       const open = joints.filter((j) => !used.has(j) && placed.has(rootOf(j.a.key)) !== placed.has(rootOf(j.b.key)));
       if (!open.length) break;
-      const j = open.find((x) => x.own?.motor) ?? open.find((x) => x.own) ?? open[0];
+      const j = open.find((x) => x.own?.motor) ?? open.find((x) => x.own) ?? open.find((x) => !x.thread) ?? open[0];
       used.add(j);
       const turnedRound = placed.has(rootOf(j.b.key));
       lay(turnedRound ? j.a : j.b, { ...j, back: turnedRound }, turnedRound ? j.b : j.a);
     }
   }
-  for (const j of joints) if (!used.has(j)) loops.push(j);
+  // What is held by something else already needs no joint on its thread: the thread only pushes it (couplings.js)
+  for (const j of joints) if (!used.has(j) && !j.thread) loops.push(j);
   return { tree, loops };
 }
 
 // ---- Teeth --------------------------------------------------------------------------------
 
-/** Pairs of gears (or a gear and a rack) whose teeth are in each other: { a, b, ratio }. */
+/** Pairs of gears (or a gear in a ring gear, or on a rack) whose teeth are in each other: { a, b, off }. a is a normal gear. */
 function meshing(pieces) {
   const found = [];
-  const toothed = pieces.filter((p) => p.card?.gear || p.card?.rack);
+  const toothed = pieces.filter((p) => teeth(p));
   toothed.forEach((a, i) => {
     for (const b of toothed.slice(i + 1)) {
       const [g, r] = a.card.gear ? [a, b] : [b, a];
@@ -295,7 +306,11 @@ function meshing(pieces) {
       const up = dot(between, g.place.z);
       const other = dot(g.place.z, r.place.z) > 0 ? [up, up + two.width] : [up - two.width, up];
       if (Math.min(one.width, other[1]) - Math.max(0, other[0]) < 0.2) continue; // above each other
-      if (r.card.gear) {
+      if (r.card.ring) {
+        const [far, right] = [length(add(between, g.place.z, -up)), ((two.teeth - one.teeth) * one.size) / 2];
+        if (right <= 0 || far > right + 0.5 * one.size || far < right - 0.8 * one.size) continue;
+        found.push({ a: g, b: r, off: right - far });
+      } else if (r.card.gear) {
         const far = length(add(between, g.place.z, -up));
         const right = gearDistance(one.teeth, two.teeth, one.size);
         if (far < right - 0.5 * one.size || far > right + 0.8 * one.size) continue;

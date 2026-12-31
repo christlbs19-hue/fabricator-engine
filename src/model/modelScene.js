@@ -313,6 +313,12 @@ export class ModelScene {
     return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, distance, behind: p.z > 1 };
   }
 
+  /** Which way is right on the screen, straight across an axis. */
+  rightOf(axis) {
+    const right = new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 0).projectOnPlane(new THREE.Vector3(...axis));
+    return right.lengthSq() > 1e-6 ? right.normalize().toArray() : new THREE.Vector3().setFromMatrixColumn(this.camera.matrixWorld, 1).toArray();
+  }
+
   /** How many mm one pixel is, at this point of the model. */
   mmPerPixel(point) {
     const depth = this.camera.position.distanceTo(new THREE.Vector3(...point));

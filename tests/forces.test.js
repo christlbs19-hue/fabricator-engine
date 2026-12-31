@@ -8,7 +8,7 @@ import { Strength, shaftStress, toothShape } from '../src/machine/strength.js';
 import { seenFrom } from '../src/model/wrench.js';
 import { cross, length, sub } from '../src/model/vec.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
-import { beltPair, Builder, car, fourBar, FRONT, gearPair, servoArm } from './machineHelp.js';
+import { beltPair, Builder, car, fourBar, FRONT, gearPair, lift, planetary, servoArm } from './machineHelp.js';
 
 const mujoco = await loadMujoco();
 const G = 9.81;
@@ -60,7 +60,7 @@ function worstMistake({ sim, forces }) {
 }
 
 test('on every piece all forces add up to mass × acceleration', () => {
-  for (const [make, command] of [[servoArm, 1], [fourBar, 0.7], [gearPair, 3], [beltPair, 1], [car, 1]]) {
+  for (const [make, command] of [[servoArm, 1], [fourBar, 0.7], [gearPair, 3], [beltPair, 1], [car, 1], [planetary, 3], [lift, 3]]) {
     const all = open(make().b);
     for (const d of all.sim.drives) d.command = command;
     for (let i = 0; i < 10; i++) {

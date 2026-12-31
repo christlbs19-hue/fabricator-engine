@@ -25,6 +25,8 @@ const GOALS = [
   { title: 'Add a real part: servo, motor, screw…', words: 'real part library servo motor wheel screw bolt nut bearing gear sensor battery pico arduino board electronics component buy shaft spring switch camera', button: 'add-real' },
   { title: 'Make my own motor or actuator', words: 'own custom motor actuator servo stepper cylinder bldc brushless kv torque create new design numbers datasheet', button: 'add-real', then: 'Press “Make a motor” at the top of the list.' },
   { title: 'Change a motor or servo', words: 'edit change motor servo actuator stronger faster torque speed voltage numbers modify gearbox', button: 'change-motor', needs: 'motor', then: 'Type the numbers.' },
+  { title: 'Gears that fit into each other', words: 'gear gears teeth mesh cog ring planetary planet gearbox reduction transmission rack ratio', button: 'add-real', then: 'Choose a gear, then tap the teeth of another one: it goes where their teeth fit.' },
+  { title: 'Push or lift with a threaded rod', words: 'lead screw leadscrew threaded rod nut linear actuator push pull lift jack spindle thread t8', button: 'add-real', then: 'Search for “threaded rod”. Its nut goes on it with a tap, and slides on the Machine page if something guides it.' },
   { title: 'Pocket for a servo or board', words: 'pocket room fit servo motor board mount screw holes clearance make space', button: 'make-room', needs: 'real', then: 'It cuts what is in the way, with the screw holes.' },
   { title: 'New box', words: 'box cube block new start plate', button: 'add-box' },
   { title: 'New cylinder', words: 'cylinder rod disc round new post', button: 'add-cylinder' },

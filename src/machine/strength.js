@@ -8,6 +8,7 @@
 // the limit: 1 is the limit itself. In N, N·mm, mm and MPa (N/mm²).
 
 import { SCREWS, BEARINGS } from '../library/mechanics.js';
+import { threadOf } from '../library/threads.js';
 import { spotIn, spotOf, wayIn, wayOf } from '../library/place.js';
 import { limitsOf, volumeOf } from '../library/solids.js';
 import { cross, dot, length, sub } from '../model/vec.js';
@@ -18,6 +19,8 @@ import { addTo, inverse3, multiply, seenFrom, spreadOut, zero } from '../model/w
 /** MPa: what shafts and screws take before they stay bent. Careful, typical values. */
 const TAKES = { steel: 300, screw: 340, metal: 200, plastic: 40 };
 const GEARBOX = { plastic: 1.5, metal: 3 }; // about: teeth break at this many times the motor's own highest force
+const NUT_TAKES = 10;  // MPa between the threads of a brass nut that moves slowly: from tables
+const STEEL = 210000;  // MPa: how stiff steel is
 const SHOCK = 0.01;    // s: shorter knocks than this are smoothed out: the stiff model exaggerates them
 const WORKING = 0.4;   // s: starting is always hard work. Only what lasts counts for a motor
 const ROOM = 20;       // °C
@@ -58,6 +61,7 @@ export class Strength {
     this.bearings();
     this.shafts();
     this.gears();
+    this.threads();
     this.screws();
   }
 
@@ -179,7 +183,7 @@ export class Strength {
   shafts() {
     for (const piece of this.sim.assembled.pieces) {
       if (!piece.card?.shaft) continue;
-      const { d } = piece.card.shaft;
+      const { core: d = piece.card.shaft.d } = piece.card.shaft; // a thread only carries with what is left inside it
       const axis = piece.place.z;
       const long = piece.solids[0].length;
       const links = this.linksOf(piece);
@@ -206,9 +210,9 @@ export class Strength {
 
   gears() {
     for (const tooth of this.forces.teeth) {
-      if (tooth.belt) continue;
+      if (tooth.belt || tooth.thread) continue;
       for (const wheel of [tooth.a, tooth.b]) {
-        const { teeth, size: m, width } = wheel.card.gear ?? { ...wheel.card.rack, teeth: 1000 };
+        const { teeth, size: m, width } = wheel.card.gear ?? { ...(wheel.card.ring ?? wheel.card.rack), teeth: 1000 }; // teeth of a ring are at least as thick as those of a rack
         const wide = Math.min(width, tooth.wide);
         const takes = this.limitOf(wheel.part) * wide * m * toothShape(teeth); // N at the rim
         this.add({
@@ -217,6 +221,44 @@ export class Strength {
         });
       }
     }
+  }
+
+  /** A nut that pushes, and its rod that gets pressed: too long and thin, and it bends out to the side. */
+  threads() {
+    for (const tooth of this.forces.teeth) {
+      if (!tooth.thread) continue;
+      const { a: rod, b: nut, axis } = tooth;
+      const { d, length: long } = rod.card.lead;
+      const { mean, pitch, core } = threadOf(rod.card.lead);
+      const takes = NUT_TAKES * Math.PI * mean * 0.5 * pitch * (nut.card.leadnut.length / pitch);
+      this.add({
+        part: nut.part, what: 'Its thread', about: true, read: () => tooth.force / takes,
+        says: (v) => (v > 1 ? `Wears out fast: ${newtons(v * takes)} on a thread made for ${newtons(takes)}.` : `Pushes with ${newtons(v * takes)}. Its thread is made for ${newtons(takes)}.`),
+      });
+      const held = this.linksOf(rod).filter((l) => l.kind !== 'thread');
+      const middle = nut.card.leadnut.length / 2;
+      this.add({
+        part: rod.part, what: 'Bending out', about: true, careful: 0.3, bad: 0.7, read: () => {
+          const at = this.nutAt(tooth) + middle;
+          // The piece between the nut and what holds the rod on the side that is pressed
+          const ends = held.map((l) => dot(sub(l.at, rod.place.at), axis));
+          const side = ends.filter((e) => (tooth.pushes > 0 ? e < at : e > at));
+          if (!side.length || !tooth.pushes) return 0;
+          const free = Math.max(d, Math.min(...side.map((e) => Math.abs(at - e))), 0.05 * long);
+          return tooth.force / ((Math.PI ** 2 * STEEL * (Math.PI / 64) * core ** 4) / free ** 2);
+        },
+        says: (v) => (v > 0.7 ? 'Too long and thin for this push: it bends out to the side. Take a thicker rod.' : `Works at ${percent(v)} of what makes it bend out to the side.`),
+      });
+    }
+  }
+
+  /** How far the nut is along its rod now, in mm. */
+  nutAt({ a, b, axis }) {
+    const { data, bodies, built } = this.sim;
+    const [rod, nut] = [a, b].map((p) => { const { centre } = built.mass.get(p); return this.sim.pointOf(bodies.get(p), p.place.at.map((v, i) => (v - centre[i]) / 1000)); });
+    const body = bodies.get(a);
+    const way = [0, 1, 2].map((i) => data.xmat[9 * body + 3 * i] * axis[0] + data.xmat[9 * body + 3 * i + 1] * axis[1] + data.xmat[9 * body + 3 * i + 2] * axis[2]);
+    return 1000 * dot(sub(nut, rod), way);
   }
 
   // ---- What holds things together ---------------------------------------------------------------

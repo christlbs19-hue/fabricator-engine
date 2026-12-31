@@ -18,10 +18,12 @@ A step gets its tick when it is built **and** tested. Each section is published 
 4. - [x] Own ones in the library: rename, delete, save as a file, open a file
 
 ## Section 2: Gearboxes that real actuators use
-1. - [ ] Gears that turn around each other (planetary). Compare with the textbook
-2. - [ ] A ring gear with teeth inside
-3. - [ ] Threaded rod and nut: turning becomes pushing, with the friction of the thread. Compare with the textbook
-4. - [ ] The load on their teeth and threads
+1. - [x] Gears that turn around each other (planetary). Compare with the textbook
+2. - [x] A ring gear with teeth inside
+3. - [x] Threaded rod and nut: turning becomes pushing, with the friction of the thread. Compare with the textbook
+4. - [x] The load on their teeth and threads
+
+5. - [x] Tap the teeth of a gear, and a new one goes where their teeth fit
 
 ## Section 3: “Save as actuator”
 1. - [ ] Find out by itself what comes out, how strong and how fast it is

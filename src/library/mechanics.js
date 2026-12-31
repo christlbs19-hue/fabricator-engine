@@ -3,8 +3,9 @@
 // Many of these come in sizes. Then the size is in the id: "screw-m3x10", "bearing-608",
 // "gear-20x1x6x5" (20 teeth, size 1, 6 mm wide, hole of 5 mm). partOf() in catalogue.js reads it.
 
-import { gearOutline, pulleyOutline, rackOutline } from './gears.js';
-import { ball, block, box, prism, rod, upright } from './solids.js';
+import { gearOutline, pulleyOutline, rackOutline, ringOutline } from './gears.js';
+import { ball, block, box, prism, ring, rod, upright } from './solids.js';
+import { staysPut, threadOf } from './threads.js';
 
 const UP = [0, 0, 1];
 const DOWN = [0, 0, -1];
@@ -176,6 +177,43 @@ export const SIZED = {
       solid: [prism(rackOutline(teeth, size, back), 0, width, { color: '#d9a441' })], holes: [], puts: [{ name: 'Flat', at: [0, 0, 0], dir: DOWN }, { name: 'On its back', at: [0, -1.25 * size - back, width / 2], dir: [0, -1, 0] }], rack: { teeth, size, width },
     };
   },
+  ring(teeth, size, width, outside) {
+    const room = (teeth + 2.5) * size; // the deepest place between its teeth
+    if (!Number.isInteger(teeth) || !between(teeth, 24, 200) || !between(size, 0.4, 5) || !between(width, 1, 60) || !between(outside, room + 2, room + 200)) return null;
+    const wall = (outside - room) / 2;
+    const r = (outside + room) / 4;
+    return {
+      group: 'gears', name: `Ring gear, ${teeth} teeth`, words: 'ring gear internal teeth inside planetary annulus epicyclic printed', about: `Teeth on the inside, for gears that run around in it. Size (module) ${size}, ${outside} mm outside. ${PRINTED}`, print: true,
+      solid: [ring(ringOutline(teeth, size), outside, 0, width, { color: '#8fa3bd' })], ring: { teeth, size, width, outside },
+      holes: wall < 6.5 ? [] : [[r, 0], [0, r], [-r, 0], [0, -r]].map(([x, y]) => ({ at: [x, y, width], dir: UP, d: 3.4, length: width, screw: 3 })),
+      puts: [{ name: 'Flat', at: [0, 0, 0], dir: DOWN }, { name: 'In a hole', kind: 'axis', at: [0, 0, 0], dir: DOWN, into: true }],
+    };
+  },
+  leadscrew(d, lead, length) {
+    if (!between(d, 3, 30) || !between(lead, 0.4, 3 * d) || !between(length, 10, 1000)) return null;
+    const { core, starts } = threadOf({ d, lead });
+    return {
+      group: 'gears', name: `Threaded rod ${d} × ${length} mm`, words: 'lead screw leadscrew threaded rod trapezoid t8 tr8 spindle linear actuator push lift', about: `One turn brings its nut ${lead} mm further${starts > 1 ? `: ${starts} threads side by side` : ''}. ${staysPut({ d, lead }) ? 'It holds a load without power.' : 'A load can push it back when the motor is off.'}`,
+      solid: [upright(0, 0, 0, d, length, { color: STEEL })], holes: [], mass: steel((Math.PI / 4) * ((d + core) / 2) ** 2 * length), unsure: 'Drawn without its thread.',
+      puts: [{ name: 'In a hole', kind: 'axis', at: [0, 0, 0], dir: DOWN, into: true, slides: true }, { name: 'Standing', at: [0, 0, 0], dir: DOWN }, { name: 'Lying', at: [0, -d / 2, length / 2], dir: [0, -1, 0] }],
+      shaft: { d, core }, lead: { d, lead, length },
+    };
+  },
+  leadnut(d, lead) {
+    if (!between(d, 3, 30) || !between(lead, 0.4, 3 * d)) return null;
+    const long = Math.max(8, Math.round(1.5 * d + 3));
+    const [body, flange] = [Math.round(1.1 * d + 1.4), Math.round(1.5 * d + 10)];
+    const [low, thick] = [Math.round(long * 0.65), 3.5];
+    const r = (body + flange) / 4;
+    return {
+      group: 'gears', name: `Nut for a threaded rod of ${d} mm`, words: 'lead screw nut leadscrew brass flange t8 tr8 trapezoid', about: `Brass, with a flange to screw it on. Only fits a rod with the same diameter and ${lead} mm for every turn.`,
+      solid: [upright(0, 0, 0, body, long, { bore: d, color: BRASS }), upright(0, 0, low, flange, thick, { bore: d, color: BRASS })], unsure: 'Size of the common 8 mm nut, others are scaled from it.',
+      mass: 8.5e-3 * (Math.PI / 4) * ((body ** 2 - d ** 2) * long + (flange ** 2 - body ** 2) * thick),
+      holes: [[r, 0], [0, r], [-r, 0], [0, -r]].map(([x, y]) => ({ at: [x, y, low + thick], dir: UP, d: 3.4, length: thick, screw: 3 })),
+      bores: [{ at: [0, 0, 0], dir: DOWN, d, length: long }],
+      puts: [{ name: 'On its rod', kind: 'axis', at: [0, 0, 0], dir: DOWN }, { name: 'Sunk in', at: [0, 0, low], dir: DOWN }, { name: 'From behind', at: [0, 0, low + thick], dir: UP }], leadnut: { d, lead, length: long },
+    };
+  },
   pulley(teeth, width, bore) {
     const d = (teeth * 2) / Math.PI;
     if (!Number.isInteger(teeth) || !between(teeth, 12, 200) || !between(width, 3, 30) || !between(bore, 0, d - 5)) return null;
@@ -207,6 +245,9 @@ export const SIZED_CHOICES = {
   shaft: { name: 'Steel shaft', fields: [{ label: 'Diameter', value: 5, min: 2, max: 20 }, { label: 'Length', value: 60, min: 5, max: 500 }], write: (d, l) => `shaft-${d}x${l}` },
   gear: { name: 'Gear', fields: [{ label: 'Teeth', value: 20, min: 8, max: 120, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.4, max: 5, step: 0.25 }, { label: 'Width', value: 6, min: 1, max: 60 }, { label: 'Hole', value: 5, min: 0, max: 100 }], write: (...n) => `gear-${n.join('x')}` },
   rack: { name: 'Rack (straight gear)', fields: [{ label: 'Teeth', value: 15, min: 3, max: 100, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.4, max: 5, step: 0.25 }, { label: 'Width', value: 6, min: 1, max: 60 }], write: (...n) => `rack-${n.join('x')}` },
+  ring: { name: 'Ring gear (teeth inside)', fields: [{ label: 'Teeth', value: 60, min: 24, max: 200, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.4, max: 5, step: 0.25 }, { label: 'Width', value: 8, min: 1, max: 60 }, { label: 'Outside', value: 78, min: 12, max: 600 }], write: (...n) => `ring-${n.join('x')}` },
+  leadscrew: { name: 'Threaded rod', fields: [{ label: 'Diameter', value: 8, min: 3, max: 30 }, { label: 'One turn moves the nut', value: 8, min: 0.4, max: 60, step: 0.5 }, { label: 'Length', value: 150, min: 10, max: 1000 }], write: (...n) => `leadscrew-${n.join('x')}` },
+  leadnut: { name: 'Nut for a threaded rod', fields: [{ label: 'Diameter', value: 8, min: 3, max: 30 }, { label: 'One turn moves it', value: 8, min: 0.4, max: 60, step: 0.5 }], write: (...n) => `leadnut-${n.join('x')}` },
   pulley: { name: 'Belt pulley', fields: [{ label: 'Teeth', value: 40, min: 12, max: 200, step: 1, unit: '' }, { label: 'Belt width', value: 7, min: 3, max: 30 }, { label: 'Hole', value: 5, min: 0, max: 100 }], write: (...n) => `pulley-${n.join('x')}` },
   spring: { name: 'Spring', fields: [{ label: 'Diameter', value: 10, min: 4, max: 40 }, { label: 'Length', value: 25, min: 8, max: 120 }, { label: 'Strength', unit: 'N per mm', value: 1, min: 0.05, max: 20, step: 0.1 }], write: (...n) => `spring-${n.join('x')}` },
 };

@@ -72,6 +72,24 @@ function onSolid(solid, apart, use) {
       use(add(add(add(from, u, (d / 2) * Math.cos(a)), v, (d / 2) * Math.sin(a)), axis, (solid.length * (j + 0.5)) / rows), (Math.PI * d * solid.length) / turns / rows);
     }
   };
+  if (solid.kind === 'ring') {
+    wall(solid.d);
+    solid.outline.forEach((p, i) => {
+      const q = solid.outline[(i + 1) % solid.outline.length];
+      const far = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (far > 1e-9) patch([p[0], p[1], solid.from], [(q[0] - p[0]) / far, (q[1] - p[1]) / far, 0], [0, 0, 1], far, solid.length);
+    });
+    const least = Math.min(...solid.outline.map(([x, y]) => Math.hypot(x, y)));
+    const step = Math.min(apart, 1);
+    for (let r = least + step / 2; r < solid.d / 2; r += step) {
+      const turns = Math.ceil((2 * Math.PI * r) / apart);
+      for (let i = 0; i < turns; i++) for (const z of [solid.from, solid.from + solid.length]) {
+        const p = [r * Math.cos((2 * Math.PI * i) / turns), r * Math.sin((2 * Math.PI * i) / turns), z];
+        if (distanceTo(solid, p) < 1e-9) use(p, (2 * Math.PI * r * step) / turns);
+      }
+    }
+    return;
+  }
   if (solid.bore) wall(solid.bore);
   if (solid.kind === 'rod') {
     wall(solid.d);

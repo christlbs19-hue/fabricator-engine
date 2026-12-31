@@ -48,7 +48,7 @@ export class JointPanel {
       const text = document.createElement('span');
       text.textContent = c.own ? this.nameOf(c.b) : `${this.nameOf(c.a)} – ${this.nameOf(c.b)}`;
       const kind = document.createElement('b');
-      kind.textContent = c.belt ? (c.on ? 'Belt' : 'No belt') : c.stuck ? 'Stuck' : WORDS[c.kind] + (this.joins[c.id] ? ' ✎' : '');
+      kind.textContent = c.belt ? (c.on ? 'Belt' : 'No belt') : c.stuck ? 'Stuck' : c.thread && c.kind === 'slides' && !this.joins[c.id] ? 'Thread' : WORDS[c.kind] + (this.joins[c.id] ? ' ✎' : '');
       button.append(text, kind);
       button.addEventListener('click', () => this.choose(c.id === this.chosen?.id ? null : c));
       return button;

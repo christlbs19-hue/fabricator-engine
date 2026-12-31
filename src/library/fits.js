@@ -26,6 +26,11 @@ export function fitsOn(card) {
     const hole = Math.round(d * 10) / 10;
     found.push(SIZED_CHOICES.gear.write(20, 1, 6, hole), SIZED_CHOICES.pulley.write(40, 7, hole));
   }
+  const { gear, ring } = card;
+  if (gear) found.push(SIZED_CHOICES.gear.write(20, gear.size, gear.width, 5), SIZED_CHOICES.ring.write(Math.max(30, 3 * gear.teeth), gear.size, gear.width, Math.ceil((Math.max(30, 3 * gear.teeth) + 2.5) * gear.size + 15)), SIZED_CHOICES.rack.write(15, gear.size, gear.width));
+  if (ring) found.push(SIZED_CHOICES.gear.write(Math.max(8, Math.round(ring.teeth / 3)), ring.size, ring.width, 3));
+  if (gear && card.bores.length) found.push(SIZED_CHOICES.shaft.write(card.bores[0].d, 40));
+  if (card.lead) found.unshift(SIZED_CHOICES.leadnut.write(card.lead.d, card.lead.lead));
   if (card.screw) found.push(SIZED_CHOICES.nut.write(card.screw.size));
   for (const size of new Set(card.holes.map((h) => h.screw))) {
     if (size >= 2) found.push(SIZED_CHOICES.screw.write(size, size >= 4 ? 16 : 10));

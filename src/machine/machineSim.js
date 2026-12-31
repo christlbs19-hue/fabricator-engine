@@ -60,6 +60,9 @@ export class MachineSim {
     this.things = new Map((settings.things ?? []).filter((t) => t.kind !== 'line').map((t) => [t.id, id(T.mjOBJ_BODY, `t${t.id}`)]));
     this.joints = built.joints.map((j) => { const k = id(T.mjOBJ_JOINT, j.name); return { ...j, at: model.jnt_qposadr[k], dof: model.jnt_dofadr[k] }; });
     this.drives = this.joints.filter((j) => j.motor).map((j) => drive(j));
+    // Teeth and threads rub as hard as they press on each other
+    const row = built.xml.match(/<(connect|weld|joint) name="(loop|twin)/g)?.reduce((sum, t) => sum + (t.startsWith('<connect') ? 3 : t.startsWith('<weld') ? 6 : 1), 0) ?? 0;
+    this.rubbing = built.couplings.map((c, i) => c.rubs && { tendon: id(T.mjOBJ_TENDON, `rub${i}`), row: row + i, by: c.rubs.by, force: 0, coupling: c }).filter(Boolean);
     this.weight = Array.from(this.bodies.values(), (b) => model.body_mass[b]).reduce((a, b) => a + b, 0) * 9.81;
     this.baseGrip = Array.from(model.geom_friction);
     this.setSlope(this.slope);
@@ -94,6 +97,7 @@ export class MachineSim {
     this.time = 0;
     this.pull = null;
     for (const d of this.drives) d.reset();
+    for (const r of this.rubbing) { r.force = 0; this.model.tendon_frictionloss[r.tendon] = 1e-9; }
   }
 
   // ---- What you can set ---------------------------------------------------------------------
@@ -133,9 +137,19 @@ export class MachineSim {
       for (const d of drives) force[d.dof] = d.force(qpos[d.at], qvel[d.dof], dt);
       if (this.pull?.goal) this.drag();
       mj.mj_step(model, data);
+      if (this.rubbing.length) this.rub();
       this.time += dt;
       each?.(dt);
       this.after?.(dt);
+    }
+  }
+
+  /** How hard teeth and threads rub in the next step, from how hard they press now. */
+  rub() {
+    const { data: { efc_force: forces }, model: { tendon_frictionloss: loss } } = this;
+    for (const r of this.rubbing) {
+      r.force += 0.5 * (Math.abs(forces[r.row]) - r.force); // the middle of a few steps, or it could rattle
+      loss[r.tendon] = r.by * r.force + 1e-9;
     }
   }
 
