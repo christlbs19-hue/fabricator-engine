@@ -3,7 +3,6 @@
 
 import { partOf } from '../library/catalogue.js';
 import { specOf } from '../library/own.js';
-import { factsAbout, lookInside } from './makeActuator.js';
 import { ridersOf, wholes } from './riders.js';
 
 const AIR = 0.5; // mm between parts that hold each other, for example a servo in its pocket
@@ -39,23 +38,21 @@ export function belongsTo(parts, ids, shown = null) {
 }
 
 /**
- * ids: the parts to start with. scene parts: see belongsTo. joins: what was set by hand on the Machine page.
+ * ids: the parts to start with. parts: see belongsTo. look(ids): finds out what they can do.
  * taken: names in "My own". tell(): something new is known, show it.
  */
-export function saveTool({ ids, parts, joins, taken, tell }) {
+export function saveTool({ ids, parts, look, taken, tell }) {
   const freshName = (wanted) => { let name = wanted; for (let n = 2; taken.includes(name); n++) name = `${wanted.slice(0, 46)} ${n}`; return name; };
   const was = ids.map((id) => parts.get(id)?.was).find(Boolean);
   const old = was && specOf(was.act);
   const start = [...ids];
-  const listOf = () => tool.ids.map((id) => ({ ...parts.get(id).picture, id, name: parts.get(id).name, on: parts.get(id).on, of: parts.get(id).of, was: parts.get(id).was }));
   const tool = {
     title: 'Save as actuator',
     saves: true, // Done makes the recipe first, see finishTool in main.js
     fit: false,
     ids: start,
-    found: null,
+    found: null, // see "look" in modelWorker.js
     values: { name: old?.name ?? was?.name ?? freshName('My actuator'), which: 'these', out: 0, old: 'replace' },
-    listOf,
     was: was ?? null,
     get note() { return 'The orange parts belong to it. Tap a part to add it or to leave it out.'; },
     get replaces() { return was && this.values.old === 'replace' ? was.act : null; },
@@ -64,10 +61,10 @@ export function saveTool({ ids, parts, joins, taken, tell }) {
       if (!this.ids.length) return 'Tap the parts that belong to it.';
       if (!this.found) return 'Working out what it can do …';
       const { outputs, stuck, motors, notes } = this.found;
-      if (stuck.length) return 'Something is stuck in there: the motor can’t turn. You can save it anyway, and look on the Machine page what holds it.';
-      if (!motors.length) return 'There is no motor in it. You can save it anyway: its parts stay together.';
+      if (stuck) return 'Something is stuck in there: the motor can’t turn. You can save it anyway, and look on the Machine page what holds it.';
+      if (!motors) return 'There is no motor in it. You can save it anyway: its parts stay together.';
       if (!outputs.length) return 'Its motor moves nothing yet. You can save it anyway.';
-      const facts = factsAbout(this.found, this.values.out).filter(([k]) => k !== 'What moves' && k !== 'Another motor moves').map(([k, v]) => `${k}: ${v}`);
+      const facts = outputs[this.values.out].facts.filter(([k]) => k !== 'What moves' && k !== 'Another motor moves').map(([k, v]) => `${k}: ${v}`);
       return [...facts, ...notes].join('\n');
     },
     get choices() {
@@ -94,16 +91,17 @@ export function saveTool({ ids, parts, joins, taken, tell }) {
       this.values.which = 'these';
       this.look();
     },
-    /** Works out what it can do. That takes a moment, so the page shows itself first. */
+    /** Works out what it can do. */
     look() {
       this.found = null;
-      clearTimeout(this.waits);
-      this.waits = setTimeout(() => {
-        if (!this.ids.length) return;
-        this.found = lookInside(listOf(), joins);
-        if (this.values.out >= this.found.outputs.length) this.values.out = 0;
+      const turn = this.turn = {};
+      if (!this.ids.length) return;
+      look([...this.ids]).then((found) => {
+        if (this.turn !== turn) return; // other parts are chosen by now
+        this.found = found;
+        if (this.values.out >= found.outputs.length) this.values.out = 0;
         tell();
-      }, 60);
+      }, (error) => { if (this.turn === turn) { this.found = { outputs: [], motors: 1, notes: [] }; console.error(error); tell(); } });
     },
     step: () => null,
   };

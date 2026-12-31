@@ -210,6 +210,11 @@ export class ModelScene {
     this.redraw();
   }
 
+  /** Where the preview is, or null if there is none. */
+  previewBox() {
+    return this.previews.children.length ? new THREE.Box3().setFromObject(this.previews) : null;
+  }
+
   clearPreview() {
     for (const group of [...this.previews.children]) this.remove(group);
     for (const [id, { group }] of this.parts) group.visible = this.shows(id);
@@ -437,20 +442,25 @@ export class ModelScene {
     return around(boxes);
   }
 
-  /** A small picture of just these parts, for the library, as a data: address. */
-  portrait(ids) {
+  /** A small picture of just these parts, for the library, as a data: address. Without ids: of the preview; box: where that is. */
+  portrait(ids, box = null) {
     const { camera, controls: { target }, canvas, renderer } = this;
     const [at, to, aspect, background] = [camera.position.clone(), target.clone(), camera.aspect, this.scene.background];
-    const seen = [this.grid, this.highlight, this.touched, this.previews, this.line].filter((o) => o?.visible);
+    const seen = [this.grid, this.highlight, this.touched, ids.length ? this.previews : null, this.line].filter((o) => o?.visible);
     this.showChoices([]);
     for (const o of seen) o.visible = false;
     for (const [id, { group }] of this.parts) group.visible = ids.includes(id);
-    this.look('corner', this.bounds(ids));
+    const { min, max } = box ?? this.bounds(ids);
+    this.look('corner', { min: [...min], max: [...max] });
     camera.updateMatrixWorld();
     renderer.render(this.scene, camera);
-    const size = Math.min(canvas.width, canvas.height);
+    // Cut out just what is there, so that it fills the small picture
+    const seenAt = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => new THREE.Vector3(...[...min].map((v, i) => ((n >> i) & 1 ? [...max][i] : v))).project(camera))
+      .map((q) => [(q.x + 1) * canvas.width / 2, (1 - q.y) * canvas.height / 2]);
+    const [low, high] = [Math.min, Math.max].map((pick) => [0, 1].map((i) => pick(...seenAt.map((q) => q[i]))));
+    const size = 1.04 * Math.max(high[0] - low[0], high[1] - low[1]);
     const small = Object.assign(document.createElement('canvas'), { width: 128, height: 128 });
-    small.getContext('2d').drawImage(canvas, (canvas.width - size) / 2, (canvas.height - size) / 2, size, size, 0, 0, 128, 128);
+    small.getContext('2d').drawImage(canvas, (low[0] + high[0] - size) / 2, (low[1] + high[1] - size) / 2, size, size, 0, 0, 128, 128);
     for (const o of seen) o.visible = true;
     for (const [id, { group }] of this.parts) group.visible = this.shows(id);
     camera.position.copy(at);

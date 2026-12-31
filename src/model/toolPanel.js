@@ -72,6 +72,7 @@ export class ToolPanel {
   showResult({ result, wrong }) {
     el('tool-result').dataset.state = wrong ? 'bad' : '';
     el('tool-result').textContent = result ?? '';
+    el('tool-result').classList.toggle('many', /\n/.test(result ?? ''));
     el('tool-result').hidden = !result;
   }
 

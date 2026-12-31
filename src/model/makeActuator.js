@@ -112,12 +112,12 @@ function cardOf(found, chosen, place, mass) {
     const end = add(at, axis, far(axis) - dot(at, axis));
     turning = { solid: moves, at: end, axis };
     if (way) {
-      puts.push({ name: 'Front', at: add(at, way, level(way) - dot(at, way)), dir: way });
+      if (past(axis) > TINY) puts.push({ name: 'Front', at: add(at, way, level(way) - dot(at, way)), dir: way });
       puts.push({ name: 'Moving end', at: end, dir: way });
     }
   }
   const NAMES = [['Standing', [0, 0, -1]], ['Back side', [0, 1, 0]], ['Left side', [-1, 0, 0]], ['Right side', [1, 0, 0]], ['Other side', [0, -1, 0]], ['Top side', [0, 0, 1]]];
-  const front = puts[0]?.dir;
+  const front = puts.find((p) => p.name === 'Front')?.dir;
   const sides = NAMES.filter(([, w]) => w !== front && !(front && dot(front, w) > 0.99)).map(([name, dir]) => ({ name, at: middle(dir), dir }));
   // First the way it stands now, unless what moves is there
   puts.unshift(...sides.slice(0, 1));
@@ -130,7 +130,7 @@ function cardOf(found, chosen, place, mass) {
  * The recipe. shapes: from Modeler.pack(), in the order of the parts. place: where its middle is.
  * picture: a small one for the library, as a data: address.
  */
-export function makeActuator({ name, parts, shapes, place, joins, chosen = 0, picture, found = lookInside(parts, joins) }) {
+export function makeActuator({ name, parts, shapes, place, joins, chosen = 0, picture, kit, found = lookInside(parts, joins) }) {
   const used = parts.map((p) => p.was?.key).filter((k) => k !== undefined);
   let next = Math.max(-1, ...used) + 1;
   const seen = new Set();
@@ -138,7 +138,7 @@ export function makeActuator({ name, parts, shapes, place, joins, chosen = 0, pi
   const keyOf = new Map(parts.map((p, i) => [p.id, keys[i]]));
   const toKeys = (id) => id.split('|').map((side) => side.replace(/^\d+/, (n) => keyOf.get(Number(n)))).join('|');
   const spec = actuatorSpec({
-    name, picture, facts: factsAbout(found, chosen), card: cardOf(found, chosen, place, found.mass),
+    name, picture, kit, facts: factsAbout(found, chosen), card: cardOf(found, chosen, place, found.mass),
     joins: Object.fromEntries(Object.entries(found.joins).map(([id, join]) => [toKeys(id), join])),
     parts: parts.map((p, i) => ({
       key: keys[i], name: p.name, on: keyOf.get(p.on), room: p.room || undefined,

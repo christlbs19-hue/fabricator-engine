@@ -257,9 +257,9 @@ input[type='search'], .card input { min-height: 48px; padding: 0 12px; border: 1
 #library-groups { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
 #library-groups button { flex: none; min-height: 44px; padding: 0 12px; font-weight: 500; font-size: 14px; }
 #library-groups button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
-#library-list { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
-#library-list button { flex-direction: column; gap: 4px; padding: 6px 4px 8px; font-weight: 500; font-size: 13px; line-height: 1.2; justify-content: flex-start; }
-#library-list img { width: 76px; height: 76px; object-fit: contain; }
+#library-list, .tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); gap: 8px; }
+#library-list button, .tiles button { flex-direction: column; gap: 4px; padding: 6px 4px 8px; font-weight: 500; font-size: 13px; line-height: 1.2; justify-content: flex-start; }
+#library-list img, .tiles img { width: 76px; height: 76px; object-fit: contain; }
 #library-mine { display: grid; gap: 8px; }
 #library-mine[hidden] { display: none; }
 #library-mine h3 { margin: 0; font-size: 15px; }
@@ -268,6 +268,7 @@ input[type='search'], .card input { min-height: 48px; padding: 0 12px; border: 1
 #library-mine .mine .use { justify-content: flex-start; gap: 10px; padding: 4px 10px; text-align: left; min-width: 0; line-height: 1.2; }
 #library-mine .use img, #library-mine .use i { flex: none; width: 40px; height: 40px; object-fit: contain; display: grid; place-items: center; }
 .named-choice { display: grid; gap: 6px; }
+.result.many { font-size: 15px; font-weight: 500; line-height: 1.45; }
 .result[data-state='bad'] { color: var(--bad); font-size: 16px; }
 #real-info { display: grid; gap: 12px; }
 #real-info p, #real-info h2 { margin: 0; }

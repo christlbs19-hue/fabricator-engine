@@ -126,10 +126,13 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `public/library/`, `tools/library/` | The light 3D files, and the scripts that made them |
 | `src/model/realPanel.js`, `realTools.js`, `ownTools.js` | The list and the tools on the Model page; “Make a motor” and “Change it” |
 | `src/model/actuatorTools.js`, `makeActuator.js` | “Save as actuator”: which parts belong to it, and the recipe that comes out |
+| `src/model/kitTool.js`, `actuatorKits.js`, `builder.js` | “Make an actuator”: choose a motor and how strong, and a gearbox or lift is built around it |
+| `src/library/readyMade.js` | Ready-made actuators to start from (only their numbers) |
 | `src/machine/actuatorFacts.js` | How strong and how fast something is that you built, and what moves |
 | `tests/library.test.js` | Compares every part with its datasheet |
 | `tests/own.test.js` | Own motors: do they behave like their numbers say? |
 | `tests/actuators.test.js` | Saved actuators: strength, places, copies, changing them, files |
+| `tests/kits.test.js` | “Make an actuator”: everything fits, and a simulation turns as calculated |
 
 ### The machine page
 

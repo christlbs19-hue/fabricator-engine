@@ -52,7 +52,7 @@ const specFrom = (raw) => (raw.parts ? actuatorSpec(raw) : motorSpec(raw.name, r
 /** Get to know recipes: from a file, from this device, or just made. What makes no sense is left out. */
 export function learn(specs, guess = false) {
   for (const raw of Array.isArray(specs) ? specs : []) {
-    if (!(raw?.form || raw?.parts) || (known.has(raw.id) && !guessed.has(raw.id))) continue;
+    if (!(raw?.form || raw?.parts) || (known.has(raw.id) && !guessed.has(raw.id) && (!raw.picture || known.get(raw.id).picture))) continue;
     let spec = null;
     try { spec = specFrom(raw); } catch { continue; }
     // A recipe of an older version may give another id now; the file still asks for the old one.

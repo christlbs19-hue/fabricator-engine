@@ -33,9 +33,9 @@ A step gets its tick when it is built **and** tested. Each section is published 
 5. - [x] As a file, for another device (the ready-made ones come with section 4)
 
 ## Section 4: “Make an actuator” around a motor
-1. - [ ] Planetary gearbox: choose how much stronger, and gears, housing and output appear
-2. - [ ] Two gears, and a screw that pushes
-3. - [ ] Ready-made actuators to start from
+1. - [x] Planetary gearbox: choose how much stronger, and gears, housing and output appear
+2. - [x] Two gears, and a screw that pushes
+3. - [x] Ready-made actuators to start from
 
 ## Section 5: Again from the beginning
 1. - [ ] A whole actuator with real taps on tablet and phone, then used in an arm

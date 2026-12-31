@@ -7,6 +7,7 @@ import { actuatorSpec, familyOf, keptSpecs, motorSpec, specOf } from '../library
 import { keepPart } from './storage.js';
 import { factsOf, weightOf } from '../library/facts.js';
 import { svgOf } from '../ui/icons.js';
+import { findReady } from '../library/readyMade.js';
 import { saveFile } from '../ui/saveFile.js';
 
 const el = (id) => document.getElementById(id);
@@ -21,14 +22,14 @@ const grams = (g) => (g >= 1000 ? `${(g / 1000).toFixed(2)} kg` : `${g < 10 ? g.
 export class RealPanel {
   /**
    * onPick(id): a part, or the kind of a sized part, was chosen. onClose(): the list goes away.
-   * onMake(): make a motor. onChange(id): change this own one. say(text): a short message.
+   * onMake(): make a motor. onKit(values): make an actuator, starting with these numbers. onChange(id): change this own one. say(text): a short message.
    * onKnow(recipes): these exist now. onForget(id): out of the list.
    */
-  constructor({ onPick, onClose, onMake, onChange, onKnow, onForget, say }) {
+  constructor({ onPick, onClose, onMake, onKit, onChange, onKnow, onForget, say }) {
     this.open = false;
     this.group = null;
     this.only = null; // ids of the only parts to show, or null for all
-    Object.assign(this, { onPick, onMake, onChange, onKnow, onForget, say });
+    Object.assign(this, { onPick, onMake, onKit, onChange, onKnow, onForget, say });
     el('library-close').addEventListener('click', () => { this.show(false); onClose(); });
     el('library-text').addEventListener('input', () => this.list());
     el('library-text').addEventListener('keydown', (e) => {
@@ -100,14 +101,19 @@ export class RealPanel {
       })));
     const new_ = make('button', { type: 'button', id: 'make-motor', onclick: () => this.onMake() });
     new_.innerHTML = `${svgOf('plus')}<span>Make a motor</span>`;
-    const hint = make('p', { className: 'note', textContent: all.some((s) => s.parts) ? '' : 'You can also build an actuator out of parts: a motor, gears, a housing. Choose them and press “Save actuator”.' });
+    const kit = make('button', { type: 'button', id: 'make-actuator', onclick: () => this.onKit({}) });
+    kit.innerHTML = `${svgOf('gear')}<span>Make an actuator</span>`;
+    const ready = findReady(text).map(({ id, name, kit: values }) => make('button', { type: 'button', onclick: () => this.onKit({ ...values, name }) },
+      make('img', { src: `./library/${id}.webp`, alt: '', loading: 'lazy', width: 64, height: 64 }), make('span', { textContent: name })));
+    const hint = make('p', { className: 'note', textContent: all.some((s) => s.parts) ? '' : 'You can also build an actuator out of parts: a motor, gears, a housing. Choose them and press “Save actuator”.', id: 'own-hint' });
     hint.hidden = !hint.textContent;
     const file = make('input', { type: 'file', accept: '.json,application/json', hidden: true, id: 'own-file' });
     file.addEventListener('change', () => this.openOwn(file.files[0]));
     const open = make('button', { type: 'button', onclick: () => file.click() });
     open.innerHTML = `${svgOf('open')}<span>Open a file</span>`;
-    place.replaceChildren(make('h3', { textContent: 'My own' }), ...rows, make('div', { className: 'toolbar' }, new_, open, file), hint);
-    return fits.length;
+    place.replaceChildren(make('h3', { textContent: 'My own' }), ...rows, make('div', { className: 'toolbar' }, kit, new_, open, file), hint,
+      ...(ready.length ? [make('h3', { textContent: 'Ready-made actuators' }), make('div', { className: 'tiles' }, ...ready)] : []));
+    return fits.length + ready.length;
   }
 
   async openOwn(file) {

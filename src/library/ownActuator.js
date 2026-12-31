@@ -8,6 +8,7 @@
 //   { id, name, parts: [{ key, name, real, place } or { key, name, shape }], on?, joins?, card, facts, picture }
 //   shape: the exact shape as text. key: which part it is, the same after you changed the actuator.
 //   on: key of the part it sits on. joins: what you set by hand on the Joints tab, with keys.
+//   kit: the numbers it was made with, if "Make an actuator" built it.
 //   card: its rough shape and ways to put it down, like any part of the library (see catalogue.js)
 
 const LEAST = 1;
@@ -30,8 +31,18 @@ const list = (v) => need(Array.isArray(v) && v.length <= MOST && v);
 const put = (p) => ({ name: words(p.name, 40), at: need(spot(p.at)), dir: need(spot(p.dir)), ...(p.into && { into: true }) });
 const hole = (h) => ({ at: need(spot(h.at)), dir: need(spot(h.dir)), d: need(isNumber(h.d) && h.d), length: need(isNumber(h.length) && h.length), screw: need([2, 2.5, 3, 4, 5].includes(h.screw) && h.screw) });
 
+/** What "Make an actuator" was told, see model/kitTool.js: so its numbers can be changed later. */
+const numbers = (kit) => {
+  need(['planetary', 'pair', 'screw'].includes(kit.kind));
+  const number = (v) => need(isNumber(v) && v > 0 && v < 1000 && v);
+  return {
+    kind: kit.kind, motor: words(kit.motor, 80), ...Object.fromEntries(['times', 'size', 'width', 'lead', 'travel'].map((k) => [k, number(kit[k])])),
+    disc: Boolean(kit.disc), closed: Boolean(kit.closed),
+  };
+};
+
 /** Only what belongs in a recipe, checked: it may come from a file of somebody else. */
-export function cleanActuator({ name, parts, joins, card, facts, picture }) {
+export function cleanActuator({ name, parts, joins, card, facts, picture, kit }) {
   need(Array.isArray(parts) && parts.length >= LEAST && parts.length <= MOST);
   const { moves } = card;
   return {
@@ -46,6 +57,7 @@ export function cleanActuator({ name, parts, joins, card, facts, picture }) {
       solid: list(card.solid).map(solid), holes: list(card.holes ?? []).map(hole), puts: list(card.puts).map(put), mass: need(isNumber(card.mass) && card.mass),
       ...(moves && { moves: { solid: list(moves.solid).map(solid), at: need(spot(moves.at)), axis: need(spot(moves.axis)), ...(moves.slides && { slides: need(moves.slides.every(isNumber) && moves.slides.slice(0, 2)) }) } }),
     },
+    ...(kit && { kit: numbers(kit) }),
     facts: list(facts ?? []).map(([a, b]) => [words(a), words(b, 200)]),
     ...(typeof picture === 'string' && /^data:image\/(webp|png|jpeg);base64,[A-Za-z0-9+/=]+$/.test(picture) && picture.length < 60000 && { picture }),
   };

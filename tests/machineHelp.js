@@ -2,42 +2,16 @@
 import { loadCad } from '../src/cad/loadCad.js';
 import { partOf } from '../src/library/catalogue.js';
 import { gearDistance, toothTurn } from '../src/library/gears.js';
-import { HERE, putOn, spotOf, wayOf } from '../src/library/place.js';
 import { boxAt } from '../src/machine/pieces.js';
-import { recordOf } from '../src/machine/record.js';
+import { Builder as Empty, FRONT } from '../src/model/builder.js';
 import { Modeler } from '../src/model/modeler.js';
 
 const cad = await loadCad();
 const FLAT = { origin: [0, 0, 0], x: [1, 0, 0], y: [0, 1, 0], normal: [0, 0, 1] };
 
-export class Builder {
-  constructor() { this.m = new Modeler(cad); }
-  /** A plate or block; frame: where to draw it. Holes: [x, y, d]. */
-  plate(w, d, h, { at = [0, 0, 0], holes = [], frame = FLAT, outline } = {}) {
-    const face = { ...frame, origin: [0, 1, 2].map((i) => frame.origin[i] + at[i]) };
-    const shape = outline ? { kind: 'outline', points: outline } : { kind: 'rectangle', x: 0, y: 0, width: w, height: d, angle: 0 };
-    const { parts: [id] } = this.m.commit({ type: 'extrude', frame: face, shapes: [shape], distance: h });
-    for (const [x, y, dia] of holes) this.m.commit({ type: 'extrude', part: id, frame: { ...face, origin: face.origin.map((v, i) => v + face.normal[i] * h) }, shapes: [{ kind: 'circle', x, y, diameter: dia }], distance: 0, through: true });
-    return id;
-  }
-  round(d, h, at = [0, 0, 0], frame = FLAT) {
-    return this.m.commit({ type: 'extrude', frame: { ...frame, origin: [0, 1, 2].map((i) => frame.origin[i] + at[i]) }, shapes: [{ kind: 'circle', x: 0, y: 0, diameter: d }], distance: h }).parts[0];
-  }
-  real(id, place = HERE) { return this.m.commit({ type: 'real', real: id, place }).parts[0]; }
-  /** Put a real part on a point with its way number "put" (or its name). */
-  on(id, goal, put = 0, move = {}) {
-    const { puts } = partOf(id);
-    return this.real(id, putOn(typeof put === 'number' ? puts[put] : puts.find((p) => p.name === put), goal, move));
-  }
-  /** The end of the shaft of a motor that is already there: something to put a wheel or arm on. */
-  shaftOf(id, other = false) {
-    const { real, place } = this.m.part(id);
-    const { moves } = partOf(real);
-    const { at, axis } = other ? moves.also : moves;
-    return { point: spotOf(place, at), normal: wayOf(place, axis) };
-  }
-  room(parts, more = {}) { this.m.commit({ type: 'room', parts, space: 0.2, screws: 'through', wires: true, ...more }); }
-  record() { return recordOf(this.m.parts.map((p) => ({ id: p.id, name: p.name, ...this.m.describe(p) }))); }
+export { FRONT };
+export class Builder extends Empty {
+  constructor() { super(new Modeler(cad)); }
 }
 
 /** A servo sunk into a plate that lies high on two feet; on it an arm of "long" mm. */
@@ -69,9 +43,6 @@ export function car() {
   const caster = b.on('caster-ball', { point: [45, 0, 23], normal: [0, 0, -1] });
   return { b, plate, motors, wheels, caster };
 }
-
-/** Drawing on an upright face: x stays x, up is up, and "out" looks to −y. */
-export const FRONT = { origin: [0, 0, 0], x: [1, 0, 0], y: [0, 0, 1], normal: [0, -1, 0] };
 
 /** The car with two line sensors that look down, on a foot in front. */
 export function lineCar() {

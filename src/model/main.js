@@ -5,7 +5,7 @@
 
 import '../style.css';
 import { MATERIALS } from '../parts/materials.js';
-import { partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
+import { PARTS, partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
 import { spotOf, wayOf } from '../library/place.js';
 import { weightOf } from '../library/facts.js';
 import { fitsOn } from '../library/fits.js';
@@ -28,9 +28,10 @@ import { Bar } from './bar.js';
 import { ViewCube } from './viewCube.js';
 import { ToolFinder } from './toolFinder.js';
 import { StrengthTest } from './strengthTest.js';
-import { keptSpecs, learn, specOf } from '../library/own.js';
+import { actuatorSpec, keptSpecs, learn, specOf } from '../library/own.js';
 import { belongsTo, saveTool } from './actuatorTools.js';
-import { makeActuator, middleOf } from './makeActuator.js';
+import { kitMotor } from './actuatorKits.js';
+import { kitTool, numbersOf } from './kitTool.js';
 import { motorTool } from './ownTools.js';
 import { inWords, measureTool } from './measureTool.js';
 import { RealPanel } from './realPanel.js';
@@ -211,7 +212,7 @@ function moveHighlight() {
 async function tryTool() {
   const mine = tool;
   const step = live.apply(tool?.step() ?? null, mirrorNow());
-  setReady(step !== null || Boolean(tool?.passive || (tool?.saves && !tool.wrong)));
+  setReady((step !== null && !tool?.kit) || Boolean(tool?.passive || (tool?.saves && !tool.wrong)));
   link.dropPreviews();
   if (!step) {
     fail(null);
@@ -234,7 +235,8 @@ async function tryTool() {
   }
 }
 
-function setReady(ready) {
+function setReady(can) {
+  const ready = can && tool?.ready !== false; // some tools still work something out
   el('done').disabled = !ready;
   for (const same of document.querySelectorAll('[data-press="done"]')) same.disabled = !ready;
 }
@@ -244,6 +246,7 @@ async function finishTool() {
   if (working) return false;
   if (tool?.makes) return finishMotor();
   if (tool?.saves) return finishActuator();
+  if (tool?.kit) return finishKit();
   const step = live.apply(tool?.step(), mirrorNow());
   if (!step) {
     choose(tool?.passive || tool?.idle ? null : choice);
@@ -277,13 +280,11 @@ async function keepMotor(spec, instead) {
 
 /** "Save as actuator": its recipe, then its parts in the model become one, then the library. */
 async function finishActuator() {
-  const { ids, found, was, replaces, values: { name, out } } = tool;
+  const { ids, was, replaces, values: { name, out } } = tool;
   if (!ids.length) return false;
-  const parts = tool.listOf();
-  const place = was?.place ?? middleOf(parts); // the same middle as before, so that the others fit too
   try {
-    const shapes = await link.ask('pack', { parts: ids, place });
-    const { spec, keys } = makeActuator({ name, parts, shapes, place, chosen: out, joins: loadSettings().joins, picture: scene.portrait(ids), ...(found && { found }) });
+    // place: the same middle as before, so that the others fit too
+    const { spec, keys, place } = await link.ask('make', { parts: ids, name, place: was?.place, chosen: out, joins: loadSettings().joins, picture: scene.portrait(ids) });
     await know([spec]);
     if (!await change('commit', { step: { type: 'group', parts: ids, keys, real: spec.id, place, follow: replaces === spec.id ? null : replaces }, id: ++stepId }, fail)) return false;
     scene.focusOn(null);
@@ -295,6 +296,56 @@ async function finishActuator() {
     fail(error.message);
     return false;
   }
+}
+
+/** Builds what "Make an actuator" asks for. It isn't in the model yet, only known by its id. */
+async function buildKit(values) {
+  const made = await link.ask('kit', { values, own: specOf(values.motor) ? [specOf(values.motor)] : [] });
+  learn([made.spec]);
+  return made;
+}
+function openKit(values, change = null) {
+  const short = (card) => ({ 'motor-micro': 'Micro DC', 'motor-37': '37 mm DC', 'stepper-28': 'Small stepper' }[card.id] ?? card.name.replace('Stepper motor ', ''));
+  const motors = [...PARTS, ...keptSpecs().filter((s) => s.form).map((s) => partOf(s.id))].filter(kitMotor).map((card) => [card.id, short(card)]);
+  if (values.motor && !motors.some(([id]) => id === values.motor) && partOf(values.motor)) motors.push([values.motor, short(partOf(values.motor))]);
+  openTool(kitTool({ motors, values, change, taken: takenNames(), free: place(80), build: buildKit, tell: () => {
+    if (!tool?.kit) return;
+    panel.showResult(tool);
+    if (tool.wrong) flash(tool.result); // on a phone the panel may be scrolled down
+    tryTool();
+  } }));
+}
+/** Its name and picture, then into "My own". A new one is then put somewhere, like any other part. */
+async function finishKit() {
+  const { built, ready, change: old, values: { name, old: how } } = tool;
+  if (!ready || el('done').disabled) return false;
+  const { spec: seen } = built;
+  const instead = old && how === 'replace' ? old.act : null;
+  const box = !instead && scene.previewBox();
+  const spec = actuatorSpec({ ...seen, name, picture: box ? scene.portrait([], box) : undefined });
+  await know([spec]);
+  if (instead && old.count) {
+    if (spec.id !== instead && !await change('commit', { step: tool.step(spec.id), id: ++stepId }, fail)) return false;
+    const [{ copy }] = [...scene.parts.values()].filter((p) => p.of?.act === spec.id).map((p) => p.of);
+    const chosen = allParts().filter((id) => scene.parts.get(id).of?.copy === copy);
+    const pictured = { ...spec, picture: scene.portrait(chosen) };
+    learn([pictured]);
+    choose({ parts: chosen });
+    keepMotor(pictured, instead);
+    flash(`“${spec.name}” is changed.`);
+    return true;
+  }
+  if (seen.id !== spec.id) scene.clearPreview();
+  keepMotor(spec, instead);
+  const spot = goesTo;
+  goesTo = null;
+  putPart(spec.id, spot);
+  return true;
+}
+/** "Change it" for one that was made with numbers. */
+function remake(act) {
+  const copies = new Set([...scene.parts.values()].filter((p) => p.of?.act === act).map((p) => p.of.copy));
+  openKit(numbersOf(act), { act, name: specOf(act).name, count: copies.size });
 }
 
 /** Recipes of own parts, for this page and for the modeler behind it. */
@@ -310,8 +361,7 @@ async function knowOthers() {
   for (const act of new Set(unknown.map((of) => of.act))) {
     const { copy, place, name } = unknown.filter((of) => of.act === act).sort((a, b) => a.name.length - b.name.length)[0]; // "Hip", not "Hip 2"
     const ids = allParts().filter((id) => scene.parts.get(id).of?.copy === copy);
-    const parts = ids.map((id) => ({ ...picture(id), id, name: scene.parts.get(id).name, on: scene.parts.get(id).on, was: scene.parts.get(id).of }));
-    const { spec } = makeActuator({ name, parts, place, shapes: await link.ask('pack', { parts: ids, place }) });
+    const { spec } = await link.ask('make', { parts: ids, name, place });
     await know([{ ...spec, id: act }], true);
   }
 }
@@ -817,7 +867,9 @@ function showBar() {
   const of = chosenActuator();
   if (of) {
     const spec = specOf(of.act);
-    return bar.show('group', [...(alone || parts.length === scene.parts.size ? ['focus', 'several', 'make-room', 'put-on'] : []), ...(spec ? [] : ['put-on', 'make-room']), ...(tapped ? [] : ['real-here']), ...(outputOf(parts) === null ? ['fits'] : [])]);
+    const numbers = Boolean(spec?.kit);
+    el('open-actuator').querySelector('span').textContent = numbers ? 'Open it' : 'Change it';
+    return bar.show('group', [...(numbers ? [] : ['remake']), ...(alone || parts.length === scene.parts.size ? ['focus', 'several', 'make-room', 'put-on'] : []), ...(spec ? [] : ['put-on', 'make-room']), ...(tapped ? [] : ['real-here']), ...(outputOf(parts) === null ? ['fits'] : [])]);
   }
   if (parts.length > 1) return bar.show('parts', realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']);
   const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on'] : scene.focus === null ? [] : ['focus'];
@@ -853,7 +905,18 @@ const realPanel = new RealPanel({
     choose(null);
     openTool(motorTool({ free: place(40), taken: takenNames() }));
   },
+  onKit(values) {
+    const { real } = picture(choice?.parts?.[0]) ?? {}; // a motor that is chosen is the one you mean
+    realPanel.show(false);
+    choose(null);
+    openKit({ ...(real && kitMotor(partOf(real)) && { motor: real }), ...values });
+  },
   onChange(id) {
+    if (numbersOf(id)) {
+      realPanel.show(false);
+      choose(null);
+      return remake(id);
+    }
     if (specOf(id)?.parts) {
       const [one] = allParts().filter((p) => scene.parts.get(p).of?.act === id);
       realPanel.show(false);
@@ -1031,13 +1094,14 @@ function setupButtons() {
     openTool(sizeTool(part, picture(part).real, picture(part).place));
   });
   button('make-room', () => openTool(roomTool([...choice.parts], chosenActuator() ? [chosenActuator().act] : choice.parts.map((id) => picture(id).real))));
+  button('remake', () => { const of = chosenActuator(); if (of) remake(of.act); });
   button('open-actuator', () => { if (chosenActuator()) openActuator(chosenActuator()); });
   button('save-actuator', () => {
     const open = allParts().filter((id) => scene.parts.get(id).was);
     const start = choice?.parts ?? (choice ? [choice.part] : open.length ? [open[0]] : allParts());
     const ids = belongsTo(scene.parts, start, scene.focus);
     choose(null);
-    openTool(saveTool({ ids, parts: scene.parts, joins: loadSettings().joins, taken: [...takenNames(), ...[...scene.parts.values()].map((p) => p.of?.name)], tell: () => { if (tool?.saves) panel.show(tool); } }));
+    openTool(saveTool({ ids, parts: scene.parts, look: (some) => link.ask('look', { parts: some, joins: loadSettings().joins }), taken: [...takenNames(), ...[...scene.parts.values()].map((p) => p.of?.name)], tell: () => { if (tool?.saves) panel.show(tool); } }));
     scene.showChoices([{ parts: ids }]);
   });
   button('add-blend', () => { choose(null); startDrawing(GROUND, null, 60, 'blend'); });

@@ -171,7 +171,7 @@ export function factsIn(made, motor, out) {
 
 /** "Carrier", or "Servo (shaft)": the biggest own part counts, else the last real one. */
 export function nameOf({ pieces }) {
-  const own = pieces.filter((p) => p.mesh).sort((a, b) => b.part.volume - a.part.volume)[0];
+  const own = pieces.find((p) => /^Output/.test(p.part.name)) ?? pieces.filter((p) => p.mesh).sort((a, b) => b.part.volume - a.part.volume)[0];
   const piece = own ?? pieces.find((p) => p.half === 'still') ?? pieces[0];
   return `${piece.name}${halfName(piece)}`;
 }

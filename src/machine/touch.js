@@ -14,7 +14,7 @@ const DEEP = 0.4;           // mm: further inside each other than this is a mist
 const MOST_POINTS = 400;    // kept per contact; more adds nothing
 
 const boxesNear = (a, b, by) => [0, 1, 2].every((i) => a.min[i] - by <= b.max[i] && b.min[i] - by <= a.max[i]);
-const inside = (box, p, by) => p.every((v, i) => v >= box.min[i] - by && v <= box.max[i] + by);
+const inside = ({ min, max }, p, by) => p[0] >= min[0] - by && p[0] <= max[0] + by && p[1] >= min[1] - by && p[1] <= max[1] + by && p[2] >= min[2] - by && p[2] <= max[2] + by;
 
 /** Points on a triangle, each with the area it stands for. */
 function onTriangle(corners, apart, use) {
@@ -117,42 +117,69 @@ function onSolid(solid, apart, near, wanted) {
   });
 }
 
-/** For a mesh: a quick way to ask how far its surface is from a point, up to about "reach". */
+/**
+ * For a mesh: a quick way to ask how far its surface is from a point. Further away than "reach" it
+ * only says: Infinity. Plain numbers instead of vectors here: this runs a million times for a gearbox.
+ */
 function surfaceOf({ vertices, triangles }, box, reach) {
   const size = Math.max(1, Math.hypot(...box.max.map((v, i) => v - box.min[i])) / 40);
+  const [least, most] = [box.min.map((v) => Math.floor((v - reach) / size)), box.max.map((v) => Math.floor((v + reach) / size))];
+  const [nx, ny] = [0, 1].map((i) => most[i] - least[i] + 1);
   const cells = new Map();
-  const key = (x, y, z) => `${x},${y},${z}`;
   const mesh = { vertices, triangles };
   for (let t = 0; t < triangles.length; t += 3) {
     const corners = cornersOf(mesh, t);
-    const [low, high] = [Math.min, Math.max].map((pick, m) => [0, 1, 2].map((i) => Math.floor((pick(...corners.map((c) => c[i])) + (m ? reach : -reach)) / size)));
-    const from = low.map((v, i) => Math.max(v, Math.floor((box.min[i] - reach) / size)));
-    const to = high.map((v, i) => Math.min(v, Math.floor((box.max[i] + reach) / size)));
-    for (let x = from[0]; x <= to[0]; x++) for (let y = from[1]; y <= to[1]; y++) for (let z = from[2]; z <= to[2]; z++) {
-      const k = key(x, y, z);
-      if (cells.has(k)) cells.get(k).push(corners); else cells.set(k, [corners]);
+    const [from, to] = [Math.min, Math.max].map((pick, m) => [0, 1, 2].map((i) => {
+      const cell = Math.floor((pick(corners[0][i], corners[1][i], corners[2][i]) + (m ? reach : -reach)) / size);
+      return (m ? Math.min(cell, most[i]) : Math.max(cell, least[i])) - least[i];
+    }));
+    if (from.some((v, i) => v > to[i])) continue;
+    const triangle = flatten(corners);
+    for (let z = from[2]; z <= to[2]; z++) for (let y = from[1]; y <= to[1]; y++) for (let x = from[0]; x <= to[0]; x++) {
+      const k = (z * ny + y) * nx + x;
+      const list = cells.get(k);
+      if (list) list.push(triangle); else cells.set(k, [triangle]);
     }
   }
-  return (p) => {
-    let best = Infinity;
-    for (const corners of cells.get(key(...p.map((v) => Math.floor(v / size)))) ?? []) best = Math.min(best, toTriangle(corners, p));
-    return best;
+  return ([px, py, pz]) => {
+    const [x, y, z] = [Math.floor(px / size) - least[0], Math.floor(py / size) - least[1], Math.floor(pz / size) - least[2]];
+    if (x < 0 || y < 0 || x >= nx || y >= ny) return Infinity;
+    let best = reach * reach;
+    let near = false;
+    for (const triangle of cells.get((z * ny + y) * nx + x) ?? []) {
+      const d = toTriangle(triangle, px, py, pz, best);
+      if (d < best) { best = d; near = true; }
+    }
+    return near ? Math.sqrt(best) : Infinity;
   };
 }
 
-function toTriangle([a, b, c], p) {
+/** Its three corners, then its direction (length 1, or 0 if it is only a line) and how far along that it lies. */
+function flatten([a, b, c]) {
   const n = cross(sub(b, a), sub(c, a));
-  const flat = length(n);
-  if (flat > 1e-12) {
-    const ap = sub(p, a);
-    const high = dot(ap, n) / flat;
-    if ([[a, b], [b, c], [c, a]].every(([s, e]) => dot(cross(sub(e, s), sub(p, s)), n) >= 0)) return Math.abs(high);
+  const long = length(n);
+  const out = long > 1e-12 ? n.map((v) => v / long) : [0, 0, 0];
+  return Float64Array.of(...a, ...b, ...c, ...out, dot(a, out));
+}
+
+/** How far, squared; or anything larger than "best" if it is further than that. */
+function toTriangle(t, x, y, z, best) {
+  const [nx, ny, nz] = [t[9], t[10], t[11]];
+  const flat = nx !== 0 || ny !== 0 || nz !== 0;
+  const high = x * nx + y * ny + z * nz - t[12];
+  if (flat && high * high >= best) return Infinity;
+  let inside = flat;
+  let least = Infinity;
+  for (let i = 0; i < 9; i += 3) {
+    const j = i === 6 ? 0 : i + 3;
+    const [dx, dy, dz] = [t[j] - t[i], t[j + 1] - t[i + 1], t[j + 2] - t[i + 2]];
+    const [qx, qy, qz] = [x - t[i], y - t[i + 1], z - t[i + 2]];
+    if (inside && (dy * qz - dz * qy) * nx + (dz * qx - dx * qz) * ny + (dx * qy - dy * qx) * nz < 0) inside = false;
+    const f = Math.min(1, Math.max(0, (qx * dx + qy * dy + qz * dz) / (dx * dx + dy * dy + dz * dz || 1)));
+    const [ex, ey, ez] = [qx - f * dx, qy - f * dy, qz - f * dz];
+    least = Math.min(least, ex * ex + ey * ey + ez * ez);
   }
-  return Math.min(...[[a, b], [b, c], [c, a]].map(([s, e]) => {
-    const d = sub(e, s);
-    const t = Math.min(1, Math.max(0, dot(sub(p, s), d) / (dot(d, d) || 1)));
-    return length(sub(p, add(s, d, t)));
-  }));
+  return inside ? high * high : least;
 }
 
 /** Points of the surface of one piece that lie close to the other: { p, area, d }. */

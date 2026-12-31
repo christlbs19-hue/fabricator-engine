@@ -37,7 +37,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
    Projects side by side, and six machines to start from (**built, waiting for my tablet check**)
-   Own actuators (`actuator-plan.md`): make and change motors, save what you built as an actuator (**built, waiting for my tablet check**), more is on its way
+   Own actuators (`actuator-plan.md`): make and change motors, save what you built as an actuator, make a gearbox or lift around a motor, ready-made ones (**built, waiting for my tablet check**)
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
 Build one milestone at a time. Show a short plan and wait for approval first.
@@ -170,6 +170,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **A saved actuator is all of its parts**, not one block: `part.of` = `{ act, copy, key, place, name }` keeps them together
   in the model, so the Machine page moves and loads each of them. Only “Change it” (`loosen`) makes them free, then they have
   `was`. “Save” (`group`) changes all others of the same `act`. Steps on one part of it are refused in `own()` in `modeler.js`.
+- **“Make an actuator”** (`kitTool.js`) keeps its numbers in the recipe as `kit`, so “Change it” can open them again;
+  the parts are built in the worker (`kit` in `modelWorker.js` → `actuatorKits.js`) in a model of their own, and the step
+  `remake` swaps all copies while the parts keep their ids. Opening the parts by hand and saving drops `kit`.
+- The screws of those housings are only holes and a note, not parts: they carry load as one piece with the plate
 - **Describing a real part is slow** (a ring gear: half a second), so `describeAt()` describes it once and moves that picture.
 - **Motor numbers must respect energy** (`wrongWith` in `ownMotor.js`): N·m per A can't be more than V per rad/s. Two
   servos in the library broke that; their currents are estimates now.

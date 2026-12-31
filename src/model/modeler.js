@@ -772,7 +772,8 @@ export class Modeler {
     const names = new Set(this.parts.map((p) => p.of?.name));
     const own = (of) => {
       if (!copies.has(of.copy)) {
-        const base = of.name.replace(/ \d+$/, '');
+        // "Knee", "Knee 2", "Knee 3"; but the 40 of "Lift 40" belongs to its name
+        const base = partOf(of.act)?.name === of.name ? of.name : of.name.replace(/ \d+$/, '');
         let name = base;
         for (let n = 2; names.has(name); n++) name = `${base} ${n}`;
         names.add(name);
@@ -889,18 +890,36 @@ export class Modeler {
       const { was: _, ...rest } = p;
       return { ...rest, of: { act: real, name, copy, key: keys[i], place, ...(room && { room }), ...(!i && card.joins && { joins: card.joins }) } };
     });
-    const others = follow === null ? [] : [...Map.groupBy(parts.filter((p) => p.of?.act === follow && p.of.copy !== copy), (p) => p.of.copy).values()];
+    if (follow !== null) parts = this.remade(parts, follow, card, copy);
+    return { parts, select: { parts: ids } };
+  }
+
+  /** All actuators "from" in the model become "real": other numbers in "Make an actuator". */
+  do_remake({ from, real }) {
+    const card = partOf(real);
+    if (!card?.made) throw new ModelError('This actuator isn’t in the library.');
+    const old = new Set(this.parts.filter((p) => p.of?.act === from).map((p) => p.of.copy));
+    if (!old.size) throw new ModelError('This actuator isn’t in the model.');
+    const parts = this.remade(this.parts, from, card);
+    const [first] = old;
+    return { parts, select: { parts: parts.filter((p) => p.of?.copy === first).map((p) => p.id) } };
+  }
+
+  /** The parts, with every copy of the actuator "from" built like this card says. except: the copy that already is. */
+  remade(all, from, card, except = null) {
+    let parts = all;
+    const others = [...Map.groupBy(parts.filter((p) => p.of?.act === from && p.of.copy !== except), (p) => p.of.copy).values()];
     for (const old of others) {
       const { of } = old[0];
       const inside = old.map((p) => p.id);
       const host = old.find((p) => p.on !== undefined && !inside.includes(p.on))?.on;
-      const made = this.built(card, of.place, host, { ids: new Map(old.map((p) => [p.of.key, p.id])), copy: of.copy, name: of.name, room: of.room });
+      const made = this.built(card, of.place, host, { ids: new Map(old.map((p) => [p.of.key, p.id])), copy: of.copy, name: renamed(of.name, partOf(from)?.name, card.name), room: of.room });
       const now = new Set(made.map((p) => p.id));
       const [first] = inside;
       parts = parts.flatMap((p) => (p.id === first ? made : inside.includes(p.id) ? []
         : [inside.includes(p.on) && !now.has(p.on) ? { ...p, on: made[0].id } : p])); // what sat on a part that is gone
     }
-    return { parts, select: { parts: ids } };
+    return parts;
   }
 
   /** Its parts can be changed one by one again. */
@@ -1197,3 +1216,6 @@ export function linesCross(points) {
   }
   return false;
 }
+
+/** "Knee 2" → "Elbow 2" if "Knee" becomes "Elbow". A name of its own stays. */
+const renamed = (name, from, to) => (from && name.startsWith(from) && /^( \d+)?$/.test(name.slice(from.length)) ? to + name.slice(from.length) : name);

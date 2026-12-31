@@ -3,8 +3,12 @@
 
 import { loadCad } from '../cad/loadCad.js';
 import { Modeler, ModelError } from './modeler.js';
+import { Builder } from './builder.js';
+import { buildKit } from './actuatorKits.js';
+import { HERE } from '../library/place.js';
 import { nameOf } from './stepNames.js';
 import { learn } from '../library/own.js';
+import { factsAbout, lookInside, makeActuator, middleOf } from './makeActuator.js';
 
 const ready = loadCad().then((cad) => new Modeler(cad));
 let onScreen = new Map(); // part id → the shape the page already has
@@ -26,6 +30,10 @@ function news(modeler, select) {
   return { parts, select, undo: last(modeler.past), redo: last(modeler.future) };
 }
 
+/** What makeActuator.js wants to know about parts. */
+const listOf = (m, ids = m.parts.map((p) => p.id)) => m.parts.filter((p) => ids.includes(p.id))
+  .map((p) => ({ ...m.describe(p), id: p.id, name: p.name, on: p.on, room: p.room, was: p.was ?? p.of }));
+
 const ANSWERS = {
   commit(m, { step, id }) {
     const select = m.commit(step);
@@ -44,8 +52,30 @@ const ANSWERS = {
   redo(m) { m.redo(); return news(m, null); },
   measure: (m, { a, b }) => m.measure(a, b),
   save: (m) => m.save(),
-  pack: (m, { parts, place }) => m.pack(parts, place),
   learn(m, { own }) { learn(own); },
+  /** "Make an actuator": built apart from the model. own: recipes it needs. */
+  kit(m, { values, own }) {
+    learn(own);
+    const apart = new Modeler(m.cad);
+    const made = buildKit(new Builder(apart), values);
+    const parts = listOf(apart);
+    const found = lookInside(parts);
+    const { spec } = makeActuator({ name: 'My actuator', parts, shapes: apart.pack(parts.map((p) => p.id), HERE), place: HERE, kit: values, found });
+    learn([spec]);
+    return { spec, facts: factsAbout(found), notes: made.notes };
+  },
+  /** "Save as actuator": what these parts can do together. That takes a moment, so it is done here. */
+  look(m, { parts, joins }) {
+    const { outputs, stuck, motors, notes, ...found } = lookInside(listOf(m, parts), joins);
+    return { outputs: outputs.map((o, i) => ({ name: o.name, facts: factsAbout({ ...found, outputs, motors, notes }, i) })), stuck: stuck.length > 0, motors: motors.length, notes };
+  },
+  /** The recipe of an actuator from these parts. place: where its middle is, if it was one before. */
+  make(m, { parts: ids, joins, name, chosen, picture, place }) {
+    const parts = listOf(m, ids);
+    const middle = place ?? middleOf(parts);
+    const made = makeActuator({ name, parts, shapes: m.pack(ids, middle), place: middle, joins, chosen, picture });
+    return { ...made, place: middle };
+  },
   load(m, { text }) { m.load(text); m.past = []; return news(m, null); },
   async open(m, { file }) { await m.openSTEP(file); return news(m, null); },
   stl: (m, { parts }) => m.exportSTL(parts),

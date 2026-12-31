@@ -23,6 +23,7 @@ const GOALS = [
   { title: 'Blend one shape into another', words: 'blend loft adapter funnel transition square to round', button: 'add-blend' },
   { title: 'Draw a new part', words: 'draw sketch new part plate outline shape extrude flat', button: 'add-drawing' },
   { title: 'Add a real part: servo, motor, screw…', words: 'real part library servo motor wheel screw bolt nut bearing gear sensor battery pico arduino board electronics component buy shaft spring switch camera', button: 'add-real' },
+  { title: 'Make a gearbox, joint or lift', words: 'actuator gearbox planetary gear reducer stronger slower joint hip shoulder lift linear screw push pull slide ready made create', button: 'add-real', then: 'Press “Make an actuator” at the top, or start from a ready-made one.' },
   { title: 'Make my own motor or actuator', words: 'own custom motor actuator servo stepper cylinder bldc brushless kv torque create new design numbers datasheet', button: 'add-real', then: 'Press “Make a motor” at the top of the list.' },
   { title: 'Save what I built as an actuator', words: 'save actuator own custom group keep together library reuse module joint gearbox block component', button: 'save-actuator', needs: 'part', then: 'The orange parts belong to it. Tap a part to add it or to leave it out.' },
   { title: 'Change a motor or servo', words: 'edit change motor servo actuator stronger faster torque speed voltage numbers modify gearbox', button: 'change-motor', needs: 'motor', then: 'Type the numbers.' },
