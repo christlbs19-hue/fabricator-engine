@@ -37,7 +37,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
    Projects side by side, and six machines to start from (**built, waiting for my tablet check**)
-   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**being built: parts, force and circuit are done**)
+   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**being built: parts, force, circuit and comparing are done**)
    Own actuators (`actuator-plan.md`): make and change motors, save what you built as an actuator, make a gearbox or lift around a motor, ready-made ones (**built, waiting for my tablet check**)
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
@@ -209,6 +209,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Coils in a circuit:** the circuit gives a coil its current, the machine gives back the voltage that moving magnets make in it.
   Every coil gets an H-bridge of its own, so one circuit serves iron and magnets; only the program differs. With coils the circuit is
   calculated in finer steps, so PWM of 20,000 per second is real there. On the Circuit page it is shown slower, and only the mean heats.
+- **Comparing drives** (`measure.js`) runs a private copy of the machine until it repeats itself, so your own one is never touched.
+  All jobs are generators that do a little per picture. “As good” means within 3%; of those the fastest and coolest wins.
 - **What slides** (`glide.js`): a magnet or iron in a hole at least 0.1 mm wider. Its stops are limits of the joint, not collisions.
 - **The pages always work on one open machine;** a project is a kept copy (`src/projects/projects.js`). WHY: no page had
   to change how it saves. A tab that shows an old project never saves, and loads again (`belongs`, `whenAnother`).

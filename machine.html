@@ -79,6 +79,31 @@
             </ul>
             <p class="note">The forces are good estimates, within about 10% where they could be checked. Iron is the least exact, above all when parts almost touch. How hard things bounce is a guess. Left out: currents inside the metal, and iron that stays magnetic. Shafts, screws and other library parts don’t feel magnets here.</p>
           </section>
+          <section id="bench" hidden>
+            <h2>Measure and compare</h2>
+            <p class="note" id="bench-note">Tries your drive out on the side, in a second or two: how far, how strong, how warm. What you measured stays here, also after you changed something on the Model page.</p>
+            <button id="measure" class="primary" data-icon="ruler">Measure this one</button>
+            <button id="measure-twin" data-icon="magnet"><span id="twin-name"></span></button>
+            <h3>Find the best rhythm</h3>
+            <div id="goal" class="choice" role="radiogroup" aria-label="What is best"></div>
+            <p class="note" id="goal-about"></p>
+            <button id="search" data-icon="tune">Try many rhythms</button>
+            <div id="bench-busy" class="stack" hidden><span id="bench-doing" class="note"></span><div class="bar"><i id="bench-bar"></i></div><button id="bench-stop">Stop</button></div>
+            <p class="status" id="bench-said" role="status" hidden></p>
+            <div id="versions"></div>
+            <figure id="round" hidden>
+              <figcaption>Where the piece is, during one round</figcaption>
+              <p id="round-values"></p>
+              <svg id="round-picture" role="img"></svg>
+            </figure>
+            <button id="see-graphs" aria-pressed="false" data-icon="graph">Graphs while it runs</button>
+            <div id="graphs" class="stack" hidden>
+              <h3>Where it is</h3><canvas id="graph-place" class="graph"></canvas>
+              <h3>Force on it</h3><canvas id="graph-force" class="graph"></canvas>
+              <h3>Current in the coils</h3><canvas id="graph-amps" class="graph"></canvas>
+              <ul class="legend-lines" id="graph-coils"></ul>
+            </div>
+          </section>
           <button id="give-program" class="primary" data-icon="circuit" hidden>Let a program drive it</button>
           <p class="note" id="no-motors" hidden>Nothing drives this machine yet. Add a servo, a motor or coils on the <a href="./model.html">Model page</a>, under “Real part”.</p>
           <p class="note">Drag the machine with a finger to pull at it. Drag next to it to look around. Nothing here is animated: if a motor is too weak, it doesn’t move.</p>

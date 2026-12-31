@@ -67,6 +67,7 @@ export class MagnetPanel {
     if (coils.length) {
       const cool = Math.min(...coils.map(({ coil: { spec } }) => spec.mostAmps * spec.ohms));
       el('rhythm-volts').max = Math.min(24, Math.max(3, Math.ceil(6 * cool), Math.ceil(this.rhythm.volts))); // enough to cook them, but not much further
+      el('rhythm-how').replaceChildren();
       fillChoice(el('rhythm-how'), 'rhythm-choice', Object.entries(RHYTHMS), this.rhythm.how, (v) => { this.rhythm.how = v; this.changed(); });
       this.write();
     }

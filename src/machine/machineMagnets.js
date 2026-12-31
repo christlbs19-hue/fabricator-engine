@@ -44,6 +44,7 @@ export class MachineMagnets {
     if (this.coils.length && !settings.rhythm) settings.rhythm = Rhythm.fresh(this);
     this.rhythm = this.coils.length ? new Rhythm(this, settings.rhythm) : null;
     this.beat = new Beat(settings.rhythm?.speed ?? 0);
+    this.watch = null; // called after every step, for graphs
   }
 
   /** Rounds per second of the coils now. 0: there is no rhythm. */
@@ -137,5 +138,6 @@ export class MachineMagnets {
       const along = f[0] * thing.axis[0] + f[1] * thing.axis[1] + f[2] * thing.axis[2];
       model.dof_frictionloss[dof] = RUBS * Math.sqrt(Math.max(0, f[0] ** 2 + f[1] ** 2 + f[2] ** 2 - along ** 2)) + 1e-7;
     }
+    this.watch?.();
   }
 }

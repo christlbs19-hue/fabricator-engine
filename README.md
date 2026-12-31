@@ -123,6 +123,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/machine/magnets.js`, `magnetField.js` | How coils, magnets and iron pull and push each other, and the voltage that movement makes in a coil |
 | `src/machine/machineMagnets.js`, `glide.js` | The same inside a machine: which piece slides, and its forces in the physics engine |
 | `src/machine/rhythm.js`, `magnetPanel.js` | When each coil is on, and the sliders for it |
+| `src/machine/measure.js`, `benchPanel.js` | Tries a magnet drive out on the side: versions next to each other, the best rhythm, graphs |
 | `src/library/threads.js` | Threaded rod and nut: how hard to turn, how much is lost |
 | `src/library/fits.js` | What goes on the shaft of a motor (“What fits”) |
 | `src/library/solids.js`, `fitShape.js` | The simple exact shape of a part, and making room for it |

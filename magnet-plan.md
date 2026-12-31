@@ -38,9 +38,9 @@ what is simplified is written down.
 
 ## 4. Compare
 
-- [ ] Graphs of place, force and current
-- [ ] Two versions side by side: force, distance, speed, current, heat
-- [ ] Find the best rhythm
+- [x] Graphs of place, force and current
+- [x] Two versions side by side: force, distance, speed, current, heat
+- [x] Find the best rhythm
 
 ## 5. Useful motion
 

@@ -7,23 +7,12 @@ import { makeCircuit } from '../src/machine/makeCircuit.js';
 import { levelsAt } from '../src/machine/rhythm.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
 import { circuit } from './circuitHelp.js';
-import { Builder, runMachine } from './machineHelp.js';
+import { abc, Builder, runMachine } from './machineHelp.js';
 
 const mj = await loadMujoco();
 const up = (z, x = 0) => ({ at: [x, 0, z], x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] });
 const down = (z) => ({ at: [0, 0, z], x: [1, 0, 0], y: [0, -1, 0], z: [0, 0, -1] });
 
-/** The user's drive: coil A below, coil B above, both with their first wire outside, and C in a tube between them. */
-function abc({ middle = 'magnet-4x4x0x42x0', coil = 'coil-3.6x6x200x0.1x0', gap = 2, start = gap, bore = 4.4 } = {}) {
-  const b = new Builder();
-  const long = Number(middle.split('x')[1]) + 2 * gap;
-  b.plate(30, 20, 3);
-  const A = b.real(coil, up(3));
-  const tube = b.round(8, long, [0, 0, 9], undefined, [[0, 0, bore]]);
-  const B = b.real(coil, down(9 + long + 6));
-  const C = b.real(middle, up(9 + start));
-  return { b, A, B, C, tube };
-}
 const run = ({ b }, settings = {}) => new MachineSim(mj, b.record(), { stand: 'table', ...settings });
 const jointsOf = (sim) => sim.assembled.joints.filter((j) => j.glides);
 

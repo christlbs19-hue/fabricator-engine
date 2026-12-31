@@ -6,9 +6,10 @@ const NAME = 'fabricator-machine';
  * circuit: the name of a circuit of the Circuit page, or null. links: { its part: part of the machine }.
  * tip: what to try with a machine that came with the page, until it is read.
  * byHand: the sliders drive, not the circuit. finger: how strong yours is in N, 0 is gentle.
+ * measured: versions of a magnet drive to compare (benchPanel.js).
  * rhythm: when the coils of a magnet drive are on (rhythm.js). slow: 'follow', 10 or 1, how slowly time goes there.
  */
-const empty = () => ({ joins: {}, noBelts: {}, stand: 'auto', materials: {}, things: [], slope: 0, grip: 1, circuit: null, links: {}, rhythm: null, slow: 'follow', byHand: false, finger: 0 });
+const empty = () => ({ joins: {}, noBelts: {}, stand: 'auto', materials: {}, things: [], slope: 0, grip: 1, circuit: null, links: {}, rhythm: null, slow: 'follow', measured: [], byHand: false, finger: 0 });
 
 export function loadSettings() {
   try {

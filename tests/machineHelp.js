@@ -179,3 +179,16 @@ export function lift({ motor = 'stepper-17', lead = 8, long = 150, guides = [-35
   const slides = guides.map((x) => b.on('bearing-lm8uu', { point: [x, 0, z], normal: [0, 0, 1] }, 'On a rod', { distance: -17 }));
   return { b, base, motor: m, coupling, rod, rails, platform, nut, slides };
 }
+
+/** The user's drive: coil A below, coil B above, both with their first wire outside, and C in a tube between them. */
+export function abc({ middle = 'magnet-4x4x0x42x0', coil = 'coil-3.6x6x200x0.1x0', gap = 2, start = gap, bore = 4.4 } = {}) {
+  const b = new Builder();
+  const [up, down] = [1, -1].map((s) => (z) => ({ at: [0, 0, z], x: [1, 0, 0], y: [0, s, 0], z: [0, 0, s] }));
+  const long = Number(middle.split('x')[1]) + 2 * gap;
+  b.plate(30, 20, 3);
+  const A = b.real(coil, up(3));
+  const tube = b.round(8, long, [0, 0, 9], undefined, [[0, 0, bore]]);
+  const B = b.real(coil, down(9 + long + 6));
+  const C = b.real(middle, up(9 + start));
+  return { b, A, B, C, tube };
+}

@@ -1,4 +1,4 @@
-// scope.js — the graph of voltages over time, like an oscilloscope.
+// scope.js — a graph over time, like an oscilloscope: voltages of a circuit, or how a magnet moves.
 //
 // WHY it keeps the lowest and highest value of each column: the simulator takes many more steps
 // than there are pixels, and a short spike must not disappear between two of them.
@@ -11,7 +11,9 @@ const GRID = '#2c333d';
 const TEXT = '#9aa5b3';
 
 export class Scope {
-  constructor(canvas) {
+  /** unit: of all lines. least: the picture is at least so high. */
+  constructor(canvas, { unit = 'V', least = 1 } = {}) {
+    Object.assign(this, { unit, least });
     this.canvas = canvas;
     this.pen = canvas.getContext('2d');
     this.probes = []; // pin names
@@ -62,11 +64,11 @@ export class Scope {
     if (canvas.height !== Math.round(h * sharp)) canvas.height = Math.round(h * sharp);
     pen.setTransform(sharp, 0, 0, sharp, 0, 0);
     pen.clearRect(0, 0, w, h);
-    const [left, right, top, bottom] = [46, w - 8, 10, h - 20];
+    const [left, right, top, bottom] = [56, w - 8, 10, h - 20];
 
     const all = this.data.flatMap((d) => [...d.values()]);
     const low = Math.min(0, ...all.map((c) => c.low));
-    const high = Math.max(1, ...all.map((c) => c.high));
+    const high = Math.max(this.least, ...all.map((c) => c.high));
     const rough = (high - low) / 3;
     const ten = 10 ** Math.floor(Math.log10(rough));
     const step = [1, 2, 5, 10].map((s) => s * ten).find((s) => s >= rough * 0.999);
@@ -85,7 +87,7 @@ export class Scope {
       pen.stroke();
       pen.fillStyle = TEXT;
       pen.textAlign = 'right';
-      pen.fillText(write(Math.abs(v) < step / 100 ? 0 : v, 'V', 3), left - 6, y(v));
+      pen.fillText(write(Math.abs(v) < step / 100 ? 0 : v, this.unit, 3), left - 6, y(v));
     }
     pen.textBaseline = 'alphabetic';
     pen.fillText('now', right, h - 5);
@@ -132,7 +134,7 @@ export class Scope {
       pen.fillStyle = LINES[i];
       pen.fillRect(boxX + 6, top + 10 + k * 18, 8, 3);
       pen.fillStyle = '#eceff3';
-      pen.fillText(write(value, 'V'), boxX + 20, top + 12 + k * 18);
+      pen.fillText(write(value, this.unit), boxX + 20, top + 12 + k * 18);
     });
   }
 }

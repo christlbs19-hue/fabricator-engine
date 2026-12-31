@@ -10,6 +10,7 @@ import { putIcons, svgOf } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
 import { writeSteady } from '../ui/steady.js';
 import { setupTabs } from '../ui/tabs.js';
+import { BenchPanel } from './benchPanel.js';
 import { JointPanel } from './jointPanel.js';
 import { LoadPanel, share as shown } from './loadPanel.js';
 import { MachineScene } from './machineScene.js';
@@ -39,6 +40,8 @@ let names = new Map(); // part id → a name that no other part has
 let playing = true;
 let motors = null;
 let magnets = null;
+let bench = null;
+let measuring = false; // the machine stands still while a copy of it is tried out
 let joints = null;
 let world = null;
 let program = null;
@@ -82,6 +85,7 @@ function build(record) {
   if (!same) scene.look();
   motors.show(sim.drives);
   magnets.show(sim, names);
+  bench.show(sim, names);
   joints.show(sim.assembled, settings.joins, names);
   scene.showJoint(joints.chosen);
   wheels = wheelsOf(sim);
@@ -191,6 +195,10 @@ function setPlaying(yes) {
 function setup() {
   motors = new MotorPanel(el('motors'), { onUse: () => setPlaying(true) });
   magnets = new MagnetPanel({ settings, save: saveSettings, scene, onUse: () => setPlaying(true) });
+  bench = new BenchPanel({
+    settings, save: saveSettings, mujoco: () => mujoco, pause: (yes) => { measuring = yes; },
+    used: () => { magnets.write(); setPlaying(true); },
+  });
   joints = new JointPanel({
     onChoose: (joint) => scene.showJoint(joint),
     onChange: (id, setting) => {
@@ -308,10 +316,11 @@ function run() {
     if (!sim) { last = now; return; }
     load.live(now);
     if (scene.dirty) scene.draw();
+    bench.draw();
     if (busy) return; // the program still calculates
     const gone = Math.min((now - last) / 1000, MOST_BEHIND);
     last = now;
-    if (!playing) { owed = 0; return; }
+    if (!playing || measuring) { owed = 0; return; }
     owed += gone / slow();
     const chunk = sim.magnets ? CHUNK / 10 : CHUNK;
     const steps = Math.floor(owed / chunk);

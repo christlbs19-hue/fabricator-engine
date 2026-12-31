@@ -15,6 +15,7 @@ export const ICONS = {
   spin: '<path d="M12 2v3M12 8v3M12 14v3M12 20v2M7 6.5C4.5 7.5 3 9 3 11c0 2.8 4 5 9 5s9-2.2 9-5c0-2-1.5-3.5-4-4.5M20.5 5L17 6.5l1.5 3.5"/>',
   path: '<path d="M6.5 18c7 0 3.5-12 10.5-12"/><circle cx="4.5" cy="18" r="2"/><path d="M17 3v6"/>',
   blend: '<path d="M9 4h6l4 14c0 1.7-3.1 3-7 3s-7-1.3-7-3zM5 18c0-1.7 3.1-3 7-3s7 1.3 7 3"/>',
+  graph: '<path d="M4 4v16h16M7 15l4-6 4 4 5-7"/>',
   ruler: '<path d="M3 16L16 3l5 5L8 21zM7.5 11.5l2 2M10.5 8.5l2 2M13.5 5.5l2 2"/>',
   strength: '<path d="M3 16c6 4.5 12 4.5 18 0M12 3v10M8 9.5l4 4 4-4"/>',
   hollow: '<path d="M4 5v15h16V5h-4v11H8V5z"/>',
