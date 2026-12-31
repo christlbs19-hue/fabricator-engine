@@ -5,6 +5,7 @@
 
 import { gearOutline, pulleyOutline, rackOutline, ringOutline } from './gears.js';
 import { ball, block, box, prism, ring, rod, upright } from './solids.js';
+import { windingOf } from './springs.js';
 import { staysPut, threadOf } from './threads.js';
 
 const UP = [0, 0, 1];
@@ -84,13 +85,26 @@ export const MECHANICS = [
 
 /** Ball bearings: hole, outside, width in mm; what they carry in N: turning (C) and standing still (C0). */
 export const BEARINGS = {
-  623: { d: 3, D: 10, B: 4, dynamic: 540, static: 180, mass: 1.5, sure: true },
+  681: { d: 1, D: 3, B: 1, dynamic: 88, static: 23, mass: 0.03, sure: true, drag: 2e-6 },
+  682: { d: 2, D: 5, B: 1.5, dynamic: 186, static: 50, mass: 0.12, sure: true, drag: 5e-6 },
+  623: { d: 3, D: 10, B: 4, dynamic: 540, static: 180, mass: 1.5, sure: true, drag: 3e-5 },
   624: { d: 4, D: 13, B: 5, dynamic: 806, static: 280, mass: 3.1 },
   625: { d: 5, D: 16, B: 5, dynamic: 1140, static: 380, mass: 5, sure: true },
   608: { d: 8, D: 22, B: 7, dynamic: 3450, static: 1370, mass: 12, sure: true },
   6800: { d: 10, D: 19, B: 5, dynamic: 1720, static: 830, mass: 5.5 },
   6803: { d: 17, D: 26, B: 5, dynamic: 2890, static: 1570, mass: 8, sure: true },
 };
+
+/** One-way roller clutches: outside, width in mm; torque: what they hold in N·m; drag: how hard they turn the free way. */
+const ONEWAYS = {
+  3: { name: 'HF0306', D: 6.5, B: 6, torque: 0.18, drag: 5e-4 },
+  4: { name: 'HF0406', D: 8, B: 6, torque: 0.34, drag: 7e-4 },
+  6: { name: 'HF0612', D: 10, B: 12, torque: 1.76, drag: 2e-3 },
+  8: { name: 'HF0812', D: 12, B: 12, torque: 3.15, drag: 3e-3 },
+};
+const ONLY = 'The shaft in it only turns to the left (against the clock), seen from its marked side. The other way it holds.';
+/** Three orange dots on the side from which "to the left" is meant. */
+const MARK = (inner, outer, high) => [0, 120, 240].map((w) => upright(((inner + outer) / 4) * Math.cos((w * Math.PI) / 180), ((inner + outer) / 4) * Math.sin((w * Math.PI) / 180), high - 0.1, (outer - inner) * 0.35, 0.12, { color: '#f0913a' }));
 
 /**
  * Metric screws and nuts (ISO 4762, 4032). head: its diameter; key: across the flats of the nut.
@@ -149,20 +163,20 @@ export const SIZED = {
     return {
       group: 'bearings', name: `Ball bearing ${type}`, words: 'ball bearing turn axle shaft skate', about: `For a shaft of ${b.d} mm. ${b.D} mm outside, ${b.B} mm wide.`,
       solid: [upright(0, 0, 0, b.D, b.B, { bore: outer, color: STEEL }), upright(0, 0, 0.4, outer, b.B - 0.8, { bore: (inner + outer) / 2, color: '#2b2f36' })],
-      moves: { solid: [upright(0, 0, 0, inner, b.B, { bore: b.d, color: '#d6dade' }), upright(0, 0, 0.4, (inner + outer) / 2, b.B - 0.8, { bore: inner, color: '#2b2f36' })], at: [0, 0, 0], axis: UP, free: true },
+      moves: { solid: [upright(0, 0, 0, inner, b.B, { bore: b.d, color: '#d6dade' }), upright(0, 0, 0.4, (inner + outer) / 2, b.B - 0.8, { bore: inner, color: '#2b2f36' })], at: [0, 0, 0], axis: UP, free: true, ...(b.drag && { drag: b.drag }) },
       holes: [], bores: [{ at: [0, 0, b.B], dir: UP, d: b.d, length: b.B }], mass: b.mass, puts: [{ name: 'In a hole', kind: 'axis', at: [0, 0, 0], dir: DOWN, into: true }, { name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.3 }],
       bearing: { static: b.static, dynamic: b.dynamic }, ...(!b.sure && { unsure: 'What it carries is a typical value.' }),
     };
   },
   shaft(d, length) {
-    if (!between(d, 2, 20) || !between(length, 5, 500)) return null;
+    if (!between(d, 0.5, 20) || !between(length, 1, 500)) return null;
     return {
       group: 'gears', name: `Steel shaft ${d} × ${length} mm`, words: 'shaft rod axle steel round pin', about: 'A straight steel rod: an axle, or a guide for a sliding bearing.', solid: [upright(0, 0, 0, d, length, { color: STEEL })], holes: [],
       mass: steel((Math.PI / 4) * d * d * length), puts: [{ name: 'In a hole', kind: 'axis', at: [0, 0, 0], dir: DOWN, into: true, slides: true }, { name: 'Standing', at: [0, 0, 0], dir: DOWN }, { name: 'Lying', at: [0, -d / 2, length / 2], dir: [0, -1, 0] }], shaft: { d },
     };
   },
   gear(teeth, size, width, bore) {
-    if (!Number.isInteger(teeth) || !between(teeth, 8, 120) || !between(size, 0.4, 5) || !between(width, 1, 60) || !between(bore, 0, teeth * size - 3.5 * size)) return null;
+    if (!Number.isInteger(teeth) || !between(teeth, 8, 120) || !between(size, 0.2, 5) || !between(width, 0.5, 60) || !between(bore, 0, teeth * size - 3.5 * size)) return null;
     return {
       group: 'gears', name: `Gear, ${teeth} teeth`, words: 'gear wheel teeth cog spur transmission printed', about: `Size (module) ${size}, ${width} mm wide. Gears only fit together if their size is the same. ${PRINTED}`, print: true,
       solid: [prism(gearOutline(teeth, size), 0, width, { bore, color: '#d9a441' })], holes: [], bores: bore ? [{ at: [0, 0, 0], dir: DOWN, d: bore, length: width }] : [],
@@ -170,7 +184,7 @@ export const SIZED = {
     };
   },
   rack(teeth, size, width) {
-    if (!Number.isInteger(teeth) || !between(teeth, 3, 100) || !between(size, 0.4, 5) || !between(width, 1, 60)) return null;
+    if (!Number.isInteger(teeth) || !between(teeth, 3, 100) || !between(size, 0.2, 5) || !between(width, 0.5, 60)) return null;
     const back = 2 * size + 1;
     return {
       group: 'gears', name: `Rack, ${teeth} teeth`, words: 'rack teeth straight gear linear printed', about: `A straight gear: turns turning into sliding. Size (module) ${size}. ${PRINTED}`, print: true,
@@ -179,7 +193,7 @@ export const SIZED = {
   },
   ring(teeth, size, width, outside) {
     const room = (teeth + 2.5) * size; // the deepest place between its teeth
-    if (!Number.isInteger(teeth) || !between(teeth, 24, 200) || !between(size, 0.4, 5) || !between(width, 1, 60) || !between(outside, room + 2, room + 200)) return null;
+    if (!Number.isInteger(teeth) || !between(teeth, 24, 200) || !between(size, 0.2, 5) || !between(width, 0.5, 60) || !between(outside, room + 2, room + 200)) return null;
     const wall = (outside - room) / 2;
     const r = (outside + room) / 4;
     return {
@@ -225,13 +239,46 @@ export const SIZED = {
       puts: [...(bore ? [{ name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.5 }] : []), { name: 'Flat', at: [0, 0, 0], dir: DOWN }], pulley: { d, teeth, from: 1.2, width },
     };
   },
-  spring(d, length, strength) {
-    if (!between(d, 4, 40) || !between(length, 8, 120) || !between(strength, 0.05, 20)) return null;
-    const wire = Math.max(0.6, d * 0.12);
+  /** length: as it is built in; pressed: so much shorter than it would like to be. */
+  spring(d, length, strength, pressed = 0) {
+    if (!between(d, 1.5, 40) || !between(length, 1.5, 120) || !between(strength, 0.001, 20) || !between(pressed, 0, 3 * length)) return null;
+    const free = length + pressed;
+    const { wire, turns, solid, sure } = windingOf(d, free, strength);
+    const low = Math.min(solid, 0.9 * length);
     return {
-      group: 'bearings', name: `Spring ${d} × ${length} mm`, words: 'spring coil push compress shock suspension', about: `Pushes back with ${strength} N for every millimetre you press it.`,
-      solid: [upright(0, 0, 0, d, length / 2, { bore: d - 2 * wire, color: '#8d96a3' })], moves: { solid: [upright(0, 0, length / 2, d, length / 2, { bore: d - 2 * wire, color: '#a7b0bc' })], at: [0, 0, length], axis: UP, slides: [-0.6 * length, 0], spring: strength },
-      holes: [], mass: steel(Math.PI * d * 6 * (Math.PI / 4) * wire ** 2), puts: [{ name: 'Standing', at: [0, 0, 0], dir: DOWN }], unsure: 'Drawn as a tube. It can only be pressed straight.',
+      group: 'bearings', name: `Spring ${d} × ${length} mm`, words: 'spring coil push compress shock suspension vibration bounce',
+      about: `Pushes back with ${strength} N for every millimetre. ${sure ? `Steel wire of ${wire} mm, ${turns.toFixed(1)} turns that bend.` : 'Hard to make in this size: take another strength, length or diameter.'}${pressed ? ` It is ${pressed} mm shorter than when it is free, so it already pushes with ${Number((pressed * strength).toPrecision(2))} N.` : ''}`,
+      solid: [upright(0, 0, 0, d, length / 2, { bore: d - 2 * wire, color: '#8d96a3' })], moves: { solid: [upright(0, 0, length / 2, d, length / 2, { bore: d - 2 * wire, color: '#a7b0bc' })], at: [0, 0, length], axis: UP, slides: [low - length, pressed], spring: strength },
+      holes: [], mass: steel(Math.PI * (d - wire) * (turns + 1.5) * (Math.PI / 4) * wire ** 2), puts: [{ name: 'Standing', at: [0, 0, 0], dir: DOWN }], spring: { d, wire, turns, strength, length, free, solid: low },
+      unsure: 'It is held at both ends, so it can pull too. It can’t bend sideways, and magnets don’t pull at it.',
+    };
+  },
+  oneway(d) {
+    const c = ONEWAYS[d];
+    if (!c) return null;
+    const mid = (d + c.D) / 2;
+    return {
+      group: 'bearings', name: `One-way bearing for ${d} mm`, words: 'one way clutch bearing freewheel roller hf ratchet turn only steps', about: `Type ${c.name}, ${c.D} mm outside, ${c.B} mm wide. ${ONLY} It is pressed in, and wants a normal bearing next to it.`,
+      solid: [upright(0, 0, 0, c.D, c.B, { bore: mid, color: STEEL }), ...MARK(mid, c.D, c.B)],
+      moves: { solid: [upright(0, 0, 0, mid, c.B, { bore: d, color: '#2b2f36' })], at: [0, 0, 0], axis: UP, free: true, drag: c.drag, oneway: { step: 0 } },
+      holes: [], bores: [{ at: [0, 0, c.B], dir: UP, d, length: c.B }], mass: steel((Math.PI / 4) * (c.D ** 2 - d ** 2) * c.B) * 0.7,
+      puts: [{ name: 'In a hole', kind: 'axis', at: [0, 0, 0], dir: DOWN, into: true }, { name: 'In a hole, other way round', kind: 'axis', at: [0, 0, c.B], dir: UP, into: true }, { name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.3 }],
+      oneway: { holds: c.torque }, unsure: 'How much it can hold and how hard it turns are typical values.',
+    };
+  },
+  ratchet(D, d, teeth, width) {
+    if (!between(D, 4, 100) || !between(d, 0.5, D * 0.4) || !Number.isInteger(teeth) || !between(teeth, 6, 120) || !between(width, 0.5, 30)) return null;
+    const [hub, seat] = [0.62 * D, 0.8 * D];
+    const deep = Math.min(0.06 * D, (1.2 * hub) / teeth);
+    // Teeth like a saw: steep on one side
+    const outline = Array.from({ length: teeth }, (_, i) => [[(i / teeth), hub / 2 - deep], [((i + 0.97) / teeth), hub / 2]]).flat().map(([t, r]) => [r * Math.cos(-2 * Math.PI * t), r * Math.sin(-2 * Math.PI * t)]).reverse();
+    const pawl = (way) => { const [c, s] = [Math.cos(way), Math.sin(way)]; return prism([[hub / 2 - deep + 0.05, -0.02 * D], [seat / 2 + 0.02 * D, 0.14 * D], [seat / 2 + 0.02 * D, 0.2 * D], [hub / 2 - deep + 0.05, 0.03 * D]].map(([x, y]) => [x * c - y * s, x * s + y * c]), 0, width, { color: '#d9a441' }); };
+    return {
+      group: 'bearings', name: `Ratchet, ${teeth} teeth`, words: 'ratchet pawl one way clutch freewheel click steps printed', about: `${ONLY} It clicks from tooth to tooth, ${Number((360 / teeth).toFixed(1))}° each. ${D} mm outside, hole of ${d} mm. ${PRINTED}`, print: true,
+      solid: [upright(0, 0, 0, D, width, { bore: seat, color: '#8fa3bd' }), pawl(0), pawl(Math.PI)], moves: { solid: [prism(outline, 0, width, { bore: d, color: '#e6c27a' })], at: [0, 0, 0], axis: UP, free: true, drag: 1.25e-6 * hub, oneway: { step: (2 * Math.PI) / teeth } },
+      holes: [], bores: [{ at: [0, 0, width], dir: UP, d, length: width }],
+      puts: [{ name: 'In a hole', kind: 'axis', at: [0, 0, 0], dir: DOWN, into: true }, { name: 'In a hole, other way round', kind: 'axis', at: [0, 0, width], dir: UP, into: true }, { name: 'On a shaft', kind: 'axis', at: [0, 0, 0], dir: DOWN, gap: 0.3 }, { name: 'Flat', at: [0, 0, 0], dir: DOWN }],
+      oneway: { holds: 5 * width * deep * (hub / 2) * 1e-3 }, unsure: 'How hard its springs press on the teeth, and what they hold, are estimates.',
     };
   },
 };
@@ -242,12 +289,14 @@ export const SIZED_CHOICES = {
   nut: { name: 'Nut', fields: [{ label: 'Size', options: Object.keys(SCREWS).map(Number).filter((s) => s >= 2).sort((a, b) => a - b).map((s) => [s, `M${s}`]), value: 3 }], write: (s) => `nut-m${s}` },
   standoff: { name: 'Spacer', fields: [{ label: 'Size', options: [[2, 'M2'], [2.5, 'M2.5'], [3, 'M3'], [4, 'M4']], value: 2.5 }, { label: 'Length', value: 10, min: 3, max: 60 }], write: (s, l) => `standoff-m${s}x${l}` },
   bearing: { name: 'Ball bearing', fields: [{ label: 'Type', options: Object.keys(BEARINGS).map((t) => [Number(t), `${t} (${BEARINGS[t].d} mm)`]).sort((a, b) => BEARINGS[a[0]].d - BEARINGS[b[0]].d), value: 608 }], write: (t) => `bearing-${t}` },
-  shaft: { name: 'Steel shaft', fields: [{ label: 'Diameter', value: 5, min: 2, max: 20 }, { label: 'Length', value: 60, min: 5, max: 500 }], write: (d, l) => `shaft-${d}x${l}` },
-  gear: { name: 'Gear', fields: [{ label: 'Teeth', value: 20, min: 8, max: 120, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.4, max: 5, step: 0.25 }, { label: 'Width', value: 6, min: 1, max: 60 }, { label: 'Hole', value: 5, min: 0, max: 100 }], write: (...n) => `gear-${n.join('x')}` },
-  rack: { name: 'Rack (straight gear)', fields: [{ label: 'Teeth', value: 15, min: 3, max: 100, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.4, max: 5, step: 0.25 }, { label: 'Width', value: 6, min: 1, max: 60 }], write: (...n) => `rack-${n.join('x')}` },
-  ring: { name: 'Ring gear (teeth inside)', fields: [{ label: 'Teeth', value: 60, min: 24, max: 200, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.4, max: 5, step: 0.25 }, { label: 'Width', value: 8, min: 1, max: 60 }, { label: 'Outside', value: 78, min: 12, max: 600 }], write: (...n) => `ring-${n.join('x')}` },
+  shaft: { name: 'Steel shaft', fields: [{ label: 'Diameter', value: 5, min: 0.5, max: 20 }, { label: 'Length', value: 60, min: 1, max: 500 }], write: (d, l) => `shaft-${d}x${l}` },
+  gear: { name: 'Gear', fields: [{ label: 'Teeth', value: 20, min: 8, max: 120, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.2, max: 5, step: 0.1 }, { label: 'Width', value: 6, min: 0.5, max: 60 }, { label: 'Hole', value: 5, min: 0, max: 100 }], write: (...n) => `gear-${n.join('x')}` },
+  rack: { name: 'Rack (straight gear)', fields: [{ label: 'Teeth', value: 15, min: 3, max: 100, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.2, max: 5, step: 0.1 }, { label: 'Width', value: 6, min: 0.5, max: 60 }], write: (...n) => `rack-${n.join('x')}` },
+  ring: { name: 'Ring gear (teeth inside)', fields: [{ label: 'Teeth', value: 60, min: 24, max: 200, step: 1, unit: '' }, { label: 'Size (module)', value: 1, min: 0.2, max: 5, step: 0.1 }, { label: 'Width', value: 8, min: 0.5, max: 60 }, { label: 'Outside', value: 78, min: 12, max: 600 }], write: (...n) => `ring-${n.join('x')}` },
   leadscrew: { name: 'Threaded rod', fields: [{ label: 'Diameter', value: 8, min: 3, max: 30 }, { label: 'One turn moves the nut', value: 8, min: 0.4, max: 60, step: 0.5 }, { label: 'Length', value: 150, min: 10, max: 1000 }], write: (...n) => `leadscrew-${n.join('x')}` },
   leadnut: { name: 'Nut for a threaded rod', fields: [{ label: 'Diameter', value: 8, min: 3, max: 30 }, { label: 'One turn moves it', value: 8, min: 0.4, max: 60, step: 0.5 }], write: (...n) => `leadnut-${n.join('x')}` },
   pulley: { name: 'Belt pulley', fields: [{ label: 'Teeth', value: 40, min: 12, max: 200, step: 1, unit: '' }, { label: 'Belt width', value: 7, min: 3, max: 30 }, { label: 'Hole', value: 5, min: 0, max: 100 }], write: (...n) => `pulley-${n.join('x')}` },
-  spring: { name: 'Spring', fields: [{ label: 'Diameter', value: 10, min: 4, max: 40 }, { label: 'Length', value: 25, min: 8, max: 120 }, { label: 'Strength', unit: 'N per mm', value: 1, min: 0.05, max: 20, step: 0.1 }], write: (...n) => `spring-${n.join('x')}` },
+  spring: { name: 'Spring', fields: [{ label: 'Diameter', value: 10, min: 1.5, max: 40 }, { label: 'Length, built in', value: 25, min: 1.5, max: 120 }, { label: 'Strength', unit: 'N per mm', value: 1, min: 0.001, max: 20, step: 0.1 }, { label: 'Already pressed by', value: 0, min: 0, max: 100, step: 0.5 }], write: (...n) => `spring-${(n[3] ? n : n.slice(0, 3)).join('x')}` },
+  oneway: { name: 'One-way bearing', fields: [{ label: 'For a shaft of', options: Object.keys(ONEWAYS).map(Number).map((d) => [d, `${d} mm`]), value: 3 }], write: (d) => `oneway-${d}` },
+  ratchet: { name: 'Ratchet (one way, in clicks)', fields: [{ label: 'Outside', value: 12, min: 4, max: 100 }, { label: 'Hole', value: 2, min: 0.5, max: 40 }, { label: 'Teeth', value: 36, min: 6, max: 120, step: 1, unit: '' }, { label: 'Width', value: 2, min: 0.5, max: 30 }], write: (...n) => `ratchet-${n.join('x')}` },
 };

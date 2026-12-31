@@ -60,14 +60,14 @@ const ANSWERS = {
     const made = buildKit(new Builder(apart), values);
     const parts = listOf(apart);
     const found = lookInside(parts);
-    const { spec } = makeActuator({ name: 'My actuator', parts, shapes: apart.pack(parts.map((p) => p.id), HERE), place: HERE, kit: values, found });
+    const { spec } = makeActuator({ name: 'My actuator', parts, shapes: apart.pack(parts.map((p) => p.id), HERE), place: HERE, kit: values, found, more: made.facts });
     learn([spec]);
-    return { spec, facts: factsAbout(found), notes: made.notes };
+    return { spec, facts: spec.facts, notes: made.notes };
   },
   /** "Save as actuator": what these parts can do together. That takes a moment, so it is done here. */
   look(m, { parts, joins }) {
-    const { outputs, stuck, motors, notes, ...found } = lookInside(listOf(m, parts), joins);
-    return { outputs: outputs.map((o, i) => ({ name: o.name, facts: factsAbout({ ...found, outputs, motors, notes }, i) })), stuck: stuck.length > 0, motors: motors.length, notes };
+    const { outputs, stuck, motors, notes, drive, ...found } = lookInside(listOf(m, parts), joins);
+    return { outputs: outputs.map((o, i) => ({ name: o.name, facts: factsAbout({ ...found, outputs, motors, notes }, i) })), stuck: stuck.length > 0, motors: motors.length || (drive ? 1 : 0), notes };
   },
   /** The recipe of an actuator from these parts. place: where its middle is, if it was one before. */
   make(m, { parts: ids, joins, name, chosen, picture, place }) {

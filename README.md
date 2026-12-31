@@ -124,6 +124,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/machine/machineMagnets.js`, `glide.js` | The same inside a machine: which piece slides, and its forces in the physics engine |
 | `src/machine/rhythm.js`, `magnetPanel.js` | When each coil is on, and the sliders for it |
 | `src/machine/measure.js`, `benchPanel.js` | Tries a magnet drive out on the side: versions next to each other, the best rhythm, graphs |
+| `src/library/springs.js`, `springLook.js` | Springs: which wire gives which strength, and the drawing that stretches |
 | `src/library/threads.js` | Threaded rod and nut: how hard to turn, how much is lost |
 | `src/library/fits.js` | What goes on the shaft of a motor (“What fits”) |
 | `src/library/solids.js`, `fitShape.js` | The simple exact shape of a part, and making room for it |
@@ -132,6 +133,7 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/model/realPanel.js`, `realTools.js`, `ownTools.js` | The list and the tools on the Model page; “Make a motor” and “Change it” |
 | `src/model/actuatorTools.js`, `makeActuator.js` | “Save as actuator”: which parts belong to it, and the recipe that comes out |
 | `src/model/kitTool.js`, `actuatorKits.js`, `builder.js` | “Make an actuator”: choose a motor and how strong, and a gearbox or lift is built around it |
+| `src/model/magnetKits.js`, `src/machine/driveFacts.js` | “Two coils” in “Make an actuator”: holder, coils, C, springs, crank or ratchet; and what it can do |
 | `src/library/readyMade.js` | Ready-made actuators to start from (only their numbers) |
 | `src/machine/actuatorFacts.js` | How strong and how fast something is that you built, and what moves |
 | `tests/library.test.js` | Compares every part with its datasheet |

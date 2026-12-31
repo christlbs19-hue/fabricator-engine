@@ -6,6 +6,7 @@ import { carried, HERE, movement, spotIn, spotOf, wayIn, wayOf } from '../librar
 import { limitsOfAll } from '../library/solids.js';
 import { actuatorSpec } from '../library/own.js';
 import { analyse, factsIn, nameOf } from '../machine/actuatorFacts.js';
+import { driveOf } from '../machine/driveFacts.js';
 import { recordOf } from '../machine/record.js';
 import { add, dot, length, sub } from './vec.js';
 
@@ -20,13 +21,16 @@ export function lookInside(parts, joins = {}) {
   const mine = Object.fromEntries(Object.entries(joins).filter(([id]) => id.split('|').every((side) => ids.has(side.split(' ')[0]))));
   const made = analyse(recordOf(parts), mine);
   const outputs = made.motors.flatMap((motor) => motor.outputs.map((out) => ({ motor, out, name: nameOf(out) })));
-  return { ...made, joins: mine, outputs, stuck: made.motors.filter((m) => m.stuck) };
+  const drive = made.motors.length ? null : driveOf(made); // coils that move something by themselves
+  if (drive) outputs.push(...drive.outputs);
+  return { ...made, joins: mine, outputs, drive, stuck: made.motors.filter((m) => m.stuck) };
 }
 
 /** What it can do, as words. found: from lookInside(). chosen: number of the output. */
 export function factsAbout(found, chosen = 0) {
   const main = found.outputs[chosen];
   if (!main) return [];
+  if (main.facts) return main.facts;
   const facts = factsIn(found, main.motor, main.out);
   const others = found.motors.filter((m) => m !== main.motor && m.outputs.length);
   return [...facts, ...others.map((m) => ['Another motor moves', `${nameOf(m.outputs[0])}: ${factsIn(found, m, m.outputs[0])[1][1]}`])];
@@ -101,7 +105,8 @@ function cardOf(found, chosen, place, mass) {
   const { assembled: { pieces, contacts } } = found;
   const { motor, out } = found.outputs[chosen] ?? {};
   const moving = new Set(out?.pieces);
-  const still = motor ? pieces.filter((p) => found.ways.root(p) === motor.base) : pieces;
+  const root = motor?.base ?? found.drive?.base;
+  const still = out && root ? pieces.filter((p) => found.ways.root(p) === root) : pieces;
   const colored = (list, color) => list.flatMap((p) => solidsOfPiece(p, place).map((s) => ({ ...s, color: s.color ?? color })));
   const [solid, moves] = [colored(pieces.filter((p) => !moving.has(p)), '#8fa3bf'), colored([...moving], '#e8b04a')];
   const body = colored(still);
@@ -143,9 +148,9 @@ function cardOf(found, chosen, place, mass) {
 
 /**
  * The recipe. shapes: from Modeler.pack(), in the order of the parts. place: where its middle is.
- * picture: a small one for the library, as a data: address.
+ * picture: a small one for the library, as a data: address. more: facts that only the one who made it knows.
  */
-export function makeActuator({ name, parts, shapes, place, joins, chosen = 0, picture, kit, found = lookInside(parts, joins) }) {
+export function makeActuator({ name, parts, shapes, place, joins, chosen = 0, picture, kit, more = [], found = lookInside(parts, joins) }) {
   const used = parts.map((p) => p.was?.key).filter((k) => k !== undefined);
   let next = Math.max(-1, ...used) + 1;
   const seen = new Set();
@@ -153,7 +158,7 @@ export function makeActuator({ name, parts, shapes, place, joins, chosen = 0, pi
   const keyOf = new Map(parts.map((p, i) => [p.id, keys[i]]));
   const toKeys = (id) => id.split('|').map((side) => side.replace(/^\d+/, (n) => keyOf.get(Number(n)))).join('|');
   const spec = actuatorSpec({
-    name, picture, kit, facts: factsAbout(found, chosen), card: cardOf(found, chosen, place, found.mass),
+    name, picture, kit, facts: [...factsAbout(found, chosen), ...more], card: cardOf(found, chosen, place, found.mass),
     joins: Object.fromEntries(Object.entries(found.joins).map(([id, join]) => [toKeys(id), join])),
     parts: parts.map((p, i) => ({
       key: keys[i], name: p.name, on: keyOf.get(p.on), room: p.room || undefined,

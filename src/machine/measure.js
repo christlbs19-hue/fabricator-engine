@@ -146,7 +146,9 @@ export function* searching(mujoco, record, settings, goal) {
   };
   const { rhythm } = sim.settings;
   if (rhythm.how === 'hand') rhythm.how = Rhythm.fresh(sim.magnets).how;
-  const all = SEARCH.length + 4 + SHARES.length;
+  const own = sim.magnets.sliders.find((s) => s.swings)?.swings ?? 0;
+  const speeds = [...SEARCH, ...(own > 1 ? [tidy(own)] : [])];
+  const all = speeds.length + 4 + SHARES.length;
   try {
     const one = function* (speed, share) {
       Object.assign(rhythm, { speed, share });
@@ -155,14 +157,14 @@ export function* searching(mujoco, record, settings, goal) {
       while (!step.done) { yield (tried.length + step.value) / all; step = each.next(); }
       if (step.value) tried.push({ rhythm: { how: rhythm.how, speed, share, volts: rhythm.volts }, result: step.value });
     };
-    for (const speed of SEARCH) yield* one(speed, start.share);
+    for (const speed of speeds) yield* one(speed, start.share);
     if (!tried.length) return null;
     // Between its neighbours there may be a better one
     for (let k = 0; k < 2; k++) {
       const { speed } = best().rhythm;
-      const speeds = tried.map((t) => t.rhythm.speed).sort((a, b) => a - b);
-      const i = speeds.indexOf(speed);
-      for (const next of [speeds[i - 1], speeds[i + 1]]) if (next) yield* one(tidy(Math.sqrt(next * speed)), start.share);
+      const sorted = tried.map((t) => t.rhythm.speed).sort((a, b) => a - b);
+      const i = sorted.indexOf(speed);
+      for (const next of [sorted[i - 1], sorted[i + 1]]) if (next) yield* one(tidy(Math.sqrt(next * speed)), start.share);
     }
     const { speed } = best().rhythm;
     for (const share of SHARES) if (share !== start.share) yield* one(speed, share);

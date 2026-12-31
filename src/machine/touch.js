@@ -182,12 +182,15 @@ function toTriangle(t, x, y, z, best) {
   return inside ? high * high : least;
 }
 
+/** For any point of the room: how far it is from this piece (less than 0: inside; Infinity: further than reach). */
+const farFrom = (other, box, reach = NEAR) => (other.mesh
+  ? surfaceOf(other.mesh, box, reach)
+  : (p) => { const q = spotIn(other.place, p); return Math.min(...other.solids.map((s) => distanceTo(s, q))); });
+
 /** Points of the surface of one piece that lie close to the other: { p, area, d }. */
 function closePoints(piece, other, apart) {
   const found = [];
-  const far = other.mesh
-    ? surfaceOf(other.mesh, piece.box, NEAR)
-    : (p) => { const q = spotIn(other.place, p); return Math.min(...other.solids.map((s) => distanceTo(s, q))); };
+  const far = farFrom(other, piece.box);
   const test = (p, area) => {
     if (!inside(other.box, p, NEAR)) return;
     const d = far(p);
@@ -229,6 +232,21 @@ export function touching(a, b) {
   const area = sum(best);
   if (area < 0.2 && deep < DEEP) return null; // only a corner comes near
   return { area, points: kept.map((s) => s.p), areas: kept.map((s) => s.area * step), deep: deep > DEEP ? deep : 0 };
+}
+
+const AT_END = 0.15; // mm: closer to its last turn than this, a spring is held by it
+/** Half a spring and something else: only what lies against its end counts, not the tube around it. Like touching(). */
+export function atSpringEnd(half, other) {
+  if (!boxesNear(half.box, other.box, AT_END)) return null;
+  const { d, wire, length: long } = half.card.spring;
+  const far = farFrom(other, half.box, AT_END);
+  const points = Array.from({ length: 16 }, (_, k) => {
+    const a = (Math.PI * k) / 8;
+    return spotOf(half.place, [((d - wire) / 2) * Math.cos(a), ((d - wire) / 2) * Math.sin(a), half.half === 'still' ? 0 : long]);
+  }).filter((p) => Math.abs(far(p)) < AT_END);
+  if (points.length < 8) return null;
+  const each = (Math.PI * (d - wire) * wire) / 16;
+  return { area: each * points.length, points, areas: points.map(() => each), deep: 0 };
 }
 
 /**

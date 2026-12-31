@@ -2,6 +2,7 @@
 // (model/actuatorKits.js) builds them when you choose one, so every number can still be changed.
 // They are our own designs. The motors in them are those of the library.
 
+const coils = 'coil magnet electromagnet own drive vibration shake oscillate small micro millimetre';
 export const READY_MADE = [
   { id: 'ready-hip', name: 'Strong joint 5:1', words: 'planetary gearbox joint hip shoulder leg arm stepper', kit: { kind: 'planetary', motor: 'stepper-17', times: 5, closed: false } },
   { id: 'ready-heavy', name: 'Heavy joint 6:1', words: 'planetary gearbox joint big robot arm base stepper strong', kit: { kind: 'planetary', motor: 'stepper-23', times: 6, width: 10 } },
@@ -9,6 +10,10 @@ export const READY_MADE = [
   { id: 'ready-pair', name: 'Two gears 3:1', words: 'gears pair spur simple stepper', kit: { kind: 'pair', motor: 'stepper-17', times: 3 } },
   { id: 'ready-lift', name: 'Lift 100 mm', words: 'linear actuator lift push pull screw lead threaded rod slide table', kit: { kind: 'screw', motor: 'stepper-17', lead: 8, travel: 100 } },
   { id: 'ready-press', name: 'Slow strong pusher', words: 'linear actuator press push pull screw lead threaded rod holds without power', kit: { kind: 'screw', motor: 'motor-micro', lead: 2, travel: 60 } },
+  { id: 'ready-shaker', name: 'Shaker with a magnet', words: `${coils} vibrate motor`, kit: { kind: 'magnets', middle: 'magnet', out: 'none' } },
+  { id: 'ready-iron', name: 'Shaker with an iron rod', words: `${coils} solenoid plunger`, kit: { kind: 'magnets', middle: 'iron', out: 'none', d: 4, turns: 600, wire: 0.15, gap: 2 } },
+  { id: 'ready-steps', name: 'Step drive, two coils', words: `${coils} ratchet click turns rotation slow`, kit: { kind: 'magnets', middle: 'magnet', out: 'steps' } },
+  { id: 'ready-coils', name: 'Coil motor with a crank', words: `${coils} rotation turns fast engine piston`, kit: { kind: 'magnets', middle: 'magnet', out: 'crank', d: 8, turns: 300, wire: 0.2, gap: 3 } },
 ];
 
 /** Those that fit all words. */

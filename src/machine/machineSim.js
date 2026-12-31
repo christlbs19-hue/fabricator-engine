@@ -47,7 +47,7 @@ export class MachineSim {
     let model = mj.MjModel.from_xml_string(built.xml);
     let data = new mj.MjData(model);
     mj.mj_forward(model, data);
-    const apart = this.insideEachOther(model, data);
+    const apart = this.insideEachOther(model, data, small ? DEEP / 50 : DEEP);
     if (apart.length) {
       model.delete(); data.delete();
       built = buildMachine(assembled, { ...options, apart });
@@ -65,6 +65,8 @@ export class MachineSim {
     // Teeth and threads rub as hard as they press on each other
     const row = built.xml.match(/<(connect|weld|joint) name="(loop|twin)/g)?.reduce((sum, t) => sum + (t.startsWith('<connect') ? 3 : t.startsWith('<weld') ? 6 : 1), 0) ?? 0;
     this.rubbing = built.couplings.map((c, i) => c.rubs && { tendon: id(T.mjOBJ_TENDON, `rub${i}`), row: row + i, by: c.rubs.by, force: 0, coupling: c }).filter(Boolean);
+    this.oneways = this.joints.filter((j) => j.joint.oneway).map((j) => ({ ...j, ...j.joint.oneway }));
+    this.springs = assembled.springs.map((joint, i) => ({ joint, tendon: id(T.mjOBJ_TENDON, `spring${i}`) }));
     this.magnets = small ? new MachineMagnets(this) : null;
     this.weight = Array.from(this.bodies.values(), (b) => model.body_mass[b]).reduce((a, b) => a + b, 0) * 9.81;
     this.baseGrip = Array.from(model.geom_friction);
@@ -73,14 +75,14 @@ export class MachineSim {
     this.reset();
   }
 
-  insideEachOther(model, data) {
+  insideEachOther(model, data, deep) {
     const names = [...buildNames(this.assembled)];
     const found = new Map();
     const { contact } = data;
     for (let i = 0; i < data.ncon; i++) {
       const c = contact.get(i);
       const [a, b] = [c.geom1, c.geom2].map((g) => model.geom_bodyid[g] - 1);
-      if (c.dist < DEEP && a >= 0 && b >= 0) {
+      if (c.dist < deep && a >= 0 && b >= 0) {
         const pair = [a, b].map((k) => names[this.mjOrder(model, k + 1)]);
         if (pair[0] && pair[1]) found.set(pair.join(), pair);
       }
@@ -99,6 +101,7 @@ export class MachineSim {
     this.mj.mj_forward(this.model, this.data);
     this.time = 0;
     this.pull = null;
+    for (const o of this.oneways) { o.far = 0; this.holdBack(o); }
     for (const d of this.drives) d.reset();
     if (this.magnets) { this.data.xfrc_applied.fill(0); this.magnets.reset(); }
     for (const r of this.rubbing) { r.force = 0; this.model.tendon_frictionloss[r.tendon] = 1e-9; }
@@ -144,11 +147,23 @@ export class MachineSim {
       this.magnets?.step(dt);
       mj.mj_step(model, data);
       if (this.rubbing.length) this.rub();
+      for (const o of this.oneways) this.follow(o);
       this.time += dt;
       each?.(dt);
       this.after?.(dt);
     }
   }
+
+  /** A one-way bearing: how far it has come is as far back as it can go. With teeth it falls back to the last one. */
+  follow(o) {
+    const turned = o.way * this.data.qpos[o.at];
+    const far = o.step ? Math.floor(turned / o.step + 1e-6) * o.step : turned;
+    if (far <= o.far) return;
+    o.far = far;
+    this.holdBack(o);
+  }
+
+  holdBack({ way, number, far }) { this.model.jnt_range.set(way > 0 ? [far, far + 1e7] : [-far - 1e7, -far], 2 * number); }
 
   /** How hard teeth and threads rub in the next step, from how hard they press now. */
   rub() {

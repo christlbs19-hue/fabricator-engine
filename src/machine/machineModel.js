@@ -10,11 +10,13 @@ import { volumeOf } from '../library/solids.js';
 import { MATERIALS } from '../parts/materials.js';
 import { unit } from '../model/vec.js';
 import { shapesFor } from './collide.js';
+import { isBearing } from './pieces.js';
 import { massAt, massOfMesh, massOfSolids } from './massOf.js';
 import { constantsOf } from './motors.js';
 import { couplingsOf } from './couplings.js';
 
 const MM = 1e-3;
+const SPRING_LOSS = 0.02; // so much of its swing a steel spring loses, compared with one that doesn't swing at all: an estimate
 const GRIP = 0.4;         // printed plastic on wood
 const n = (v) => Number(v.toPrecision(8));
 const text = (list) => list.map(n).join(' ');
@@ -36,8 +38,9 @@ export function massOfPiece(piece, material = 'pla') {
  * against each other a hundred times per second, so everything is stiffer and rubs less.
  */
 export function buildMachine(assembled, { materials = {}, things = [], apart = [], covers, step = 0.001, small = false } = {}) {
-  const { pieces, tree, loops, contacts } = assembled;
-  const lift = -Math.min(...pieces.map((p) => p.box.min[2]));
+  const { pieces, tree, loops, contacts, springs = [] } = assembled;
+  // WHY a bit above the table: what ends exactly at its height would touch it with a force of nearly 0, and that kicks
+  const lift = (assembled.stand === 'table' ? 0.02 : 0) - Math.min(...pieces.map((p) => p.box.min[2]));
   const names = new Map(pieces.map((p, i) => [p, `p${i}`]));
   const mass = new Map(pieces.map((p) => [p, massOfPiece(p, materials[p.part.id])]));
   const origin = (p) => mass.get(p).centre;
@@ -58,8 +61,8 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     if (j.kind === 'ball') return `<joint name="${name}" type="ball" pos="${at}" damping="1e-6"/>`;
     const slides = j.kind === 'slides';
     const scale = slides ? MM : Math.PI / 180;
-    const limits = j.range ? `limited="true" range="${text(j.range.map((v) => v * scale))}"` : '';
-    let inside = `frictionloss="${j.own?.moves?.drag ?? (slides ? 0.05 : 1e-4)}" damping="${slides ? 0.1 : 1e-6}" armature="${slides ? 1e-3 : 1e-8}"`;
+    const limits = j.oneway ? `limited="true" range="${j.oneway.way > 0 ? '0 1e7' : '-1e7 0'}" solreflimit="0.002 1" solimplimit="0.99 0.9999 0.0005"` : j.range ? `limited="true" range="${text(j.range.map((v) => v * scale))}"` : '';
+    let inside = `frictionloss="${j.drag ?? (slides ? 0.05 : 1e-4)}" damping="${slides ? 0.1 : 1e-6}" armature="${slides ? 1e-3 : 1e-8}"`;
     if (small && !j.own) { // the numbers above are for parts you can hold: here they would hold everything still
       const kilos = mass.get(piece).mass * MM;
       inside = slides ? `frictionloss="${n(Math.min(0.05, 2 * kilos))}" damping="${n(Math.min(0.1, 5 * kilos))}" armature="${n(Math.min(1e-3, 0.01 * kilos))}"`
@@ -70,7 +73,8 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
       // WHY the solver numbers: normally friction gives way a little, and a gearbox that holds a weight would creep.
       inside = `frictionloss="${n(friction)}" armature="${n(inertia)}" solreffriction="0.004 1" solimpfriction="0.9999 0.9999 0.001"`;
     }
-    if (j.spring) inside = `stiffness="${j.spring * 1000}" damping="${n(0.4 * Math.sqrt(j.spring * 1000 * 0.05))}"`;
+    // It wants to be as long as it is when nothing presses it
+    if (j.spring) inside = `stiffness="${n(j.spring * 1000)}" springref="${n((j.own.spring.free - j.own.spring.length) * MM)}" damping="${n(0.4 * Math.sqrt(j.spring * 1000 * (small ? 1e-3 : 0.05)))}"`;
     const spin = info.spin ? `<joint name="${name}s" type="hinge" axis="${text(axis)}" pos="${at}" frictionloss="1e-4" armature="1e-8"/>` : '';
     return `<joint name="${name}" type="${slides ? 'slide' : 'hinge'}" axis="${text(axis)}" pos="${at}" ${limits} ${inside}/>${spin}`;
   };
@@ -84,8 +88,18 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     const [xx, yy, zz, xy, xz, yz] = inertia.map((v, i) => v * 1e-9 + (i < 3 ? least : 0));
     return `<body name="${names.get(piece)}" pos="${text(at)}">${own}
       <inertial pos="0 0 0" mass="${n(g * MM)}" fullinertia="${text([xx, yy, zz, xy, xz, yz])}"/>
-      ${geoms(piece)}${(children.get(piece) ?? []).map(body).join('')}${helpersOf(piece)}</body>`;
+      ${geoms(piece)}${sitesOf(piece)}${(children.get(piece) ?? []).map(body).join('')}${helpersOf(piece)}</body>`;
   };
+
+  // ---- Springs between things that are guided by something else: they pull at two points ----
+  const endOf = (j, piece) => spotOf(piece.place, [0, 0, piece.half === 'still' ? 0 : j.own.spring.length]);
+  const sitesOf = (piece) => springs.flatMap((j, i) => (j.a === piece || j.b === piece ? [`<site name="spring${i}${j.a === piece ? 'a' : 'b'}" pos="${text(from(piece, endOf(j, piece)))}" size="0.0001"/>`] : [])).join('');
+  const heavy = new Map(assembled.groups.flatMap((list) => { const sum = list.reduce((s, p) => s + mass.get(p).mass * MM, 0); return list.map((p) => [p, sum]); }));
+  const springText = springs.map((j, i) => {
+    const { strength, free, solid } = j.own.spring;
+    const [k, moved] = [strength * 1000, Math.min(heavy.get(j.a), heavy.get(j.b))];
+    return `<spatial name="spring${i}" limited="true" range="${text([solid * MM, 10])}" stiffness="${n(k)}" springlength="${n(free * MM)}" damping="${n(2 * SPRING_LOSS * Math.sqrt(k * moved))}"${small ? ` solreflimit="${n(3 * step)} 0.7"` : ''}><site site="spring${i}a"/><site site="spring${i}b"/></spatial>`;
+  });
 
   const geoms = (piece) => shapesOf(piece, covers).map((shape, i) => {
     const grip = shape.grip ?? piece.card?.grip ?? GRIP;
@@ -156,7 +170,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     ${things.filter((t) => t.kind !== 'line').map(thingText).join('\n    ')}
   </worldbody>
   <contact>${[...never.values()].map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
-  <tendon>${sums.join('\n')}</tendon>
+  <tendon>${[...sums, ...springText].join('\n')}</tendon>
   <equality>${held.join('\n')}</equality>
 </mujoco>`;
   return { xml, names, mass, joints, loops: loopNames, lift, notes, couplings };
@@ -169,7 +183,7 @@ const sumText = (name, terms, more = '') => `<fixed name="${name}" ${more}>${ter
 function shapesOf(piece, covers) {
   const { card } = piece;
   if (piece.mesh) return shapesFor(piece.part, covers.get(piece.part.id)).map((s) => (s.kind === 'cover' ? { ...s, points: pointsOf(piece.mesh) } : s));
-  if (card.screw || card.nut || (card.bearing && piece.half === 'moves')) return []; // too small to matter
+  if (card.screw || card.nut || (isBearing(card) && piece.half === 'moves') || card.spring) return []; // too small to matter
   const put = (s) => (s.kind === 'box' ? { ...s, place: piece.place } : s.kind === 'ball' ? { ...s, at: spotOf(piece.place, s.at) } : { ...s, from: spotOf(piece.place, s.from), axis: wayOf(piece.place, s.axis) });
   if (card.roll) return [put({ kind: 'rod', from: [0, 0, card.roll.from], axis: [0, 0, 1], d: card.roll.d, length: card.roll.length })];
   if (piece.half === 'moves' && card.motor && !card.moves.slides) return []; // a bare shaft

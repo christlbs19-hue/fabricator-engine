@@ -37,7 +37,7 @@ joint, and the motion results from motor strength, gravity, friction and collisi
 6. Machines: own parts and real parts together, moving with real physics. Plan: `machine-plan.md`, with a tick for every finished step.
    Live load on every part, own or bought (**built, waiting for my tablet check**)
    Projects side by side, and six machines to start from (**built, waiting for my tablet check**)
-   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**being built: parts, force, circuit and comparing are done**)
+   Own magnet drives (`magnet-plan.md`): coils, magnets and iron, with real magnetic force (**being built: only a motor with coils in a circle, and a last review, are missing**)
    Own actuators (`actuator-plan.md`): make and change motors, save what you built as an actuator, make a gearbox or lift around a motor, ready-made ones (**built, waiting for my tablet check**)
 7. Export: 3D-print files (done), PCB files and parts list (done, on the Circuit page)
 
@@ -212,6 +212,12 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Comparing drives** (`measure.js`) runs a private copy of the machine until it repeats itself, so your own one is never touched.
   All jobs are generators that do a little per picture. “As good” means within 3%; of those the fastest and coolest wins.
 - **What slides** (`glide.js`): a magnet or iron in a hole at least 0.1 mm wider. Its stops are limits of the joint, not collisions.
+- **Springs** (`library/springs.js`): a real part in two halves. If something else guides both ends it only pushes (a tendon in MuJoCo);
+  else it is the joint. It holds on only at its ends, and its coils that touch are a hard stop.
+- **One-way bearings and ratchets** are a turning joint whose lower limit follows along (`follow` in `machineSim.js`): a bearing at once,
+  a ratchet tooth by tooth. So holding back is a force of the joint like any other.
+- **Two layouts for a magnet drive** (`magnetKits.js`): a magnet sits between the coils, iron is a longer rod that reaches into both. The
+  sizes to start with (`GOOD`) were found by trying in the simulation; a crank needs bigger ones, or it doesn't get going.
 - **The pages always work on one open machine;** a project is a kept copy (`src/projects/projects.js`). WHY: no page had
   to change how it saves. A tab that shows an old project never saves, and loads again (`belongs`, `whenAnother`).
 - **Machines to start from are scripts** (`tools/machines/`), built step by step with our own modeller, so they open and
@@ -232,8 +238,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Menu:** Model, Circuit, Machine, Robot. Program is linked from the Robot and start pages.
 
 ## Known simplifications
-- Magnets: iron is ideal up to 2 T and forgets everything; no currents inside metal, so fast switching is a bit too good. Shafts, screws
-  and motors don't feel magnets. How hard a knock bounces is a guess. A piece that slides can't tilt or jam in its tube.
+- Magnets: iron is ideal up to 2 T and forgets everything; no currents inside metal, so fast switching is a bit too good. Shafts, screws,
+  springs and motors don't feel magnets. How hard a knock bounces is a guess. A piece that slides can't tilt or jam in its tube.
+- Springs only push along their length, and don't get tired. One-way bearings hold without any play. What a ratchet holds, and how
+  much its pawls and small bearings brake, are estimates.
 - Sensors on machines: a sound sensor misses surfaces it hits flatter than about 20°. Light sensors measure
   what sends back the most light. No noise, no sunlight, no soft or black surfaces.
 - On the Machine page the ripple of motor currents is calculated more coarsely (mean within 1%).
@@ -279,6 +287,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **A round thing can't be spun by a magnet around its own axis.** Rounding in the sums did it, and a loose magnet became a perpetual
   motion machine. Energy that comes from nowhere is the best alarm there is: count it, in every new kind of physics.
 - **Iron sticks to an iron core that is switched off.** The iron version of a drive works better with coils without cores.
+- **A thing that only just touches gets kicked.** A shaft that ended exactly at the height of the table got a force of nearly nothing at
+  a point of nearly nothing, and jumped. Machines on the table now stand 0.02 mm above it.
+- **Try the layout, not only the numbers.** Iron next to a coil needed 30 times too much heat; the same iron reaching into it works.
 - **PWM doesn't smooth the current of a tiny coil without iron:** its current follows within 15 millionths of a second. So such coils
   get the lowest supply voltage that is enough (`makeCircuit.js`), or they are heated for nothing.
 - **A balancing robot must first be in balance.** With its weight 4 mm behind the axle no program could hold it: it had to

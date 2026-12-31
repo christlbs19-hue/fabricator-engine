@@ -225,7 +225,7 @@ async function tryTool() {
     if (!result || tool !== mine || working || tool.step() === null) return;
     scene.showPreview(result);
     setReady(true);
-    if (tool.fit) scene.keepInView(result.pictures);
+    scene.keepInView(result.pictures, !tool.fit);
     tool.fit = false; // only once: later it would pull the picture away from your finger
     fail(null);
   } catch (error) {

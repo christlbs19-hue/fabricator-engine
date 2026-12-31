@@ -47,15 +47,17 @@ function nearest(list, { at, axis, d, space }) {
   return null;
 }
 
-/** Everything that is fixed to the hole stops it too: a coil at the end, a lid. j: a joint made by glide(). */
+/**
+ * Everything that is fixed to the hole stops it too: a coil at the end, a lid. If something else hangs on
+ * it and gets stuck first, bumping decides. j: a joint made by glide().
+ */
 export function stopsAt(j, groups, rootOf) {
   const mover = j.glides;
   const guide = j.a === mover ? j.b : j.a;
-  if (groups.get(rootOf(mover.key)).length > 1) return; // what else hangs on it may get stuck: then bumping decides
   const sign = j.b === mover ? 1 : -1;
   j.stops = [];
   for (const other of groups.get(rootOf(guide.key))) {
-    if (other === guide || !(other.mesh || other.card?.round)) continue;
+    if (other === guide || other.card?.spring || !(other.mesh || other.card?.round)) continue;
     const [down, up] = [-1, 1].map((way) => wallAt(other, mover, j.axis, way));
     if (down === Infinity && up === Infinity) continue;
     j.stops.push(other);

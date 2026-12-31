@@ -62,8 +62,8 @@ export function saveTool({ ids, parts, look, taken, tell }) {
       if (!this.found) return 'Working out what it can do …';
       const { outputs, stuck, motors, notes } = this.found;
       if (stuck) return 'Something is stuck in there: the motor can’t turn. You can save it anyway, and look on the Machine page what holds it.';
-      if (!motors) return 'There is no motor in it. You can save it anyway: its parts stay together.';
-      if (!outputs.length) return 'Its motor moves nothing yet. You can save it anyway.';
+      if (!motors) return 'There is no motor and no coil in it. You can save it anyway: its parts stay together.';
+      if (!outputs.length) return 'Nothing in it moves yet. You can save it anyway.';
       const facts = outputs[this.values.out].facts.filter(([k]) => k !== 'What moves' && k !== 'Another motor moves').map(([k, v]) => `${k}: ${v}`);
       return [...facts, ...notes].join('\n');
     },

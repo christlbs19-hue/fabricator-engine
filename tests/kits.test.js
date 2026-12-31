@@ -183,7 +183,12 @@ test('the tool: builds when the numbers rest, names it, and keeps your own name'
   set('kind', 'planetary'); set('times', 7);
   await rest();
   assert.ok(tool.wrong && tool.result === 'No' && tool.step() === null && !tool.ready);
-  for (const { kit, name } of READY_MADE) assert.ok(kit.kind && partOf({ ...START, ...kit }.motor) && name);
+  for (const { kit, name } of READY_MADE) assert.ok(kit.kind && (kit.kind === 'magnets' || partOf({ ...START, ...kit }.motor)) && name);
+  set('kind', 'magnets'); set('middle', 'iron'); set('out', 'crank');
+  await rest();
+  const { motor, ...asks } = asked.at(-1);
+  assert.ok(motor === undefined && asks.middle === 'iron' && asks.d === 10, 'sizes that work, and no motor');
+  assert.ok(!tool.fields.some((f) => f.key === 'springs'), 'a crank and springs work against each other');
 });
 
 test('a stepper with a heavy arm: it speeds up bit by bit and keeps its steps', async () => {

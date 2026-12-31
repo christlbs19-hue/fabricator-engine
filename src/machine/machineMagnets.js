@@ -37,6 +37,14 @@ export class MachineMagnets {
     this.fields = new Magnets(this.things, { cores, together: (a, b) => group.get(a.piece) === group.get(b.piece) });
     this.coils = this.fields.coils.map((c) => ({ coil: c, core: cores.find(([w]) => w === c)?.[1] ?? null, piece: c.piece, id: c.piece.part.id, share: 0 }));
     this.sliders = sim.joints.filter((j) => j.joint.glides && !j.spin).map((j) => ({ ...j, thing: this.things.find((t) => t.piece === j.joint.glides) ?? null, axis: j.piece === j.joint.glides ? j.axis : j.axis.map((v) => -v), swing: new Swing() }));
+    for (const s of this.sliders) {
+      // On springs it swings by itself, like a child on a swing: small pushes at that speed go furthest
+      const mine = groups.find((list) => list.includes(s.thing?.piece)) ?? [];
+      const stiff = sim.springs.reduce((k, { joint: { a, b, own } }) => k + (mine.includes(a) || mine.includes(b) ? own.spring.strength * 1000 : 0), 0);
+      const mass = mine.reduce((m, p) => m + sim.model.body_mass[sim.bodies.get(p)], 0);
+      s.swings = stiff ? Math.sqrt(stiff / mass) / 2 / Math.PI : 0; // times per second
+    }
+    this.turner = sim.joints.some((j) => j.joint.kind === 'turns' && !j.motor);
     this.steps = 0;
     this.read();
     this.waysOf();

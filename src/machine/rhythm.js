@@ -31,8 +31,12 @@ export class Rhythm {
     const { coils, sliders, things } = magnets;
     const mover = sliders.find((s) => s.thing)?.thing;
     const pulls = mover ? mover.kind === 'magnet' : things.some((t) => t.kind === 'magnet');
-    const volts = Math.min(...coils.map(({ coil: { spec } }) => spec.mostAmps * spec.ohms)) || 3;
-    return { how: pulls ? 'both' : 'turns', speed: 50, share: 1, volts: Math.max(0.1, Math.min(12, Math.floor(volts * 8.5) / 10)), hand: {}, swapped: {} };
+    // Coils that take turns rest in between, so they can take more while they are on
+    const rests = pulls ? 1 : Math.sqrt(coils.length);
+    const volts = rests * Math.min(...coils.map(({ coil: { spec } }) => spec.mostAmps * spec.ohms)) || 3;
+    const swings = sliders.find((s) => s.swings)?.swings;
+    const speed = magnets.turner ? (pulls ? 10 : 5) : swings ? Number(Math.max(1, swings).toPrecision(2)) : 50; // a crank has to get going first
+    return { how: pulls ? 'both' : 'turns', speed, share: 1, volts: Math.max(0.1, Math.min(12, Math.floor(volts * 8.5) / 10)), hand: {}, swapped: {} };
   }
 
   reset() { this.phase = 0; }

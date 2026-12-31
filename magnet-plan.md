@@ -44,14 +44,15 @@ what is simplified is written down.
 
 ## 5. Useful motion
 
-- [ ] Springs that belong to C
-- [ ] A crank: to and fro becomes turning
-- [ ] A ratchet or one-way bearing: to and fro becomes steps
-- [ ] All of it in millimetres
+- [x] Springs that belong to C: real steel springs, drawn as they stretch. The page says how fast C swings on them
+- [x] A crank: to and fro becomes turning. A ratchet on its shaft makes it always start the same way
+- [x] A ratchet or one-way bearing: to and fro becomes steps
+- [x] Parts in millimetres: shafts from 0.5 mm, tiny bearings, gears with teeth from size 0.2
+- [x] Found on the way: iron is pulled about 20 times more easily (for the same heat) as a rod that reaches into both coils
 
 ## 6. Save and make your own
 
-- [ ] “Make an actuator” builds A, B, C with a holder, for iron and for a magnet
-- [ ] Ready-made ones, and saving one as an actuator
+- [x] “Make an actuator” builds A, B, C with a holder, for iron and for a magnet
+- [x] Ready-made ones, and saving one as an actuator
 - [ ] Coils and magnets in a circle: a motor of your own
 - [ ] Used from the beginning, clumsily too, on a tablet and on a phone; docs; report

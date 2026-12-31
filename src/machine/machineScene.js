@@ -9,6 +9,7 @@ import { loadLook, lookGroup } from '../library/look.js';
 import { beltPath } from './belts.js';
 import { linePoints } from './line.js';
 import { solidGeometry } from '../library/solidMesh.js';
+import { springMesh } from '../library/springLook.js';
 import { colorStrip, RAMP_PART, stressMaterial } from '../stress/colors.js';
 
 const ACCENT = 0xf0913a;
@@ -99,9 +100,34 @@ export class MachineScene {
       return item;
     });
     for (const items of looks.values()) this.addLook(items);
+    this.addSprings();
     for (const belt of sim.assembled.belts) if (belt.works) this.addBelt(belt);
     this.setThings(sim.settings.things ?? []);
     this.dirty = true;
+  }
+
+  /** A spring hangs on both its halves: it is drawn from the foot of one to the head of the other. */
+  addSprings() {
+    for (const { mesh } of this.springs ?? []) { mesh.removeFromParent(); mesh.geometry.dispose(); mesh.material.dispose(); }
+    const { sim } = this;
+    this.springs = this.items.filter(({ piece }) => piece.card?.spring && piece.half === 'still').map((foot) => {
+      const head = this.items.find(({ piece }) => piece.part === foot.piece.part && piece.half === 'moves');
+      const { length } = foot.piece.card.spring;
+      const spot = ({ piece, body }, z) => { const { centre } = sim.built.mass.get(piece); return { body, point: piece.place.at.map((v, i) => (v + piece.place.z[i] * z - centre[i]) / 1000) }; };
+      const mesh = springMesh(foot.piece.card.spring);
+      this.world.add(mesh);
+      return { mesh, foot: spot(foot, 0), head: spot(head, length) };
+    });
+  }
+
+  placeSprings() {
+    for (const { mesh, foot, head } of this.springs) {
+      const [a, b] = [foot, head].map(({ body, point }) => new THREE.Vector3(...this.sim.pointOf(body, point)).multiplyScalar(1000));
+      const way = b.sub(a);
+      mesh.position.copy(a);
+      mesh.stretch(way.length());
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), way.normalize());
+    }
   }
 
   /** Belts stand still in the picture: they hang on the part that holds both pulleys. */
@@ -138,6 +164,7 @@ export class MachineScene {
   }
 
   addSolids(shape, piece) {
+    if (piece.card.spring) return; // see addSprings
     const own = piece.half === 'still' && piece.card.picture; // some look better than they collide
     for (const solid of own || piece.solids) {
       const mesh = new THREE.Mesh(solidGeometry(solid), new THREE.MeshStandardMaterial({ color: solid.color ?? 0x8b929c, roughness: 0.55, side: THREE.DoubleSide }));
@@ -430,6 +457,7 @@ export class MachineScene {
       );
       holder.matrixWorldNeedsUpdate = true;
     }
+    this.placeSprings();
     this.world.updateMatrixWorld();
   }
 

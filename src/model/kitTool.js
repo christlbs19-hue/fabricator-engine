@@ -1,22 +1,29 @@
-// kitTool.js — "Make an actuator": choose a motor and how strong it should be, and see the whole
+// kitTool.js — "Make an actuator": choose a motor and how strong it should be, or two coils and what
+// they move, and see the whole
 // thing appear. What is built, and how, is in actuatorKits.js. Same form as the tools in tools.js.
 
 import { partOf } from '../library/catalogue.js';
 import { putOn } from '../library/place.js';
+import { WIRES } from '../library/magnetics.js';
 import { specOf } from '../library/own.js';
+import { goodFor, OUTPUTS } from './magnetKits.js';
 
-export const KINDS = [['planetary', 'Planetary'], ['pair', 'Two gears'], ['screw', 'Threaded rod']];
+export const KINDS = [['planetary', 'Planetary'], ['pair', 'Two gears'], ['screw', 'Threaded rod'], ['magnets', 'Two coils']];
 const ABOUT = {
   planetary: 'Three gears run around a small one: a lot stronger in little space, and it comes out in the middle. For arms and legs.',
   pair: 'A small gear turns a big one: easy to see and easy to print. It comes out next to the motor.',
   screw: 'The motor turns a threaded rod, and a table slides along it. For lifts and everything that pushes straight.',
+  magnets: 'No motor: coil A and coil B move the piece C between them to and fro. That shaking can push a rod or turn a shaft.',
 };
-export const START = { kind: 'planetary', motor: 'stepper-17', times: 5, size: 1, width: 6, disc: true, closed: true, lead: 8, travel: 80 };
+export const START = { kind: 'planetary', motor: 'stepper-17', times: 5, size: 1, width: 6, disc: true, closed: true, lead: 8, travel: 80, middle: 'magnet', out: 'none', tempo: 50, ...goodFor({ middle: 'magnet', out: 'none' }) };
+// Only these numbers belong to a kind; the others would only make two equal ones look different
+const USES = { magnets: ['middle', 'out', 'd', 'gap', 'turns', 'wire', 'core', 'springs', 'tempo'], screw: ['motor', 'lead', 'travel'], gears: ['motor', 'times', 'size', 'width', 'disc', 'closed'] };
+const CALLED = { none: 'Shaker', rod: 'Pusher', crank: 'Coil motor', steps: 'Step drive' };
 const LIMITS = { planetary: [3, 8], pair: [1, 6] }; // how many times stronger
 const number = (key, label, unit, min, max, step = 1) => ({ key, label, unit, min, max, step });
 const WAIT = 350; // ms: build when the finger rests, not for every number in between
 
-const nameFor = ({ kind, times, travel }) => (kind === 'planetary' ? `Gearbox ${times}:1` : kind === 'pair' ? `Two gears ${times}:1` : `Lift ${travel} mm`);
+const nameFor = ({ kind, times, travel, out, middle }) => (kind === 'magnets' ? `${CALLED[out]}, ${middle}` : kind === 'planetary' ? `Gearbox ${times}:1` : kind === 'pair' ? `Two gears ${times}:1` : `Lift ${travel} mm`);
 
 /**
  * motors: [[id, name]] to choose from. free: where a new one appears. values: to start with others.
@@ -37,7 +44,7 @@ export function kitTool({ motors, free, values = {}, change = null, taken, build
     values: { ...START, old: 'replace', ...values, name: change?.name ?? values.name ?? freshName(nameFor({ ...START, ...values })) },
     built: null, // { spec, facts, notes } of the last one that was finished
     error: null,
-    get numbers() { const { name, old, ...rest } = this.values; return rest; },
+    get numbers() { const { kind } = this.values; return Object.fromEntries(['kind', ...(USES[kind] ?? USES.gears)].map((k) => [k, this.values[k]])); },
     get note() { return ABOUT[this.values.kind]; },
     get wrong() { return Boolean(this.error); },
     get ready() { return Boolean(this.built) && !this.waits; },
@@ -50,7 +57,18 @@ export function kitTool({ motors, free, values = {}, change = null, taken, build
     },
     get choices() { return [{ key: 'kind', label: 'Kind', options: KINDS }]; },
     get fields() {
-      const { kind } = this.values;
+      const { kind, middle, out, springs } = this.values;
+      const coils = kind === 'magnets' && [
+        { key: 'middle', label: 'C, in the middle', options: [['magnet', 'A magnet'], ['iron', 'Iron']] },
+        { key: 'out', label: 'What the shaking does', options: OUTPUTS },
+        number('d', 'C is wide', 'mm', 2, 20, 0.5),
+        number('gap', 'It can go, to each side', 'mm', 0.5, 6, 0.5),
+        number('turns', 'Turns of each coil', '', 20, 2000, 20),
+        { key: 'wire', label: 'Wire, in mm', options: WIRES.filter((w) => w >= 0.05 && w <= 0.4).map((w) => [w, String(w)]) },
+        ...(middle === 'magnet' && out === 'none' ? [{ key: 'core', label: 'In the coils', options: [[false, 'Nothing'], [true, 'Iron cores']] }] : []),
+        ...(['none', 'rod'].includes(out) ? [{ key: 'springs', label: 'Springs on both sides of C', options: [[false, 'No'], [true, 'Yes']] }] : []),
+        ...(springs ? [number('tempo', 'With them it swings, per second', '', 5, 300, 5)] : []),
+      ];
       const gears = [
         ...(LIMITS[kind] ? [number('times', 'Times stronger, and slower', '', ...LIMITS[kind], kind === 'pair' ? 0.5 : 1)] : []),
         { key: 'disc', label: 'What comes out', options: [[true, 'A disc with holes'], [false, 'A shaft']] },
@@ -59,8 +77,8 @@ export function kitTool({ motors, free, values = {}, change = null, taken, build
         number('size', 'Size of the teeth', 'mm', 1, 2, 0.25),
       ];
       return [
-        { key: 'motor', label: 'Motor', options: motors },
-        ...(kind === 'screw' ? [
+        ...(coils || [{ key: 'motor', label: 'Motor', options: motors }]),
+        ...(coils ? [] : kind === 'screw' ? [
           { key: 'lead', label: 'One turn moves it', options: [[2, '2 mm: strong'], [4, '4 mm'], [8, '8 mm: fast']] },
           number('travel', 'How far it can go', 'mm', 20, 300, 10),
         ] : gears),
@@ -79,7 +97,8 @@ export function kitTool({ motors, free, values = {}, change = null, taken, build
       }
       if (LIMITS[v.kind]) v.times = Math.min(LIMITS[v.kind][1], Math.max(LIMITS[v.kind][0], v.kind === 'planetary' ? Math.round(v.times) : v.times));
       if (!typed) v.name = freshName(nameFor(v));
-      if (key === 'kind') this.fit = true;
+      if (key === 'middle' || key === 'out') Object.assign(v, goodFor(v)); // sizes that surely work
+      if (['kind', 'middle', 'out'].includes(key)) this.fit = true;
       this.make();
     },
     /** Builds it as soon as the numbers rest. */

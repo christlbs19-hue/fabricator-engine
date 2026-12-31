@@ -9,6 +9,7 @@ import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeome
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { Floor, aimSun, lightStudio } from '../render/studio.js';
 import { hasPicture, looksLike, partOf } from '../library/catalogue.js';
+import { springMesh } from '../library/springLook.js';
 import { loadLook, lookGroup, lookNow } from '../library/look.js';
 import { flatFrame } from './vec.js';
 
@@ -18,6 +19,7 @@ const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
 const PART = 0xa9b3c1;
 const PART_BEHIND = 0x4d5663; // while you draw on it, so that the drawing stands out
 const VIEWS = { corner: [0.75, -1.2, 0.85], top: [0, -0.001, 1], bottom: [0, -0.001, -1], front: [0, -1, 0], back: [0, 1, 0], right: [1, 0, 0], left: [-1, 0, 0] };
+const TINY = 70; // pixels: something smaller is hard to see and to tap
 const FILLED = 0.66; // how much of the picture "See everything" fills: sizes and arrows need room too
 const GLIDE = 260; // ms from one view to the next, so that you keep your bearings
 
@@ -145,14 +147,14 @@ export class ModelScene {
     const solid = new THREE.Mesh(shape, picture.colors ? this.realMaterial : this.material);
     solid.castShadow = solid.receiveShadow = true;
     group.add(solid, new THREE.LineSegments(lines, this.edgeMaterial));
-    if (picture.real && hasPicture(partOf(picture.real))) this.addLook(group, picture);
+    if (picture.real && (hasPicture(partOf(picture.real)) || partOf(picture.real).spring)) this.addLook(group, picture);
     return group;
   }
 
   /** A real part looks like the maker's file. The simple shape stays below it, for the finger. */
   addLook(group, { real, place }) {
     const show = (files) => {
-      const look = lookGroup(files);
+      const look = files ? lookGroup(files) : new THREE.Group().add(springMesh(partOf(real).spring));
       look.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(...['x', 'y', 'z'].map((a) => new THREE.Vector3(...place[a]))));
       look.position.set(...place.at);
       group.add(look);
@@ -162,7 +164,8 @@ export class ModelScene {
       this.redraw();
     };
     const look = looksLike(real);
-    if (lookNow(look)) show(lookNow(look));
+    if (partOf(real).spring) show(null);
+    else if (lookNow(look)) show(lookNow(look));
     else loadLook(look).then(show).catch(() => {}); // then you see the simple shape, that works too
   }
 
@@ -503,15 +506,19 @@ export class ModelScene {
     step();
   }
 
-  /** If something new lies outside the picture, step back in the same direction. */
-  keepInView(pictures) {
+  /**
+   * If something new lies outside the picture, step back in the same direction. If all there is looks tiny,
+   * come closer: a spring of 3 mm would hide behind its own arrows. onlyTiny: leave it if it is outside.
+   */
+  keepInView(pictures, onlyTiny = false) {
     const box = around([...pictures, ...[...this.parts.values()].map((p) => p.picture)]);
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    const outside = pictures.some(({ min, max }) => [0, 1, 2, 3, 4, 5, 6, 7].some((n) => {
-      const p = this.toScreen([n & 1 ? min[0] : max[0], n & 2 ? min[1] : max[1], n & 4 ? min[2] : max[2]]);
-      return p.behind || p.x < 0 || p.x > w || p.y < 0 || p.y > h;
-    }));
-    if (!outside) return;
+    const corners = ({ min, max }) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => this.toScreen([n & 1 ? min[0] : max[0], n & 2 ? min[1] : max[1], n & 4 ? min[2] : max[2]]));
+    const outside = pictures.some((one) => corners(one).some((p) => p.behind || p.x < 0 || p.x > w || p.y < 0 || p.y > h));
+    const all = pictures.length ? corners(box) : [];
+    const wide = (k) => Math.max(...all.map((p) => p[k])) - Math.min(...all.map((p) => p[k]));
+    const tiny = all.length > 0 && !all.some((p) => p.behind) && Math.max(wide('x'), wide('y')) < TINY;
+    if (!tiny && (onlyTiny || !outside)) return;
     const [min, max] = [new THREE.Vector3(...box.min), new THREE.Vector3(...box.max)];
     const from = this.camera.position.clone().sub(this.controls.target).normalize();
     this.lookAlong(from, min.clone().add(max).multiplyScalar(0.5), max.clone().sub(min).multiplyScalar(0.5));

@@ -44,8 +44,9 @@ export function piecesOf(record) {
 export function pinsOf(piece) {
   if (piece.mesh) return piece.faces.filter((f) => f.kind === 'round' && !f.hole).map(alongAxis);
   if (piece.card.round) return [{ at: piece.place.at, axis: piece.place.z, d: piece.card.round.d, from: 0, to: piece.card.round.length }];
-  if (piece.card.bearing && piece.half === 'moves') return []; // the ring of a bearing goes around things
-  const rods = piece.solids.filter((s) => s.kind === 'rod' && (piece.half === 'moves' || piece.card.shaft || piece.card.screw || piece.card.bearing));
+  if (isBearing(piece.card) && piece.half === 'moves') return []; // the ring of a bearing goes around things
+  if (piece.card.spring) return []; // it only holds on to what lies against its ends
+  const rods = piece.solids.filter((s) => s.kind === 'rod' && (piece.half === 'moves' || piece.card.shaft || piece.card.screw || isBearing(piece.card)));
   return rods.map((s) => {
     const axis = wayOf(piece.place, unit(s.axis));
     return { at: spotOf(piece.place, s.from), axis, d: s.d, from: 0, to: s.length };
@@ -60,11 +61,14 @@ export function holesOf(piece) {
   return (piece.card.bores ?? []).map(({ at, dir, d, length }) => ({ at: spotOf(piece.place, at), axis: wayOf(piece.place, dir).map((v) => -v), d, from: 0, to: length }));
 }
 
+/** Something with an outer ring to press in, and an inner one for a shaft. */
+export const isBearing = (card) => Boolean(card?.bearing || card?.oneway);
+
 /** What a moving half is called: "Micro servo SG90 (shaft)". */
 export function halfName(piece) {
   if (piece.half === 'still') return '';
-  const { moves, bearing, motor } = piece.card;
-  return moves.ball ? ' (ball)' : bearing ? ' (inner ring)' : moves.twin ? ' (jaw)' : moves.slides ? ' (rod)' : moves.spring ? ' (top)' : ' (shaft)';
+  const { moves } = piece.card;
+  return moves.ball ? ' (ball)' : isBearing(piece.card) ? ' (inner ring)' : moves.twin ? ' (jaw)' : moves.spring ? ' (top)' : moves.slides ? ' (rod)' : ' (shaft)';
 }
 
 const alongAxis = ({ base, axis, diameter, height }) => ({ at: base, axis, d: diameter, from: 0, to: height });

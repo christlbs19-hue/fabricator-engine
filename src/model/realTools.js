@@ -35,7 +35,7 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
     teeth: null, // the tapped spot, if it is put on the teeth of another gear
     spots: null, // { this, other }: the tapped side of a plate and its back
     get card() { return own ?? partOf(sized ? sized.write(...start.map((_, i) => this.values[`size${i}`])) : id); },
-    get title() { return own ? 'Put against' : part === null ? this.card?.name ?? sized.name : `Put on: ${partOf(id).name}`; },
+    get title() { return own ? 'Put against' : part === null ? sized?.name ?? this.card?.name : `Put on: ${partOf(id).name}`; },
     get note() {
       if (this.teeth) return 'Its teeth fit into those of the other one. Tap another side of that one to bring it there. It still needs a shaft.';
       if (this.goal) return 'Drag the arrows, or tap another place.';

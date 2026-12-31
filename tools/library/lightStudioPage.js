@@ -4,6 +4,7 @@ import { MeshoptSimplifier } from '/meshopt.js';
 import { partOf, solidsOf } from '/src/library/catalogue.js';
 import { distanceTo } from '/src/library/solids.js';
 import { solidGeometry } from '/src/library/solidMesh.js';
+import { springMesh } from '/src/library/springLook.js';
 
 await MeshoptSimplifier.ready;
 const SIDE = 640;
@@ -237,10 +238,12 @@ function smallPicture() {
 window.drawOwn = (id) => {
   const scene = sceneOf([]);
   const points = [];
+  const { spring } = partOf(id);
+  if (spring) scene.add(springMesh(spring));
   for (const solid of solidsOf(partOf(id))) {
     const shape = solidGeometry(solid);
     points.push(...shape.attributes.position.array);
-    scene.add(new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: solid.color ?? '#9aa3ae', roughness: 0.55 })));
+    if (!spring) scene.add(new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ color: solid.color ?? '#9aa3ae', roughness: 0.55 })));
   }
   draw(scene, points, 320, 320);
   return smallPicture();

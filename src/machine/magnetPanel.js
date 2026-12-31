@@ -102,6 +102,8 @@ export class MagnetPanel {
       turns: 'One coil after the other. Iron has no poles of its own, so a coil can only pull it.',
       hand: 'A slider for each coil. Below 0 the current runs the other way, and the poles change.',
     }[how];
+    const swings = byHand ? 0 : this.magnets.sliders.find((s) => s.swings)?.swings;
+    if (swings > 1) el('rhythm-why').textContent += ` On its springs C swings by itself about ${Number(swings.toPrecision(2))} times per second. At that speed it goes furthest.`;
     for (const { c, input, output, swap } of this.rows) {
       const level = hand[c.id] ?? 0;
       input.hidden = !byHand;

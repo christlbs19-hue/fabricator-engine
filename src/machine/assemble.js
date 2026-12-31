@@ -14,8 +14,8 @@ import { wayOf, spotOf } from '../library/place.js';
 import { gearDistance } from '../library/gears.js';
 import { beltsOf } from './belts.js';
 import { glide, setFree, stopsAt } from './glide.js';
-import { keyOf, piecesOf } from './pieces.js';
-import { pinInHole, touching } from './touch.js';
+import { isBearing, keyOf, piecesOf } from './pieces.js';
+import { atSpringEnd, pinInHole, touching } from './touch.js';
 
 const PRESSED = 0.15; // mm: a hole with less space than this around a shaft holds it tight
 
@@ -32,9 +32,9 @@ export function assemble(record, settings = {}) {
   const real = [...mergeJoints(joints.filter((j) => !j.thread), rootOf), ...joints.filter((j) => j.thread && !j.stuck).map((j) => ({ ...j, also: [] }))];
   for (const j of real) if (j.glides) stopsAt(j, groups, rootOf);
   const stand = standsHow(pieces, real, settings.stand);
-  const { tree, loops } = grow(pieces, contacts, real, groups, rootOf, stand);
+  const { tree, loops, springs } = grow(pieces, contacts, real, groups, rootOf, stand);
   return {
-    pieces, contacts, groups: [...groups.values()], joints: real, tree, loops, stand,
+    pieces, contacts, groups: [...groups.values()], joints: real, tree, loops, springs, stand,
     meshes: meshing(pieces), belts: beltsOf(pieces, settings.noBelts), stuck: joints.filter((j) => j.stuck),
     threads: contacts.filter((c) => c.kind === 'slides' && c.thread).map(({ a, b }) => (a.card.lead ? { rod: a, nut: b, a, b } : { rod: b, nut: a, a: b, b: a })),
   };
@@ -66,7 +66,7 @@ function findContacts(pieces, chosen) {
     for (const b of pieces.slice(i + 1)) {
       if (a.part === b.part) continue;
       const pin = pinInHole(a, b) ?? pinInHole(b, a);
-      const touch = teeth(a) && teeth(b) ? teethNear(a, b) : touching(a, b);
+      const touch = teeth(a) && teeth(b) ? teethNear(a, b) : a.card?.spring ? atSpringEnd(a, b) : b.card?.spring ? atSpringEnd(b, a) : touching(a, b);
       // A joint counts how far its b goes, so if it is a that rides, everything is the other way round
       const ride = turnedRound(rides(a, b)) ?? rides(b, a) ?? turnedRound(glide(a, b)) ?? glide(b, a);
       if (!touch && !pin && !ride) continue;
@@ -160,6 +160,7 @@ const teeth = (p) => p.card?.gear ?? p.card?.rack ?? p.card?.ring;
 function guess({ a, b, pin, area }, ride) {
   if (ride) return { kind: 'slides', rank: 2, ...ride };
   if (fastens(a) || fastens(b)) return { kind: 'fixed', rank: 3 };
+  if (a.card?.spring || b.card?.spring) return { kind: 'fixed', rank: 2.5, why: 'The end of a spring stays where it is.' };
   if (teeth(a) && teeth(b)) return { kind: 'loose', rank: 0, why: 'Their teeth pass on the movement.' };
   if (pin) {
     const [ownHole, turning] = [a.mesh || b.mesh || [a, b].some((p) => p.card?.print && !p.card.shaft), [a, b].some((p) => p.half === 'moves')];
@@ -171,7 +172,7 @@ function guess({ a, b, pin, area }, ride) {
   }
   return area > 0 ? { kind: 'fixed', rank: 4 } : { kind: 'loose', rank: 4 };
 }
-const rolls = (p) => Boolean(p.card?.bearing);
+const rolls = (p) => isBearing(p.card);
 
 function picked(contact, { kind, along, saved }) {
   const axes = { out: contact.axis, long: contact.long, x: [1, 0, 0], y: [0, 1, 0], z: [0, 0, 1] };
@@ -186,7 +187,7 @@ function ownJoint(b, a) {
   const kind = moves.ball ? 'ball' : moves.slides ? 'slides' : 'turns';
   const turns = motor?.range ?? moves.range;
   const range = moves.slides ?? (turns ? [-turns / 2, turns / 2] : null);
-  return { id: b.key, a, b, kind, axis, at: spotOf(b.place, moves.at), range, own: b.card, spring: moves.spring, rank: 0 };
+  return { id: b.key, a, b, kind, axis, at: spotOf(b.place, moves.at), range, own: b.card, rank: 0, ...(moves.spring && { spring: moves.spring }), ...(moves.drag && { drag: moves.drag }), ...(moves.oneway && { oneway: { ...moves.oneway, way: 1 } }) };
 }
 
 // ---- Joining them -----------------------------------------------------------------------
@@ -239,21 +240,28 @@ function holdsBody(contacts, moving, piece, contact) {
 /** Two bearings on one shaft are one joint. Two rails side by side too. */
 function mergeJoints(joints, rootOf) {
   const kept = [];
-  const strength = (j) => (j.own?.motor ? 0 : j.own ? 1 : 2);
+  const strength = (j) => (j.own?.motor ? 0 : j.glides ? 0.5 : j.own ? 1 : 2);
+  const line = (a, b) => { const between = sub(a.at, b.at); return length(add(between, b.axis, -dot(between, b.axis))) < 0.6; };
   for (const j of joints.filter((x) => !x.stuck).sort((x, y) => strength(x) - strength(y))) {
     const pair = [rootOf(j.a.key), rootOf(j.b.key)];
-    const same = kept.find((k) => {
+    const same = j.spring ? null : kept.find((k) => { // a spring only pushes (grow() finds out if it has to guide too)
+      if (k.spring) return false;
+      // What slides on this line may turn there anyway: a second, loose hole changes nothing
+      if (k.glides && j.kind === 'turns' && !j.own && Math.abs(dot(k.axis, j.axis)) > 0.999 && line(j, k)) return pair.includes(rootOf(k.a.key)) && pair.includes(rootOf(k.b.key));
       if (k.kind !== j.kind || k.kind === 'ball' || !pair.includes(rootOf(k.a.key)) || !pair.includes(rootOf(k.b.key))) return false;
       if (Math.abs(dot(k.axis, j.axis)) < 0.999) return false;
-      const between = sub(j.at, k.at);
-      return j.kind === 'slides' || length(add(between, k.axis, -dot(between, k.axis))) < 0.6;
+      return j.kind === 'slides' || line(j, k);
     });
     if (!same) { kept.push({ ...j, also: [] }); continue; }
     same.also.push(j);
+    // Do the numbers of both count the same way?
+    const way = Math.sign(dot(same.axis, j.axis)) * (rootOf(same.b.key) === rootOf(j.b.key) ? 1 : -1);
+    if (j.drag) same.drag = (same.drag ?? 0) + j.drag;
+    if (j.oneway) same.oneway = { ...j.oneway, way: way * j.oneway.way };
     if (j.kind === 'slides') {
       const off = sub(j.at, same.at);
       if (length(add(off, same.axis, -dot(off, same.axis))) > 1) same.spin = false; // a second rod next to it
-      const range = dot(same.axis, j.axis) > 0 ? j.range : j.range && [-j.range[1], -j.range[0]];
+      const range = way > 0 ? j.range : j.range && [-j.range[1], -j.range[0]];
       if (range && same.range) same.range = [Math.max(range[0], same.range[0]), Math.min(range[1], same.range[1])];
     }
   }
@@ -265,7 +273,7 @@ function mergeJoints(joints, rootOf) {
 /** Wheels, or nothing that moves: it stands free. An arm is screwed to the table. */
 function standsHow(pieces, joints, wish = 'auto') {
   if (wish !== 'auto') return wish;
-  return pieces.some((p) => p.card?.roll || p.card?.moves?.ball) || !joints.length ? 'free' : 'table';
+  return pieces.some((p) => p.card?.roll || p.card?.moves?.ball) || !joints.some((j) => !j.spring || joints.length === 1) ? 'free' : 'table';
 }
 
 const heavy = (piece) => (piece.half === 'still' ? piece.card?.mass ?? (piece.part.volume ?? 0) * 1.24e-3 : 0);
@@ -310,15 +318,16 @@ function grow(pieces, contacts, joints, groups, rootOf, stand) {
     for (;;) {
       const open = joints.filter((j) => !used.has(j) && placed.has(rootOf(j.a.key)) !== placed.has(rootOf(j.b.key)));
       if (!open.length) break;
-      const j = open.find((x) => x.own?.motor) ?? open.find((x) => x.own) ?? open.find((x) => !x.thread) ?? open[0];
+      const j = open.find((x) => x.own?.motor) ?? open.find((x) => x.oneway) ?? open.find((x) => x.own && !x.spring) ?? open.find((x) => !x.thread && !x.spring) ?? open.find((x) => !x.thread) ?? open[0];
       used.add(j);
       const turnedRound = placed.has(rootOf(j.b.key));
       lay(turnedRound ? j.a : j.b, { ...j, back: turnedRound }, turnedRound ? j.b : j.a);
     }
   }
   // What is held by something else already needs no joint on its thread: the thread only pushes it (couplings.js)
-  for (const j of joints) if (!used.has(j) && !j.thread) loops.push(j);
-  return { tree, loops };
+  for (const j of joints) if (!used.has(j) && !j.thread && !j.spring) loops.push(j);
+  // A spring between things that something else guides only pushes and pulls
+  return { tree, loops, springs: joints.filter((j) => j.spring && !used.has(j)) };
 }
 
 // ---- Teeth --------------------------------------------------------------------------------
