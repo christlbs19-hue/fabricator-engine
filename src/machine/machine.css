@@ -45,3 +45,12 @@ main.machine #flash { bottom: 84px; }
 #load-holds { grid-template-columns: 1fr; gap: 6px; }
 #load-holds > div { display: flex; justify-content: space-between; gap: 12px; }
 #load-legend.to-the-end .ramp-text span:nth-child(3) { left: auto; right: 0; transform: none; }
+#magnets h3 { margin: 6px 0 0; font-size: 15px; }
+#swing { min-height: 4.2em; }
+.coil-live { grid-template-columns: 1fr auto !important; }
+.coil-live button { min-height: 44px; }
+.motor[data-state='careful'] .coil-live span { color: var(--careful); }
+.motor[data-state='bad'] .coil-live span { color: var(--bad); }
+.legend-lines { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; font-size: 14px; color: var(--muted); }
+.legend-lines i { display: inline-block; width: 12px; height: 12px; margin-right: 6px; border-radius: 3px; vertical-align: -1px; }
+#magnets .toolbar button[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: -2px; }

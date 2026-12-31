@@ -43,6 +43,7 @@ export function piecesOf(record) {
 /** Round things that can sit in a hole: { at, axis, d, from, to } — from and to along the axis. */
 export function pinsOf(piece) {
   if (piece.mesh) return piece.faces.filter((f) => f.kind === 'round' && !f.hole).map(alongAxis);
+  if (piece.card.round) return [{ at: piece.place.at, axis: piece.place.z, d: piece.card.round.d, from: 0, to: piece.card.round.length }];
   if (piece.card.bearing && piece.half === 'moves') return []; // the ring of a bearing goes around things
   const rods = piece.solids.filter((s) => s.kind === 'rod' && (piece.half === 'moves' || piece.card.shaft || piece.card.screw || piece.card.bearing));
   return rods.map((s) => {

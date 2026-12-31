@@ -22,17 +22,17 @@ what is simplified is written down.
 
 ## 2. Real magnetic force
 
-- [ ] The field of coils and magnets from exact formulas, iron from the field around it
-- [ ] Every one acts on every other one, forces add up, push and counter-push are equal
-- [ ] Coils with voltage, resistance, inductance and the voltage that a moving magnet makes
-- [ ] Checked against published formulas and against the energy that goes in and comes out
-- [ ] A magnet or a piece of iron slides in a wider hole by itself
-- [ ] On the picture: arrows for the forces, and which coil pulls or pushes
-- [ ] Slow motion, so that a hundred moves per second can be seen
+- [x] The field of coils and magnets from exact formulas, iron from the field around it
+- [x] Every one acts on every other one, forces add up, push and counter-push are equal
+- [x] Coils with voltage, resistance, inductance and the voltage that a moving magnet makes
+- [x] Checked against published formulas and against the energy that goes in and comes out
+- [x] A magnet or a piece of iron slides in a wider hole by itself
+- [x] On the picture: arrows for the forces, and which coil pulls or pushes
+- [x] Slow motion, so that a hundred moves per second can be seen
 
 ## 3. Rhythm, circuit and program
 
-- [ ] By hand: take turns, pull and push, one coil only; how fast; how long on
+- [x] By hand: take turns, pull and push, each coil alone; how fast; how long on; swapped wires
 - [ ] The circuit with its H-bridge and the program are made for you
 - [ ] The circuit and the machine work on each other: a moving magnet makes a voltage
 

@@ -120,6 +120,9 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/library/own.js`, `ownMotor.js`, `swap.js` | Your own motors: the recipe, what comes out of it, and putting one in the place of another |
 | `src/library/ownActuator.js` | A saved actuator: its parts, how it looks, where it can be put |
 | `src/library/magnetics.js` | Coils, magnets and iron in every size: resistance, weight, how much current for long |
+| `src/machine/magnets.js`, `magnetField.js` | How coils, magnets and iron pull and push each other, and the voltage that movement makes in a coil |
+| `src/machine/machineMagnets.js`, `glide.js` | The same inside a machine: which piece slides, and its forces in the physics engine |
+| `src/machine/rhythm.js`, `magnetPanel.js` | When each coil is on, and the sliders for it |
 | `src/library/threads.js` | Threaded rod and nut: how hard to turn, how much is lost |
 | `src/library/fits.js` | What goes on the shaft of a motor (“What fits”) |
 | `src/library/solids.js`, `fitShape.js` | The simple exact shape of a part, and making room for it |

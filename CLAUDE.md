@@ -202,6 +202,11 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **“Weak spots”** colours each part up to its own highest stress, so there red never appears.
 - **Which part is which** is a list of links (`settings.links`); without one, parts of the same kind pair up in order.
 - **“Make the circuit”** gives a normal circuit: it opens on the Circuit page and can become a board.
+- **Magnets** (`machine/magnets.js`): a magnet or coil acts like magnetic charge on its two ends, so every field and force is an exact
+  formula. Iron gets rings of charge on its surface, so that no field is left inside. Compared with a separate calculation: within 5%.
+  Machines with magnets run in steps of 0.1 ms. The flux of a coil is what is kept from step to step, so energy adds up (a test checks it).
+- **Two on one axis** look up what they do to each other in a table that fills itself. Parts that touch count as 0.05 mm apart.
+- **What slides** (`glide.js`): a magnet or iron in a hole at least 0.1 mm wider. Its stops are limits of the joint, not collisions.
 - **The pages always work on one open machine;** a project is a kept copy (`src/projects/projects.js`). WHY: no page had
   to change how it saves. A tab that shows an old project never saves, and loads again (`belongs`, `whenAnother`).
 - **Machines to start from are scripts** (`tools/machines/`), built step by step with our own modeller, so they open and
@@ -222,6 +227,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Menu:** Model, Circuit, Machine, Robot. Program is linked from the Robot and start pages.
 
 ## Known simplifications
+- Magnets: iron is ideal up to 2 T and forgets everything; no currents inside metal, so fast switching is a bit too good. Shafts, screws
+  and motors don't feel magnets. How hard a knock bounces is a guess. A piece that slides can't tilt or jam in its tube.
 - Sensors on machines: a sound sensor misses surfaces it hits flatter than about 20°. Light sensors measure
   what sends back the most light. No noise, no sunlight, no soft or black surfaces.
 - On the Machine page the ripple of motor currents is calculated more coarsely (mean within 1%).
@@ -264,6 +271,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - The part values are plausible, not from a real datasheet.
 
 ## What I've learned
+- **A round thing can't be spun by a magnet around its own axis.** Rounding in the sums did it, and a loose magnet became a perpetual
+  motion machine. Energy that comes from nowhere is the best alarm there is: count it, in every new kind of physics.
+- **Iron sticks to an iron core that is switched off.** The iron version of a drive works better with coils without cores.
 - **A balancing robot must first be in balance.** With its weight 4 mm behind the axle no program could hold it: it had to
   race backwards from the start. Moving the battery helped more than all tuning.
 - **An old tab can overwrite new work.** The Circuit page saved on closing, also when nothing was changed there. Now it only

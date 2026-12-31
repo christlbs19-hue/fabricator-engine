@@ -14,6 +14,9 @@ import { colorStrip, RAMP_PART, stressMaterial } from '../stress/colors.js';
 const ACCENT = 0xf0913a;
 const SECOND = 0x5aa2ff;
 const PART = 0xa9b3c1;
+const NORTH = 0xd2473d;
+const SOUTH = 0x3f6fc4;
+const EACH = 0xe9edf2;
 const REST = 0x4a525d; // parts whose load isn't known, while the others show theirs
 const SQUARE = 10; // mm
 const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
@@ -32,7 +35,7 @@ export class MachineScene {
     this.camera = new THREE.PerspectiveCamera(35, 1, 1, 30000);
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.minDistance = 20;
+    this.controls.minDistance = 8;
     this.controls.maxDistance = 8000;
     this.controls.maxPolarAngle = Math.PI * 0.6;
     this.world = new THREE.Group(); // leans over with the slope
@@ -44,7 +47,8 @@ export class MachineScene {
     this.line.frustumCulled = false;
     this.line.visible = false;
     this.marks = new THREE.Group();
-    this.world.add(this.line, this.marks);
+    this.arrows = new THREE.Group();
+    this.world.add(this.line, this.marks, this.arrows);
     this.items = [];
     this.things = [];
     this.belts = [];
@@ -233,6 +237,82 @@ export class MachineScene {
     this.dirty = true;
   }
 
+  // ---- Magnets ----------------------------------------------------------------------------------
+
+  /** see: { arrows, inside } or null. inside: what lies around a sliding magnet becomes like glass. */
+  showMagnets(see) {
+    this.magnets = see;
+    const around = new Set(see?.inside ? this.sim.assembled.joints.filter((j) => j.glides).map((j) => (j.a === j.glides ? j.b : j.a)) : []);
+    for (const item of this.items) item.shape.traverse((o) => {
+      const glass = around.has(item.piece);
+      if (o.isMesh && o !== item.stress) Object.assign(o.material, { transparent: glass, opacity: glass ? 0.22 : 1, depthWrite: !glass, needsUpdate: true });
+    });
+    this.arrows.clear();
+    this.most = 0;
+    this.dirty = true;
+  }
+
+  /** The poles of the coils as colours, and arrows for the forces of this moment. */
+  drawMagnets() {
+    const { sim: { magnets }, arrows } = this;
+    for (const { coil, piece } of magnets.coils) {
+      const item = this.items.find((i) => i.piece === piece);
+      item.poles ??= this.newPoles(item, piece.card.round);
+      const strong = Math.min(1, Math.abs(coil.amps) / (0.4 * coil.spec.mostAmps));
+      item.poles.forEach((pole, top) => {
+        pole.material.color.set((coil.amps > 0) === Boolean(top) ? NORTH : SOUTH);
+        pole.material.opacity = this.loads ? 0 : 0.9 * strong; // red and blue mean something else on the Load tab
+      });
+    }
+    const wanted = [];
+    if (this.magnets.arrows) for (const { thing } of magnets.sliders) {
+      if (!thing) continue;
+      const own = magnets.coils.map((c) => ({ from: c.coil.at, force: magnets.pushOf(c, thing), color: EACH, thing }));
+      wanted.push({ from: thing.at, force: thing.force, color: ACCENT, thing }, ...own);
+    }
+    this.most = Math.max(...wanted.map((w) => Math.hypot(...w.force)), 0.985 * this.most, 1e-9); // the longest arrow is the strongest force lately
+    while (arrows.children.length < wanted.length) arrows.add(this.newArrow());
+    arrows.children.forEach((arrow, i) => {
+      const w = wanted[i];
+      const size = w ? Math.hypot(...w.force) : 0;
+      const share = size / this.most;
+      arrow.visible = share > 0.03;
+      if (!arrow.visible) return;
+      const { d, length } = w.thing.piece.card.round;
+      // Beside the piece, or it would hide them. The one of a coil starts at the end that looks at it
+      const side = new THREE.Vector3().crossVectors(new THREE.Vector3(...w.thing.axis), this.camera.position.clone().sub(this.controls.target)).normalize();
+      const at = new THREE.Vector3(...w.thing.at).multiplyScalar(1000);
+      if (w.color === EACH) {
+        const way = Math.sign(w.from.reduce((s, v, k) => s + (v - w.thing.at[k]) * w.thing.axis[k], 0));
+        at.addScaledVector(new THREE.Vector3(...w.thing.axis), (way * length) / 2.6).addScaledVector(side, 0.85 * d);
+      } else at.addScaledVector(side, -0.9 * d);
+      arrow.position.copy(at);
+      arrow.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...w.force).normalize());
+      const long = (0.35 + 0.65 * share) * 1.5 * Math.max(d, length);
+      arrow.scale.setScalar(long);
+      for (const part of arrow.children) part.material.color.set(w.color);
+    });
+  }
+
+  /** A sleeve around each end of a coil: red where its north side is now, blue where its south side is. */
+  newPoles(item, { d, length }) {
+    return [0, 1].map((top) => {
+      const shape = new THREE.CylinderGeometry(d / 2 + 0.03, d / 2 + 0.03, length / 2 - 0.05, 40, 1, true).rotateX(Math.PI / 2).translate(0, 0, length * (top ? 0.75 : 0.25));
+      const mesh = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0, roughness: 0.55 }));
+      mesh.applyMatrix4(matrixOf(item.piece.place));
+      item.holder.children[0].add(mesh);
+      return mesh;
+    });
+  }
+
+  newArrow() {
+    const look = () => new THREE.MeshBasicMaterial({ depthTest: false, transparent: true });
+    const [bar, tip] = [new THREE.CylinderGeometry(0.035, 0.035, 0.7, 12), new THREE.ConeGeometry(0.12, 0.3, 16)].map((g, i) => new THREE.Mesh(g.rotateX(Math.PI / 2).translate(0, 0, i ? 0.85 : 0.35), look()));
+    const arrow = new THREE.Group().add(bar, tip);
+    for (const part of arrow.children) part.renderOrder = 10;
+    return arrow;
+  }
+
   // ---- How hard everything works ------------------------------------------------------------------
 
   /** colorAt(share of the limit): shows the load on every part. Off: the parts look normal again. */
@@ -313,7 +393,7 @@ export class MachineScene {
 
   get size() {
     const boxes = this.sim.assembled.pieces.map((p) => p.box);
-    return Math.max(30, Math.hypot(...[0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i])) - Math.min(...boxes.map((b) => b.min[i])))));
+    return Math.max(12, Math.hypot(...[0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i])) - Math.min(...boxes.map((b) => b.min[i])))));
   }
 
   /** Where the camera looks: the middle of the machine now, on the screen. */
@@ -375,6 +455,7 @@ export class MachineScene {
       this.marks.position.set(...sim.pointOf(b, this.marked.at.map((v, i) => (v - centre[i]) / 1000)).map((v) => v * 1000));
       this.marks.quaternion.setFromRotationMatrix(this.items.find((i) => i.body === b).holder.matrix);
     }
+    if (this.magnets) this.drawMagnets();
     const { pull } = sim;
     this.line.visible = Boolean(pull?.goal);
     if (pull?.goal) {

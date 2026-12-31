@@ -32,9 +32,10 @@ export function massOfPiece(piece, material = 'pla') {
 /**
  * assembled: from assemble(). options: materials { partId: name }, things: list of things lying
  * around, apart: pairs of bodies that must not bump into each other (found by a trial, see
- * machineSim.js), covers: mm³ inside the cover of each own part.
+ * machineSim.js), covers: mm³ inside the cover of each own part. small: parts of a few grams that knock
+ * against each other a hundred times per second, so everything is stiffer and rubs less.
  */
-export function buildMachine(assembled, { materials = {}, things = [], apart = [], covers, step = 0.001 } = {}) {
+export function buildMachine(assembled, { materials = {}, things = [], apart = [], covers, step = 0.001, small = false } = {}) {
   const { pieces, tree, loops, contacts } = assembled;
   const lift = -Math.min(...pieces.map((p) => p.box.min[2]));
   const names = new Map(pieces.map((p, i) => [p, `p${i}`]));
@@ -59,6 +60,11 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     const scale = slides ? MM : Math.PI / 180;
     const limits = j.range ? `limited="true" range="${text(j.range.map((v) => v * scale))}"` : '';
     let inside = `frictionloss="${j.own?.moves?.drag ?? (slides ? 0.05 : 1e-4)}" damping="${slides ? 0.1 : 1e-6}" armature="${slides ? 1e-3 : 1e-8}"`;
+    if (small && !j.own) { // the numbers above are for parts you can hold: here they would hold everything still
+      const kilos = mass.get(piece).mass * MM;
+      inside = slides ? `frictionloss="${n(Math.min(0.05, 2 * kilos))}" damping="${n(Math.min(0.1, 5 * kilos))}" armature="${n(Math.min(1e-3, 0.01 * kilos))}"`
+        : `frictionloss="${n(Math.min(1e-4, 2e-3 * kilos))}" damping="${n(Math.min(1e-6, 1e-5 * kilos))}" armature="${n(Math.min(1e-8, 1e-8 * kilos * 1000))}"`;
+    }
     if (motor) {
       const { friction, inertia } = motor.stall ? (info.constants = constantsOf(motor)) : { friction: motor.type === 'stepper' ? 0.04 * motor.holding : 0.2, inertia: motor.inertia ?? 0.01 };
       // WHY the solver numbers: normally friction gives way a little, and a gearbox that holds a weight would creep.
@@ -129,7 +135,8 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
       + (c.ends ? sumText(`end${i}`, c.ends.terms, `limited="true" range="${text(c.ends.range.map((v) => v * MM))}"`) : '');
   });
   const halves = pieces.flatMap((p) => pieces.filter((q) => q.part === p.part && q.half > p.half).map((q) => [names.get(p), names.get(q)]));
-  const near = [...halves, ...contacts.map((c) => [names.get(c.a), names.get(c.b)])];
+  const stops = assembled.joints.flatMap((j) => (j.stops ?? []).map((p) => [names.get(j.glides), names.get(p)])); // the joint itself ends there
+  const near = [...halves, ...stops, ...contacts.filter((c) => !c.bumps || assembled.joints.some((j) => j.stops?.includes(c.a) || j.stops?.includes(c.b))).map((c) => [names.get(c.a), names.get(c.b)])];
   const never = new Map([...near, ...apart].map(([a, b]) => [[a, b].sort().join(), [a, b]]));
 
   const xml = `<mujoco model="machine">
@@ -137,7 +144,8 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   <option timestep="${step}" cone="elliptic" impratio="5" integrator="implicitfast" gravity="0 0 -9.81"><flag filterparent="disable"/></option>
   <size memory="24M"/>
   <default>
-    <geom solref="0.006 1" condim="4"/>
+    <geom ${small ? `solref="${n(2 * step)} 1" solimp="0.99 0.999 0.0005" condim="6"` : 'solref="0.006 1" condim="4"'}/>${small ? `
+    <joint solreflimit="${n(3 * step)} 0.7"/>` : ''}
     <default class="machine"><geom contype="2" conaffinity="3" priority="1"/></default>
     <default class="thing"><geom contype="1" conaffinity="3"/></default>
   </default>
@@ -165,6 +173,12 @@ function shapesOf(piece, covers) {
   const put = (s) => (s.kind === 'box' ? { ...s, place: piece.place } : s.kind === 'ball' ? { ...s, at: spotOf(piece.place, s.at) } : { ...s, from: spotOf(piece.place, s.from), axis: wayOf(piece.place, s.axis) });
   if (card.roll) return [put({ kind: 'rod', from: [0, 0, card.roll.from], axis: [0, 0, 1], d: card.roll.d, length: card.roll.length })];
   if (piece.half === 'moves' && card.motor && !card.moves.slides) return []; // a bare shaft
+  if (card.round) {
+    const { d, length } = card.round;
+    const hole = Math.max(0, ...piece.solids.map((s) => (s.from[2] === 0 && s.d === d ? s.bore : 0)));
+    if (!hole || card.coil?.core) return [put({ kind: 'rod', from: [0, 0, 0], axis: [0, 0, 1], d, length })];
+    return blocksBetween(piece.place, hole / 2, d / 2, 0, length); // something may pass through it
+  }
   return piece.solids.flatMap((s) => {
     if (s.kind === 'ring') return blocksAround(piece.place, s, card.ring);
     if (s.kind !== 'prism') return put(s);
@@ -176,8 +190,11 @@ function shapesOf(piece, covers) {
 
 /** A ring is hollow, and what turns in it must not bump into a cover: so it is made of blocks. */
 function blocksAround(place, { d, from, length }, { teeth, size }) {
-  const inner = ((teeth + 2.5) * size) / 2;
-  const [count, middle, half] = [16, (inner + d / 2) / 2, (d / 2 - inner) / 2];
+  return blocksBetween(place, ((teeth + 2.5) * size) / 2, d / 2, from, length);
+}
+
+function blocksBetween(place, inner, outer, from, length) {
+  const [count, middle, half] = [16, (inner + outer) / 2, (outer - inner) / 2];
   return Array.from({ length: count }, (_, i) => {
     const a = (2 * Math.PI * i) / count;
     const x = wayOf(place, [Math.cos(a), Math.sin(a), 0]);

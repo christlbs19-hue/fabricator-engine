@@ -1,0 +1,131 @@
+// machineMagnets.js — the magnets, coils and iron of a machine: brings their places from the physics
+// engine to magnets.js, and the forces back.
+
+import { spotOf } from '../library/place.js';
+import { Magnetic, Magnets } from './magnets.js';
+import { Rhythm, Swing } from './rhythm.js';
+
+const MM = 1e-3;
+const RUBS = 0.2; // plastic on smooth metal: how hard it is to slide, for each N that presses it against the wall
+
+/** Is there anything magnetic in it? */
+export const hasMagnets = (pieces) => pieces.some((p) => p.card?.coil || p.card?.magnet || p.card?.iron);
+
+export class MachineMagnets {
+  constructor(sim) {
+    const { assembled: { pieces, groups }, built } = sim;
+    this.sim = sim;
+    this.things = [];
+    const cores = [];
+    const group = new Map(groups.flatMap((list, i) => list.map((p) => [p, i])));
+    const add = (piece, spec) => {
+      const { round } = piece.card;
+      const middle = spotOf(piece.place, [0, 0, round.length / 2]);
+      const from = built.mass.get(piece).centre;
+      const thing = Object.assign(new Magnetic(spec), { piece, body: sim.bodies.get(piece), spot: middle.map((v, i) => (v - from[i]) * MM), way: piece.place.z });
+      this.things.push(thing);
+      return thing;
+    };
+    for (const piece of pieces) {
+      const { coil, magnet, iron } = piece.card ?? {};
+      if (magnet) add(piece, { kind: 'magnet', ...magnet });
+      if (iron) add(piece, { kind: 'iron', ...iron });
+      if (!coil) continue;
+      const winding = add(piece, { kind: 'coil', ...coil });
+      if (coil.core) cores.push([winding, add(piece, { kind: 'iron', d: coil.hole, length: coil.length, hole: 0 })]);
+    }
+    this.fields = new Magnets(this.things, { cores, together: (a, b) => group.get(a.piece) === group.get(b.piece) });
+    this.coils = this.fields.coils.map((c) => ({ coil: c, core: cores.find(([w]) => w === c)?.[1] ?? null, piece: c.piece, id: c.piece.part.id, share: 0 }));
+    this.sliders = sim.joints.filter((j) => j.joint.glides && !j.spin).map((j) => ({ ...j, thing: this.things.find((t) => t.piece === j.joint.glides) ?? null, axis: j.piece === j.joint.glides ? j.axis : j.axis.map((v) => -v), swing: new Swing() }));
+    this.steps = 0;
+    this.read();
+    this.waysOf();
+    const { settings } = sim;
+    if (this.coils.length && !settings.rhythm) settings.rhythm = Rhythm.fresh(this);
+    this.rhythm = this.coils.length ? new Rhythm(this, settings.rhythm) : null;
+  }
+
+  /**
+   * For each coil: which way round its current must run so that all of them push the middle piece the same
+   * way (way), and so that it pulls the piece towards itself (pulls). turn: its place in the row.
+   */
+  waysOf() {
+    const { coils, fields } = this;
+    const slider = this.sliders.find((s) => s.thing);
+    const force = () => { fields.magnetise(30); fields.pull(); return slider.thing.force.reduce((s, f, i) => s + f * slider.axis[i], 0); };
+    const place = (c) => c.coil.at.reduce((s, v, i) => s + v * slider.axis[i], 0);
+    coils.forEach((c, k) => Object.assign(c, { way: 1, pulls: 1, turn: k }));
+    if (!slider) return;
+    fields.reset();
+    const middle = slider.thing.at.reduce((s, v, i) => s + v * slider.axis[i], 0);
+    const rest = force();
+    for (const c of coils) {
+      c.coil.strength[0] = 0.1;
+      const more = force() - rest;
+      c.coil.strength[0] = 0;
+      if (slider.thing.kind === 'magnet' && more < 0) c.way = -1;
+      c.pulls = slider.thing.kind === 'magnet' ? c.way * Math.sign(place(c) - middle || 1) : 1;
+    }
+    [...coils].sort((a, b) => place(a) - place(b)).forEach((c, k) => { c.turn = k; });
+  }
+
+  /** What a coil does to the piece in the middle now, with its core: N, seen in the room. */
+  pushOf(c, thing) {
+    const sum = [0, 0, 0];
+    for (const { source, target, force } of this.fields.pairs) {
+      const [mine, other] = [[c.coil, c.core].includes(source), [c.coil, c.core].includes(target)];
+      if (!(mine && target === thing) && !(other && source === thing)) continue;
+      for (let i = 0; i < 3; i++) sum[i] += (mine ? 1 : -1) * force[i];
+    }
+    return sum;
+  }
+
+  /** Where everything is now. */
+  read() {
+    const { sim } = this;
+    const { xmat } = sim.data;
+    for (const t of this.things) {
+      t.at = sim.pointOf(t.body, t.spot);
+      const { way: [x, y, z] } = t;
+      const m = 9 * t.body;
+      t.axis = [0, 1, 2].map((i) => xmat[m + 3 * i] * x + xmat[m + 3 * i + 1] * y + xmat[m + 3 * i + 2] * z);
+      Object.assign(t, sim.motionOf(t.body, t.at));
+    }
+  }
+
+  reset() {
+    this.read();
+    this.fields.reset();
+    this.rhythm?.reset();
+    for (const s of this.sliders) { s.swing.reset(); s.swing.last = null; }
+  }
+
+  /** Before every step of the engine: the forces of now, added to what else pulls (your finger). */
+  step(dt) {
+    const { sim: { data, model }, fields } = this;
+    this.read();
+    this.rhythm?.step(dt);
+    fields.update(dt);
+    const push = data.xfrc_applied;
+    for (const { body, at, force, torque } of this.things) {
+      const [k, c] = [6 * body, 3 * body];
+      const arm = [at[0] - data.xipos[c], at[1] - data.xipos[c + 1], at[2] - data.xipos[c + 2]];
+      for (let i = 0; i < 3; i++) {
+        const [j, l] = [(i + 1) % 3, (i + 2) % 3];
+        push[k + i] += force[i];
+        push[k + 3 + i] += torque[i] + arm[j] * force[l] - arm[l] * force[j];
+      }
+    }
+    // It rubs as hard as it is pressed sideways: by its weight, and by magnets that don't pull straight
+    for (const { thing, dof, at, swing, axis } of this.sliders) {
+      if (!thing) continue;
+      const rhythm = this.rhythm?.settings;
+      swing.add(data.qpos[at], thing.force.reduce((s, f, i) => s + f * axis[i], 0), dt, rhythm && rhythm.how !== 'hand' ? 1 / rhythm.speed : 0.1);
+      const { gravity } = model.opt;
+      const mass = model.body_mass[thing.body];
+      const f = [0, 1, 2].map((i) => thing.force[i] + mass * gravity[i]);
+      const along = f[0] * thing.axis[0] + f[1] * thing.axis[1] + f[2] * thing.axis[2];
+      model.dof_frictionloss[dof] = RUBS * Math.sqrt(Math.max(0, f[0] ** 2 + f[1] ** 2 + f[2] ** 2 - along ** 2)) + 1e-7;
+    }
+  }
+}

@@ -55,8 +55,32 @@
           <ul id="notes" class="note" hidden></ul>
           <p class="note" id="driven-note" hidden>The circuit drives. To use the sliders, choose “By hand” under Program.</p>
           <section id="motors"></section>
+          <section id="magnets" hidden>
+            <h2>Coils and magnets</h2>
+            <p class="status" id="swing" role="status" hidden></p>
+            <div id="rhythm-box" class="stack">
+              <div id="rhythm-how" class="choice" role="radiogroup" aria-label="How the coils switch"></div>
+              <p class="note" id="rhythm-why"></p>
+              <label id="rhythm-speed-row">How fast <output id="rhythm-speed-value"></output><input id="rhythm-speed" type="range" min="0" max="100" step="0.5" /></label>
+              <label id="rhythm-share-row">On for so much of its turn <output id="rhythm-share-value"></output><input id="rhythm-share" type="range" /></label>
+              <label>Voltage at the coils <output id="rhythm-volts-value"></output><input id="rhythm-volts" type="range" /></label>
+              <div id="coils"></div>
+            </div>
+            <h3>Look at it</h3>
+            <div id="slow" class="choice" role="radiogroup" aria-label="How fast time goes"></div>
+            <div class="toolbar">
+              <button id="see-arrows" aria-pressed="true">Force arrows</button>
+              <button id="see-inside" aria-pressed="true">See inside</button>
+            </div>
+            <ul class="legend-lines">
+              <li><i style="background:#f0913a"></i>All force on the piece that moves</li>
+              <li><i style="background:#e9edf2"></i>What each coil does to it</li>
+              <li><i style="background:#d2473d"></i><i style="background:#3f6fc4"></i>North and south pole, on coils and magnets</li>
+            </ul>
+            <p class="note">The forces are good estimates, within about 10% where they could be checked. Iron is the least exact, above all when parts almost touch. How hard things bounce is a guess. Left out: currents inside the metal, and iron that stays magnetic. Shafts, screws and other library parts don’t feel magnets here.</p>
+          </section>
           <button id="give-program" class="primary" data-icon="circuit" hidden>Let a program drive it</button>
-          <p class="note" id="no-motors" hidden>Nothing drives this machine yet. Add a servo or a motor on the <a href="./model.html">Model page</a>, under “Real part”.</p>
+          <p class="note" id="no-motors" hidden>Nothing drives this machine yet. Add a servo, a motor or coils on the <a href="./model.html">Model page</a>, under “Real part”.</p>
           <p class="note">Drag the machine with a finger to pull at it. Drag next to it to look around. Nothing here is animated: if a motor is too weak, it doesn’t move.</p>
           <section>
             <h2>Project</h2>

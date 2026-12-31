@@ -3,7 +3,7 @@
 // The rules, in this order. A later one never locks what an earlier one lets move:
 //   1. a servo's shaft turns in its body, a bearing's ring in its other ring, and so on
 //   2. what you decided yourself
-//   3. things on shafts and in holes, carriages on rails, screws
+//   3. magnets and iron in a wider hole slide (glide.js), things on shafts and in holes, carriages on rails, screws
 //   4. what lies against the arm or wheel of a motor goes along with it
 //   5. everything else that touches is fixed together
 //
@@ -13,6 +13,7 @@ import { add, dot, length, sub, unit } from '../model/vec.js';
 import { wayOf, spotOf } from '../library/place.js';
 import { gearDistance } from '../library/gears.js';
 import { beltsOf } from './belts.js';
+import { glide, setFree, stopsAt } from './glide.js';
 import { keyOf, piecesOf } from './pieces.js';
 import { pinInHole, touching } from './touch.js';
 
@@ -29,6 +30,7 @@ export function assemble(record, settings = {}) {
   const { joints, rootOf } = join(pieces, contacts, own);
   const groups = Map.groupBy(pieces, (p) => rootOf(p.key));
   const real = [...mergeJoints(joints.filter((j) => !j.thread), rootOf), ...joints.filter((j) => j.thread && !j.stuck).map((j) => ({ ...j, also: [] }))];
+  for (const j of real) if (j.glides) stopsAt(j, groups, rootOf);
   const stand = standsHow(pieces, real, settings.stand);
   const { tree, loops } = grow(pieces, contacts, real, groups, rootOf, stand);
   return {
@@ -65,7 +67,8 @@ function findContacts(pieces, chosen) {
       if (a.part === b.part) continue;
       const pin = pinInHole(a, b) ?? pinInHole(b, a);
       const touch = teeth(a) && teeth(b) ? teethNear(a, b) : touching(a, b);
-      const ride = rides(a, b) ?? rides(b, a);
+      // A joint counts how far its b goes, so if it is a that rides, everything is the other way round
+      const ride = turnedRound(rides(a, b)) ?? rides(b, a) ?? turnedRound(glide(a, b)) ?? glide(b, a);
       if (!touch && !pin && !ride) continue;
       const id = `${a.key}|${b.key}`;
       const contact = { id, a, b, pin, ...(touch ?? { area: 0, points: [], areas: [], deep: 0 }), ...shapeOf(touch, pin) };
@@ -74,6 +77,7 @@ function findContacts(pieces, chosen) {
       contacts.push({ ...contact, ...auto, auto: auto.kind, ...(chosen[id] && { ...picked(contact, chosen[id]), rank: 1 }) });
     }
   });
+  setFree(contacts);
   // Two parts on the same loose pin: the pin is their hinge, so they aren't glued together.
   const loosePins = contacts.filter((c) => c.kind === 'turns' && c.pin);
   for (const c of contacts) {
@@ -83,6 +87,8 @@ function findContacts(pieces, chosen) {
   }
   return contacts;
 }
+
+const turnedRound = (ride) => ride && { ...ride, range: [-ride.range[1], -ride.range[0]] };
 
 /** Teeth that are in each other hold nothing, so where exactly they touch doesn't matter. It takes long to find out. */
 function teethNear(a, b) {
@@ -157,6 +163,7 @@ function guess({ a, b, pin, area }, ride) {
   if (teeth(a) && teeth(b)) return { kind: 'loose', rank: 0, why: 'Their teeth pass on the movement.' };
   if (pin) {
     const [ownHole, turning] = [a.mesh || b.mesh || [a, b].some((p) => p.card?.print && !p.card.shaft), [a, b].some((p) => p.half === 'moves')];
+    if ([a, b].some((p) => p.card?.round)) return pin.space > 0.3 && ![a, b].some((p) => p.mesh) ? { kind: 'loose', rank: 2, why: 'It passes through without touching.' } : { kind: 'fixed', rank: 2 };
     if ([a, b].some((p) => p.card?.pulley?.smooth)) return { kind: 'turns', rank: 2, why: 'A smooth pulley turns on its shaft.' };
     // A shaft in a wide hole turns; a motor's shaft is pressed or glued into what it moves.
     if (ownHole && !turning && !rolls(a) && !rolls(b) && pin.space >= PRESSED) return { kind: 'turns', rank: 2, why: `The hole is ${pin.space.toFixed(1)} mm wider.` };

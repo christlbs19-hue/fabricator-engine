@@ -5,6 +5,7 @@
 
 import { assemble } from './assemble.js';
 import { buildMachine, coversXML } from './machineModel.js';
+import { hasMagnets, MachineMagnets } from './machineMagnets.js';
 import { currentOf, servoVolts, stepperTorque } from './motors.js';
 
 const RPM = (2 * Math.PI) / 60;
@@ -40,7 +41,8 @@ export class MachineSim {
   build() {
     const { mj, assembled, settings } = this;
     const steppers = assembled.joints.some((j) => j.own?.motor?.type === 'stepper');
-    const options = { ...settings, covers: this.covers, step: steppers ? 0.0005 : 0.001 };
+    const small = hasMagnets(assembled.pieces); // magnets that knock against something need short steps
+    const options = { ...settings, covers: this.covers, step: small ? 0.0001 : steppers ? 0.0005 : 0.001, small };
     let built = buildMachine(assembled, options);
     let model = mj.MjModel.from_xml_string(built.xml);
     let data = new mj.MjData(model);
@@ -58,11 +60,12 @@ export class MachineSim {
     const T = mj.mjtObj;
     this.bodies = new Map([...built.names].map(([piece, name]) => [piece, id(T.mjOBJ_BODY, name)]));
     this.things = new Map((settings.things ?? []).filter((t) => t.kind !== 'line').map((t) => [t.id, id(T.mjOBJ_BODY, `t${t.id}`)]));
-    this.joints = built.joints.map((j) => { const k = id(T.mjOBJ_JOINT, j.name); return { ...j, at: model.jnt_qposadr[k], dof: model.jnt_dofadr[k] }; });
+    this.joints = built.joints.map((j) => { const k = id(T.mjOBJ_JOINT, j.name); return { ...j, number: k, at: model.jnt_qposadr[k], dof: model.jnt_dofadr[k] }; });
     this.drives = this.joints.filter((j) => j.motor).map((j) => drive(j));
     // Teeth and threads rub as hard as they press on each other
     const row = built.xml.match(/<(connect|weld|joint) name="(loop|twin)/g)?.reduce((sum, t) => sum + (t.startsWith('<connect') ? 3 : t.startsWith('<weld') ? 6 : 1), 0) ?? 0;
     this.rubbing = built.couplings.map((c, i) => c.rubs && { tendon: id(T.mjOBJ_TENDON, `rub${i}`), row: row + i, by: c.rubs.by, force: 0, coupling: c }).filter(Boolean);
+    this.magnets = small ? new MachineMagnets(this) : null;
     this.weight = Array.from(this.bodies.values(), (b) => model.body_mass[b]).reduce((a, b) => a + b, 0) * 9.81;
     this.baseGrip = Array.from(model.geom_friction);
     this.setSlope(this.slope);
@@ -97,6 +100,7 @@ export class MachineSim {
     this.time = 0;
     this.pull = null;
     for (const d of this.drives) d.reset();
+    if (this.magnets) { this.data.xfrc_applied.fill(0); this.magnets.reset(); }
     for (const r of this.rubbing) { r.force = 0; this.model.tendon_frictionloss[r.tendon] = 1e-9; }
   }
 
@@ -135,7 +139,9 @@ export class MachineSim {
     for (let i = 0; i < steps; i++) {
       const { qpos, qvel, qfrc_applied: force } = data;
       for (const d of drives) force[d.dof] = d.force(qpos[d.at], qvel[d.dof], dt);
+      if (this.magnets) data.xfrc_applied.fill(0);
       if (this.pull?.goal) this.drag();
+      this.magnets?.step(dt);
       mj.mj_step(model, data);
       if (this.rubbing.length) this.rub();
       this.time += dt;
@@ -171,7 +177,7 @@ export class MachineSim {
     const centre = data.xipos.subarray(3 * body, 3 * body + 3);
     const arm = p.map((x, i) => x - centre[i]);
     data.xfrc_applied.set([...f, arm[1] * f[2] - arm[2] * f[1], arm[2] * f[0] - arm[0] * f[2], arm[0] * f[1] - arm[1] * f[0]], 6 * body);
-    this.pull.force = Math.min(size, most);
+    Object.assign(this.pull, { force: Math.min(size, most), pulls: f });
   }
 
   /** Where a point of a body is now. */

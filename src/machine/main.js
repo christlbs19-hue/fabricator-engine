@@ -14,6 +14,7 @@ import { JointPanel } from './jointPanel.js';
 import { LoadPanel, share as shown } from './loadPanel.js';
 import { MachineScene } from './machineScene.js';
 import { MachineSim } from './machineSim.js';
+import { MagnetPanel, slowness } from './magnetPanel.js';
 import { MotorPanel } from './motorPanel.js';
 import { ProgramPanel } from './programPanel.js';
 import { recordOf } from './record.js';
@@ -37,6 +38,7 @@ let wheels = null;
 let names = new Map(); // part id → a name that no other part has
 let playing = true;
 let motors = null;
+let magnets = null;
 let joints = null;
 let world = null;
 let program = null;
@@ -79,6 +81,7 @@ function build(record) {
   scene.setMachine(sim);
   if (!same) scene.look();
   motors.show(sim.drives);
+  magnets.show(sim, names);
   joints.show(sim.assembled, settings.joins, names);
   scene.showJoint(joints.chosen);
   wheels = wheelsOf(sim);
@@ -86,7 +89,7 @@ function build(record) {
   program.show(sim, names, wheels);
   load.show(sim, names);
   el('speed-box').hidden = sim.assembled.stand !== 'free';
-  el('no-motors').hidden = sim.drives.length > 0;
+  el('no-motors').hidden = sim.drives.length > 0 || Boolean(sim.magnets?.coils.length);
   tell();
   sim.advance(0.002);
   scene.dirty = true;
@@ -107,7 +110,9 @@ function tell() {
   const state = el('state');
   const count = (n, one, more) => `${n} ${n === 1 ? one : more}`;
   const stands = { free: 'It stands free.', table: 'It is screwed to the table.' }[stand];
-  state.textContent = moving.length ? `${count(moving.length, 'joint', 'joints')}, ${count(sim.drives.length, 'motor', 'motors')}. ${stands}` : `Nothing in it can move. ${stands}`;
+  const coils = sim.magnets?.coils.length ?? 0;
+  const driven = [sim.drives.length || !coils ? count(sim.drives.length, 'motor', 'motors') : '', coils ? count(coils, 'coil', 'coils') : ''].filter(Boolean).join(', ');
+  state.textContent = moving.length ? `${count(moving.length, 'joint', 'joints')}, ${driven}. ${stands}` : `Nothing in it can move. ${stands}`;
   state.dataset.state = stuck.length ? 'careful' : moving.length ? 'good' : '';
   const loose = looseGroups();
   const deep = sim.assembled.contacts.filter((c) => c.deep);
@@ -146,6 +151,7 @@ function mode(driven) {
   el('volts-box').hidden = !driven;
   el('driven-note').hidden = !driven;
   motors.lock(driven);
+  magnets.lock(driven);
   motors.follow();
   pace = 1;
 }
@@ -184,6 +190,7 @@ function setPlaying(yes) {
 
 function setup() {
   motors = new MotorPanel(el('motors'), { onUse: () => setPlaying(true) });
+  magnets = new MagnetPanel({ settings, save: saveSettings, scene, onUse: () => setPlaying(true) });
   joints = new JointPanel({
     onChoose: (joint) => scene.showJoint(joint),
     onChange: (id, setting) => {
@@ -265,18 +272,22 @@ function numbers(passed) {
   Object.assign(speed, { x: at.x, y: at.y });
   writeSteady('speed', speed.value, 2, ' m/s');
   const supply = program.drive.machine?.supply;
-  writeSteady('amps', supply ? supply.amps : sim.drives.reduce((s, d) => s + Math.abs(d.amps), 0), 2, ' A');
+  writeSteady('amps', supply ? supply.amps : sim.drives.reduce((s, d) => s + Math.abs(d.amps), 0) + (sim.magnets?.coils ?? []).reduce((s, c) => s + Math.abs(c.coil.amps), 0), 2, ' A');
   el('finger-box').hidden = !sim.pull?.goal;
   if (sim.pull?.goal) writeSteady('finger', sim.pull.force, sim.pull.force < 10 ? 1 : 0, ' N');
   if (supply) writeSteady('volts', supply.volts, 1, ' V');
-  el('pace-box').hidden = pace > 0.85;
-  writeSteady('pace', pace * 100, 0, '%');
+  const real = pace / slow();
+  el('pace-box').hidden = real > 0.85;
+  writeSteady('pace', real * 100, real < 0.095 ? 1 : 0, '%');
   motors.live();
+  magnets.live();
   program.live();
   if (passed > 0) lookForBumps();
 }
 
-let pace = 1; // how fast time goes in the machine: 1 is real time
+let pace = 1; // how fast time goes in the machine: 1 is as fast as it should
+/** Coils switch faster than you can see, so machines with them can run slowed down. */
+const slow = () => (sim.magnets ? slowness(settings.slow, sim.magnets.rhythm?.settings) : 1);
 
 function run() {
   let last = performance.now();
@@ -286,7 +297,7 @@ function run() {
   let busy = false;
   const after = (did, gone) => {
     passed += did;
-    pace += 0.04 * (Math.min(1, did / gone) - pace);
+    pace += 0.04 * (Math.min(1, (did * slow()) / gone) - pace);
     if (sim.lost) { reset(); flash('The sums went wrong, so it starts again.'); }
     since += gone;
     if (since > NUMBERS_EVERY) { numbers(passed); since = 0; passed = 0; }
@@ -301,14 +312,14 @@ function run() {
     const gone = Math.min((now - last) / 1000, MOST_BEHIND);
     last = now;
     if (!playing) { owed = 0; return; }
-    owed += gone;
-    const steps = Math.floor(owed / CHUNK);
-    owed -= steps * CHUNK;
+    owed += gone / slow();
+    const chunk = sim.magnets && !program.driven ? CHUNK / 10 : CHUNK;
+    const steps = Math.floor(owed / chunk);
+    owed -= steps * chunk;
     if (!steps) return;
     scene.finger?.();
     if (!program.driven) {
-      sim.advance(steps * CHUNK);
-      after(steps * CHUNK, gone);
+      after(advance(steps * chunk), gone);
       return;
     }
     busy = true;
@@ -319,6 +330,15 @@ function run() {
       .finally(() => { busy = false; });
   };
   requestAnimationFrame(frame);
+}
+
+/** As far as there is time for: a slow device then shows it slower still, instead of standing still. */
+function advance(seconds) {
+  if (!sim.magnets) { sim.advance(seconds); return seconds; }
+  const until = performance.now() + CALCULATE[0];
+  let did = 0;
+  while (did < seconds - 1e-9 && performance.now() < until) { const part = Math.min(0.0005, seconds - did); sim.advance(part); did += part; }
+  return did;
 }
 
 async function start() {

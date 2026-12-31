@@ -358,7 +358,7 @@ export class Forces {
     const { pull } = sim;
     if (pull?.goal) {
       const piece = this.bodyPiece.get(pull.body);
-      if (this.wide.has(piece)) this.addSpot(piece, sim.pointOf(pull.body, pull.point), Array.from(data.xfrc_applied.subarray(6 * pull.body, 6 * pull.body + 3)));
+      if (this.wide.has(piece)) this.addSpot(piece, sim.pointOf(pull.body, pull.point), pull.pulls ?? [0, 0, 0]);
     }
   }
 
