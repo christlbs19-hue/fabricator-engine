@@ -250,13 +250,18 @@ function drive(info) {
     volts: motor.volts, // of its supply
     amps: 0, torque: 0, speed: 0, angle: 0, on: true, wired: null,
     uses: 0,        // A from its supply. A servo changes the voltage for its motor, so this isn't amps
-    reset() { Object.assign(d, { command: kind === 'servo' ? d.rest : 0, amps: 0, uses: 0, torque: 0, field: 0, on: true }); },
+    reset() { Object.assign(d, { command: kind === 'servo' ? d.rest : 0, amps: 0, uses: 0, torque: 0, field: 0, pace: 0, on: true }); },
     force(angle, speed, dt) {
       d.angle = angle; d.speed = speed;
       const { wired } = d;
       if (kind === 'stepper') {
         if (wired) d.field = wired.turned;
-        else d.field += d.command * dt;
+        else {
+          // By hand it gets faster bit by bit, as the driver of a real one does: jump to full speed and it skips steps
+          const most = 1.2 * d.fastest * dt;
+          d.pace += Math.max(-most, Math.min(most, d.command - d.pace));
+          d.field += d.pace * dt;
+        }
         const share = wired ? wired.share : Number(d.on);
         d.amps = d.uses = share * motor.amps;
         return d.torque = share ? stepperTorque(motor, d.field - angle, speed, share) : 0;
@@ -281,7 +286,8 @@ function drive(info) {
     },
   };
   d.rest = 0;
-  d.field = 0;
+  d.field = 0; // of a stepper: where it points, rad
+  d.pace = 0;  // and how fast it turns
   d.fastest = kind === 'stepper' ? (motor.most ?? (1000 * 200) / motor.steps) * RPM : null;
   return d;
 }

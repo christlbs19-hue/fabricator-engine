@@ -24,8 +24,8 @@ import { hasPicture, partOf, solidsOf } from '../library/catalogue.js';
 import { learn, specsOf } from '../library/own.js';
 import { swapPlace } from '../library/swap.js';
 import { limitsOf } from '../library/solids.js';
-import { carried, HERE, mirrored, movement, shifted, spun } from '../library/place.js';
-import { hung } from './riders.js';
+import { carried, HERE, mirrored, movement, shifted, spun, wayOf } from '../library/place.js';
+import { hung, ridersOf } from './riders.js';
 import { bendPoint, bentPoints, corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
 import { areTwins, reflect, twinEdge, twinFace } from './symmetry.js';
 import { add, cross, dot, flatFrame, fromFrame, length, sub } from './vec.js';
@@ -908,8 +908,9 @@ export class Modeler {
   /** The parts, with every copy of the actuator "from" built like this card says. except: the copy that already is. */
   remade(all, from, card, except = null) {
     let parts = all;
-    const others = [...Map.groupBy(parts.filter((p) => p.of?.act === from && p.of.copy !== except), (p) => p.of.copy).values()];
-    for (const old of others) {
+    const others = new Set(parts.filter((p) => p.of?.act === from && p.of.copy !== except).map((p) => p.of.copy));
+    for (const copy of others) {
+      const old = parts.filter((p) => p.of?.copy === copy); // looked up now: one may sit on another, and that one moved
       const { of } = old[0];
       const inside = old.map((p) => p.id);
       const host = old.find((p) => p.on !== undefined && !inside.includes(p.on))?.on;
@@ -918,8 +919,25 @@ export class Modeler {
       const [first] = inside;
       parts = parts.flatMap((p) => (p.id === first ? made : inside.includes(p.id) ? []
         : [inside.includes(p.on) && !now.has(p.on) ? { ...p, on: made[0].id } : p])); // what sat on a part that is gone
+      parts = this.withEnd(parts, old, made, partOf(from), card, of.place);
+      parts = this.withRoomToo({ parts, select: { parts: [...now] } }, of.room).parts; // a bigger motor needs a bigger hole
     }
     return parts;
+  }
+
+  /** What sits on the end that moves goes where that end is now: a wider gearbox is higher, so its arm is too. */
+  withEnd(parts, old, made, before, after, place) {
+    if (!before?.moves || !after.moves) return parts;
+    const shift = wayOf(place, sub(after.moves.at, before.moves.at));
+    if (length(shift) < SMALLEST) return parts;
+    const ends = made.filter((p) => /^(Output|Table)/.test(p.name) && old.some((q) => q.id === p.id && q.name === p.name)).map((p) => p.id);
+    const mine = made.map((p) => p.id);
+    const above = parts.filter((p) => ends.includes(p.on) && !mine.includes(p.id)).map((p) => p.id);
+    if (!above.length) return parts;
+    const moved = new Set([...above, ...ridersOf(new Map(parts.map((p) => [p.id, p])), above)].filter((id) => !mine.includes(id)));
+    const by = { ...HERE, at: shift };
+    return parts.map((p) => (!moved.has(p.id) ? p
+      : { ...p, shape: atPlace(p.shape.clone(), by), ...(p.place && { place: carried(p.place, by) }), ...(p.of && { of: { ...p.of, place: carried(p.of.place, by) } }) }));
   }
 
   /** Its parts can be changed one by one again. */

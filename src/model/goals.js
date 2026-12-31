@@ -8,6 +8,7 @@ import { limitsOfAll } from '../library/solids.js';
 import { besideTeeth, meansTeeth, onRod } from './teeth.js';
 import { add, dot, length, sub, toFrame, unit } from './vec.js';
 
+const BASE = 'Base plate'; // the same in makeActuator.js
 const isAxis = (put) => put.kind === 'axis';
 const nearest = (list, point) => list.reduce((best, x) => (length(sub(x.point, point)) < length(sub(best.point, point)) ? x : best));
 
@@ -23,7 +24,7 @@ const screwHoles = ({ holes }, place) => holes.map((h) => ({ point: spotOf(place
  * hit, with real and place if it is a real one. eye: where the camera is. snap: in mm.
  * Returns { goal, put (its number in card.puts), across, up, turn?, teeth?, deep? (how deep the hole is) } or null.
  */
-export function goalFor(card, { hit, face, picture, eye, snap = 1 }) {
+export function goalFor(card, { hit, face, picture, eye, whole, snap = 1 }) {
   const other = picture?.real ? partOf(picture.real) : null;
   const pick = (goal, wanted, more = {}) => ({ goal, put: Math.max(0, card.puts.findIndex(wanted)), across: 0, up: 0, ...more });
 
@@ -66,7 +67,9 @@ export function goalFor(card, { hit, face, picture, eye, snap = 1 }) {
     if (face.size && card.motor?.type === 'dc' && lying >= 0 && Math.abs(face.normal[2]) > 0.9) {
       return { goal, put: lying, across: rounded(x, snap), up: rounded(y, snap), ...atEdge(card, card.puts[lying], goal, face.size, [x, y], snap) };
     }
-    return pick(goal, (p) => !isAxis(p) || p.into, { across: rounded(x, snap), up: rounded(y, snap) });
+    // A saved actuator with a base plate: what sticks out behind it needs a hole, so only on parts that can be cut
+    const canCut = picture && !picture.real && !whole && card.puts.some((p) => p.name === BASE);
+    return pick(goal, (p) => (canCut ? p.name === BASE : !isAxis(p) || p.into), { across: rounded(x, snap), up: rounded(y, snap) });
   }
   return pick({ point: hit.point, normal: hit.normal }, (p) => !isAxis(p) || p.into);
 }

@@ -38,9 +38,9 @@ A step gets its tick when it is built **and** tested. Each section is published 
 3. - [x] Ready-made actuators to start from
 
 ## Section 5: Again from the beginning
-1. - [ ] A whole actuator with real taps on tablet and phone, then used in an arm
-2. - [ ] Clumsy use on all pages
-3. - [ ] README, CLAUDE.md, honest report
+1. - [x] A whole actuator with real taps on tablet and phone, then used in an arm
+2. - [x] Clumsy use on all pages
+3. - [x] README, CLAUDE.md, honest report
 
 ## Rules
 - Movement comes from forces only. Nothing is animated.

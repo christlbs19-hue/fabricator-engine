@@ -178,8 +178,9 @@ test('machine: gears pass on speed and force', () => {
   const other = sim.joints.find((j) => !j.motor);
   stepper.command = 2 * Math.PI;
   sim.advance(1);
-  near(stepper.angle, 2 * Math.PI, 0.02, 'one turn, exactly in steps');
-  near(sim.data.qpos[other.at], -Math.PI * Math.sign(1) * (sim.joints[0].joint.axis[2] * other.joint.axis[2]), 0.03, 'half a turn the other way');
+  near(stepper.angle, stepper.field, 0.02, 'exactly in steps');
+  near(stepper.angle, 2 * Math.PI, 0.3, 'about one turn: it needs a moment to get faster');
+  near(sim.data.qpos[other.at], (-stepper.angle / 2) * Math.sign(1) * (sim.joints[0].joint.axis[2] * other.joint.axis[2]), 0.03, 'half a turn the other way');
   // Twice the teeth, twice the force: 0.2 N·m at the motor holds almost 0.4 N·m at the large gear.
   const holds = (torque) => {
     sim.reset();

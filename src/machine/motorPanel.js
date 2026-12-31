@@ -3,6 +3,7 @@
 import { writeSteady } from '../ui/steady.js';
 import { strongest } from './motors.js';
 
+const SAID = 8; // times that live() runs: long enough to read it
 const DEG = Math.PI / 180;
 const el = (tag, more = {}) => Object.assign(document.createElement(tag), more);
 const signed = (v) => String(v).replace('-', '−');
@@ -49,8 +50,9 @@ export class MotorPanel {
       live.append(text, bar);
       label.append(title, output, input);
       row.append(label, live);
+      const skips = { lag: 0, left: 0 }; // for how many more pictures to say that a stepper skips steps
       const write = () => {
-        output.textContent = slider.text(Number(input.value));
+        output.textContent = skips.left ? 'too much: it skips steps' : slider.text(Number(input.value));
         input.style.setProperty('--filled', (input.value - slider.min) / (slider.max - slider.min));
       };
       input.addEventListener('input', () => {
@@ -61,7 +63,7 @@ export class MotorPanel {
         this.onUse(d);
       });
       write();
-      return { d, name, row, input, text, filled, slider, write };
+      return { d, name, row, input, text, filled, slider, write, skips };
     });
     this.place.replaceChildren(...this.rows.map((r) => r.row));
   }
@@ -83,7 +85,7 @@ export class MotorPanel {
 
   /** Live: how hard it works. */
   live() {
-    this.rows.forEach(({ d, row, filled }, i) => {
+    this.rows.forEach(({ d, row, filled, skips, write }, i) => {
       const most = strongest(d.motor);
       const unit = d.motor.linear || d.kind === 'solenoid' ? 'N' : 'N·m';
       const works = d.working ??= { value: 0 };
@@ -91,7 +93,14 @@ export class MotorPanel {
       const share = Math.min(1, works.value / most);
       writeSteady(`motor-live-${i}`, works.value, digits(most), ` of ${most.toFixed(digits(most))} ${unit}`);
       filled.style.transform = `scaleX(${share})`;
-      row.dataset.state = share > 0.9 ? 'bad' : share > 0.6 ? 'careful' : 'good';
+      if (d.kind === 'stepper') { // the field runs on and the shaft doesn't follow
+        const lag = d.field - d.angle;
+        const before = skips.left > 0;
+        skips.left = Math.abs(lag - skips.lag) > (4 * Math.PI) / d.motor.steps ? SAID : Math.max(0, skips.left - 1);
+        skips.lag = lag;
+        if (before !== skips.left > 0) write();
+      }
+      row.dataset.state = skips.left ? 'bad' : share > 0.9 ? 'bad' : share > 0.6 ? 'careful' : 'good';
     });
   }
 }

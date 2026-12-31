@@ -10,6 +10,7 @@ import { recordOf } from '../machine/record.js';
 import { add, dot, length, sub } from './vec.js';
 
 const TINY = 0.01;
+export const BASE = 'Base plate'; // the same in goals.js
 const ways = [[0, 0, -1], [0, 0, 1], [0, -1, 0], [0, 1, 0], [-1, 0, 0], [1, 0, 0]];
 const straightWay = (v) => ways.find((w) => dot(v, w) > 0.999) ?? null;
 
@@ -83,6 +84,18 @@ function openHoles(pieces, contacts, place, way, level) {
   }));
 }
 
+/**
+ * The own part with which it is screwed onto something: its biggest flat side that looks away from
+ * what comes out, if the motor or something else sticks out behind it. Then that goes through a hole.
+ */
+function baseOf(pieces, place, way, level) {
+  const back = way.map((v) => -v);
+  const sides = pieces.filter((p) => p.mesh).flatMap((p) => p.faces.filter((f) => f.kind === 'flat' && dot(wayIn(place, f.normal), back) > 0.999)
+    .map((f) => ({ at: spotIn(place, f.centre), area: f.size[0] * f.size[1] })));
+  const best = sides.sort((a, b) => b.area - a.area)[0];
+  return best && level(back) - dot(best.at, back) > 1 ? { name: BASE, at: best.at, dir: back, into: true } : null;
+}
+
 /** Its rough shape and the ways to put it down, for "Put on" and "Make room". */
 function cardOf(found, chosen, place, mass) {
   const { assembled: { pieces, contacts } } = found;
@@ -99,7 +112,7 @@ function cardOf(found, chosen, place, mass) {
     return [0, 1, 2].map((i) => (w[i] ? w[i] * level(w) : (there.min[i] + there.max[i]) / 2));
   };
   const puts = [];
-  let turning = null;
+  let [turning, base] = [null, null];
   if (out) {
     let axis = wayIn(place, out.axis);
     const at = spotIn(place, out.at);
@@ -114,6 +127,7 @@ function cardOf(found, chosen, place, mass) {
     if (way) {
       if (past(axis) > TINY) puts.push({ name: 'Front', at: add(at, way, level(way) - dot(at, way)), dir: way });
       puts.push({ name: 'Moving end', at: end, dir: way });
+      base = baseOf(still, place, way, level);
     }
   }
   const NAMES = [['Standing', [0, 0, -1]], ['Back side', [0, 1, 0]], ['Left side', [-1, 0, 0]], ['Right side', [1, 0, 0]], ['Other side', [0, -1, 0]], ['Top side', [0, 0, 1]]];
@@ -122,7 +136,8 @@ function cardOf(found, chosen, place, mass) {
   // First the way it stands now, unless what moves is there
   puts.unshift(...sides.slice(0, 1));
   puts.push(...sides.slice(1));
-  const holes = ways.flatMap((w) => openHoles(still, contacts, place, w, level(w)));
+  if (base) puts.push(base);
+  const holes = [...ways.map((w) => [w, level(w)]), ...(base ? [[base.dir, dot(base.at, base.dir)]] : [])].flatMap(([w, l]) => openHoles(still, contacts, place, w, l));
   return { solid, holes, puts, mass, ...(turning && { moves: turning }) };
 }
 

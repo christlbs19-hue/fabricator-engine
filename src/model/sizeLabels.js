@@ -265,7 +265,7 @@ export class SizeLabels {
 
 /** The line, a small stroke across each end, and thin ones to the corners it measures. */
 function drawLine({ a, b, long }) {
-  if (long < 2) return '';
+  if (!(long >= 2)) return ''; // too short, or a number that isn't typed yet
   const [nx, ny] = [(-(b.y - a.y) / long) * 5, ((b.x - a.x) / long) * 5];
   const go = (p, q) => `M${p.x.toFixed(1)} ${p.y.toFixed(1)}L${q.x.toFixed(1)} ${q.y.toFixed(1)}`;
   const end = (p) => go({ x: p.x - nx, y: p.y - ny }, { x: p.x + nx, y: p.y + ny }) + go(p.corner, p);

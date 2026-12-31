@@ -174,6 +174,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   the parts are built in the worker (`kit` in `modelWorker.js` → `actuatorKits.js`) in a model of their own, and the step
   `remake` swaps all copies while the parts keep their ids. Opening the parts by hand and saving drops `kit`.
 - The screws of those housings are only holes and a note, not parts: they carry load as one piece with the plate
+- An actuator with something sticking out behind its base has a way to be put called `Base plate`; `goals.js` takes it on
+  parts that can be cut. After `remake`, what sits on its `Output …` or `Table` moves along and its room is cut again
+- **Steppers**: the slider raises the speed bit by bit (`pace`); `field` is where it points, `angle` where the shaft is.
+  If they drift apart it skips steps, and the panel says so. A program can still ask for a jump, and then it really skips
 - **Describing a real part is slow** (a ring gear: half a second), so `describeAt()` describes it once and moves that picture.
 - **Motor numbers must respect energy** (`wrongWith` in `ownMotor.js`): N·m per A can't be more than V per rad/s. Two
   servos in the library broke that; their currents are estimates now.

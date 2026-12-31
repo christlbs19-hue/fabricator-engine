@@ -5,13 +5,14 @@ import { partOf, PARTS } from '../src/library/catalogue.js';
 import { factsOf } from '../src/library/facts.js';
 import { learn, motorSpec, specOf } from '../src/library/own.js';
 import { startOf } from '../src/library/ownMotor.js';
-import { HERE } from '../src/library/place.js';
+import { HERE, putOn } from '../src/library/place.js';
 import { READY_MADE } from '../src/library/readyMade.js';
 import { analyse, strengthOf } from '../src/machine/actuatorFacts.js';
 import { MachineSim } from '../src/machine/machineSim.js';
 import { buildKit, kitMotor, planetTeeth } from '../src/model/actuatorKits.js';
 import { kitTool, START } from '../src/model/kitTool.js';
 import { lookInside, makeActuator } from '../src/model/makeActuator.js';
+import { placeTool } from '../src/model/realTools.js';
 import { loadMujoco } from '../src/physics/loadMujoco.js';
 import { Builder } from './machineHelp.js';
 
@@ -70,6 +71,53 @@ test('two gears and threaded rod: fit together too, or say why not', () => {
     const { out } = check(make({ kind: 'screw', motor, lead, travel: 60 }), `screw ${motor}`);
     near(Math.abs(out.per), lead / 1000 / (2 * Math.PI), 1e-9, 'm for every radian');
   }
+});
+
+test('on a plate it sits on its base plate: the motor and the screws get their holes', () => {
+  for (const values of [{ motor: 'motor-micro', times: 4 }, { kind: 'screw', travel: 60 }]) {
+    const { spec } = make(values);
+    const { m } = new Builder();
+    const plate = m.commit({ type: 'box', width: 160, depth: 120, height: 6, x: 0, y: 0 }).parts[0];
+    const picture = m.describe(m.part(plate));
+    const face = picture.faces.find((f) => f.kind === 'flat' && f.normal[2] > 0.99);
+    const card = partOf(spec.id);
+    const tool = placeTool({ id: spec.id, free: { point: [0, 0, 0], normal: [0, 0, 1] } });
+    const spot = { hit: { point: [0, 0, 6], normal: [0, 0, 1] }, face, picture, part: plate, eye: [0, 0, 300] };
+    assert.ok(tool.useSpot(spot, 1));
+    assert.equal(card.puts[tool.values.put].name, 'Base plate');
+    assert.equal(tool.values.room, true);
+    m.commit(tool.step());
+    const base = m.parts.find((p) => p.name === 'Base plate');
+    near(m.describe(base).min[2], 6, 1e-6, 'it lies on the plate');
+    const holes = m.describe(m.part(plate)).faces.filter((f) => f.kind === 'round' && f.hole && Math.abs(f.diameter - 3.4) < 0.3);
+    assert.ok(holes.length >= 4, `${holes.length} holes for screws`);
+    const { deep } = Object.groupBy(lookInside(partsOf(m)).assembled.contacts, (c) => (c.deep > 0 ? 'deep' : 'fine'));
+    assert.equal(deep, undefined);
+    // On another actuator nothing can be cut, so it stands there
+    tool.useSpot({ ...spot, whole: true }, 1);
+    assert.equal(card.puts[tool.values.put].name, 'Standing');
+  }
+});
+
+test('change it when it is in use: its hole grows, and the arm on it goes up with its end', () => {
+  const one = make({ motor: 'motor-micro', times: 4 }).spec;
+  const two = make({ motor: 'stepper-17', times: 5, width: 10 }).spec;
+  const { m } = new Builder();
+  const plate = m.commit({ type: 'box', width: 160, depth: 120, height: 6, x: 0, y: 0 }).parts[0];
+  const base = partOf(one.id).puts.find((p) => p.name === 'Base plate');
+  const place = putOn(base, { point: [0, 0, 6], normal: [0, 0, 1] });
+  m.commit({ type: 'real', real: one.id, place, on: plate, room: { space: 0.2, screws: 'through', wires: true } });
+  const disc = () => m.parts.find((p) => p.name === 'Output disc');
+  const [arm] = m.commit({ type: 'box', width: 100, depth: 20, height: 5, x: 40, y: 0 }).parts;
+  m.commit({ type: 'against', part: arm, place: { ...HERE, at: [0, 0, m.describe(disc()).max[2]] }, on: disc().id });
+  const before = m.describe(m.part(arm)).min[2];
+  m.commit({ type: 'remake', from: one.id, real: two.id });
+  const top = m.describe(disc()).max[2];
+  assert.ok(Math.abs(top - before) > 1, 'its end is somewhere else now');
+  near(m.describe(m.part(arm)).min[2], top, 1e-6, 'the arm lies on the disc');
+  const made = lookInside(partsOf(m));
+  assert.deepEqual(made.assembled.contacts.filter((c) => c.deep > 0).map((c) => `${c.a.part.name} in ${c.b.part.name}`), []);
+  assert.ok(made.outputs[0].out.pieces.some((p) => p.part.id === arm), 'the arm turns with it');
 });
 
 test('they really move like that: a simulation with forces only', async () => {
@@ -136,4 +184,24 @@ test('the tool: builds when the numbers rest, names it, and keeps your own name'
   await rest();
   assert.ok(tool.wrong && tool.result === 'No' && tool.step() === null && !tool.ready);
   for (const { kit, name } of READY_MADE) assert.ok(kit.kind && partOf({ ...START, ...kit }.motor) && name);
+});
+
+test('a stepper with a heavy arm: it speeds up bit by bit and keeps its steps', async () => {
+  const { b, spec } = make({ times: 5 });
+  const [arm] = b.m.commit({ type: 'box', width: 160, depth: 40, height: 12, x: 60, y: 0 }).parts;
+  const disc = b.m.parts.find((p) => p.name === 'Output disc');
+  b.m.commit({ type: 'against', part: arm, place: { ...HERE, at: [0, 0, b.m.describe(disc).max[2]] }, on: disc.id });
+  assert.ok(spec);
+  const sim = new MachineSim(await loadMujoco(), b.record(), { stand: 'table' });
+  const [motor] = sim.drives;
+  motor.command = 0.6 * motor.fastest;
+  sim.advance(1.5);
+  const skipped = () => Math.abs(motor.field - sim.data.qpos[motor.at]) * (motor.motor.steps / 4) / (2 * Math.PI);
+  assert.ok(sim.data.qpos[motor.at] > 0.5 * motor.command, 'it really turns');
+  assert.ok(skipped() < 0.5, `skipped ${skipped()} times`);
+  motor.pace = -motor.command; // a program that jumps to the other way at once
+  motor.command = -motor.command;
+  sim.advance(0.3);
+  assert.ok(skipped() > 1, 'then it does skip');
+  sim.delete();
 });
