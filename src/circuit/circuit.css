@@ -4,29 +4,29 @@
 main.circuit .stage svg#view { width: 100%; height: 100%; }
 
 /* ---- Parts ---- */
-.card .back { fill: #20262f; stroke: #323b47; stroke-width: 1; }
+.card .back { fill: var(--chip); stroke: var(--line); stroke-width: 1; }
 .card.chosen .back, .card.chosen .chip rect { stroke: var(--accent); stroke-width: 2; }
 .card.careful .back { stroke: var(--careful); }
-.symbol { stroke: #dfe5ee; stroke-width: 1.6; color: #dfe5ee; fill: none; }
-.symbol .solid { fill: #dfe5ee; stroke: none; }
-.symbol.chip rect { fill: #20262f; stroke: #7f8b9b; }
-.symbol text, .card text { fill: #dfe5ee; stroke: none; font: 600 11px system-ui, sans-serif; }
-.symbol text.pin { font: 500 7.5px system-ui, sans-serif; fill: #c3ccd8; }
+.symbol { stroke: var(--ink); stroke-width: 1.6; color: var(--ink); fill: none; }
+.symbol .solid { fill: var(--ink); stroke: none; }
+.symbol.chip rect { fill: var(--chip); stroke: var(--chip-line); }
+.symbol text, .card text { fill: var(--ink); stroke: none; font: 600 11px system-ui, sans-serif; }
+.symbol text.pin { font: 500 7.5px system-ui, sans-serif; fill: var(--ink); }
 .symbol text.number { font: 500 5.5px system-ui, sans-serif; fill: var(--muted); }
-.card .name { font: 500 7.5px system-ui, sans-serif; fill: #aab4c1; paint-order: stroke; stroke: var(--bg); stroke-width: 2.5; }
-.card .live { font: 600 9px system-ui, sans-serif; fill: #ffd98a; paint-order: stroke; stroke: var(--bg); stroke-width: 2.5; }
-.card .pin { fill: #20262f; stroke: #8d99a9; stroke-width: 1.6; }
-.card text.pin { stroke: none; fill: #c3ccd8; }
+.card .name { font: 500 7.5px system-ui, sans-serif; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 2.5; }
+.card .live { font: 600 9px system-ui, sans-serif; fill: var(--lamp); paint-order: stroke; stroke: var(--bg); stroke-width: 2.5; }
+.card .pin { fill: var(--chip); stroke: var(--chip-line); stroke-width: 1.6; }
+.card text.pin { stroke: none; fill: var(--ink); }
 .card circle.pin.loose { stroke: var(--accent); }
 .card circle.pin.armed, .card circle.pin.target { fill: var(--accent); stroke: #ffd9b0; r: 6.5px; }
 .connecting .card circle.pin:not(.armed) { r: 5.5px; }
 .card .glow { stroke: none; }
-.card .closed { stroke: #dfe5ee; }
-.card .closed .hide { stroke: #20262f; stroke-width: 3.4; }
-.card .spin path { fill: #8fb4e8; stroke: none; opacity: 0.85; }
-.card .horn { stroke: #8fb4e8; stroke-width: 5; stroke-linecap: round; }
-.card .horn circle { fill: #20262f; stroke-width: 2; }
-.card.beeping .symbol { stroke: #ffd98a; animation: beep 0.12s infinite alternate; }
+.card .closed { stroke: var(--ink); }
+.card .closed .hide { stroke: var(--chip); stroke-width: 3.4; }
+.card .spin path { fill: var(--data); stroke: none; opacity: 0.85; }
+.card .horn { stroke: var(--data); stroke-width: 5; stroke-linecap: round; }
+.card .horn circle { fill: var(--chip); stroke-width: 2; }
+.card.beeping .symbol { stroke: var(--lamp); animation: beep 0.12s infinite alternate; }
 @keyframes beep { to { transform: translateX(0.8px); } }
 .card.broken .symbol { stroke: #77818f; opacity: 0.55; }
 .card .alarm circle { fill: var(--bad); stroke: var(--bg); stroke-width: 2; }
@@ -83,7 +83,7 @@ main[data-page='board'] :is(.only-build, .only-diagram) { display: none !importa
 .part-list button svg { width: 62px; height: 42px; stroke-width: 1.8; }
 .part-list button.example { grid-column: 1 / -1; min-height: 0; padding: 10px 12px; align-items: flex-start; text-align: left; font-size: 15px; }
 .example .note { font-weight: 400; }
-.problem { padding: 10px 12px; border-radius: var(--round); border: 1px solid var(--careful); background: rgb(240 197 82 / 9%); }
+.problem { padding: 10px 12px; border-radius: var(--round); border: 1px solid var(--careful); background: color-mix(in srgb, var(--careful) 9%, transparent); }
 .problem[data-state='bad'] { border-color: var(--bad); background: rgb(255 122 122 / 9%); }
 #chosen .line button { width: 48px; padding: 0; background: none; }
 #chosen dd { white-space: nowrap; }

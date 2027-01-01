@@ -3,6 +3,7 @@
 // A ring (ring: true) turns something around a direction; its numbers are degrees.
 // A dot (slide: true) slides freely over the floor or, if you look from the side, up and sideways.
 
+import { palette } from '../render/palette.js';
 import * as THREE from 'three';
 
 const REACH = 34;      // px around the arrow's head that count as touching it
@@ -13,7 +14,7 @@ const LENGTH = 74;     // px on the screen, whatever the zoom
 const GRIP = 0.25;     // side of a square, as part of LENGTH
 const RING = 1.3;      // radius of a ring, as part of LENGTH
 const RING_REACH = 15; // px around its line
-const COLORS = { main: 0xffffff, all: 0xffc83d, /* orange would vanish on a chosen face */ x: 0xff7a7a, y: 0x5fd39a, z: 0x5b9dff };
+const COLORS = { all: 0xffc83d, /* orange would vanish on a chosen face */ x: 0xff7a7a, y: 0x5fd39a, z: 0x5b9dff };
 
 export class Handles {
   /** onDrop(arrow): the finger let go after dragging. onTap(spot, event): an arrow or dot was only tapped. Then you mean what is behind it. */
@@ -80,7 +81,7 @@ export class Handles {
   show(arrows) {
     this.clear();
     this.arrows = arrows.map((arrow) => {
-      const material = new THREE.MeshBasicMaterial({ color: COLORS[arrow.color ?? 'main'], depthTest: false, transparent: true });
+      const material = new THREE.MeshBasicMaterial({ color: arrow.color ? COLORS[arrow.color] : palette.strong, depthTest: false, transparent: true });
       if (arrow.slide) {
         const ring = new THREE.Mesh(new THREE.RingGeometry(0.13, 0.19, 32), material);
         const dot = new THREE.Mesh(new THREE.CircleGeometry(0.09, 24), material);
@@ -97,7 +98,7 @@ export class Handles {
         return { ...arrow, mesh };
       }
       if (arrow.grip) {
-        material.color.set(COLORS[arrow.all ? 'all' : 'main']);
+        material.color.set(arrow.all ? COLORS.all : palette.strong);
         const edge = new THREE.Mesh(new THREE.PlaneGeometry(GRIP + 0.07, GRIP + 0.07), new THREE.MeshBasicMaterial({ color: 0x14181e, depthTest: false, transparent: true }));
         const square = new THREE.Mesh(new THREE.PlaneGeometry(GRIP, GRIP), material);
         [edge.renderOrder, square.renderOrder] = arrow.all ? [14, 15] : [12, 13];

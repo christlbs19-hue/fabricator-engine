@@ -22,9 +22,9 @@ export const KEYS = {
 };
 const OTHERS = [
   ['Numbers', 'Type a size at once, no click needed. Tab goes to the next one'], ['Enter', 'Ready with this tool'], ['Esc', 'Stop, and choose nothing'],
-  ['Del', 'Delete the part'], ['Ctrl C', 'Copy the part'], ['Ctrl Z', 'Undo'], ['Ctrl Y', 'Redo'],
+  ['Del', 'Delete the part'], ['Ctrl C', 'Copy the part'], ['Ctrl Z', 'Undo'], ['Ctrl Y', 'Redo'], ['Ctrl F', 'Find a tool'],
 ];
-const MOUSE = [['Drag', 'Look around'], ['Right button', 'Drag to shift the picture'], ['Wheel', 'Closer or further'], ['Shift click', 'Choose one more part']];
+const MOUSE = [['Drag', 'Look around'], ['Right button', 'Drag to shift the picture'], ['Wheel', 'Closer or further'], ['Shift click', 'Choose one more part'], ['Shift drag', 'A box. To the right: what is inside it. To the left: all it touches']];
 const SHOWN = { ...Object.fromEntries(Object.entries(KEYS).flatMap(([key, k]) => [k.button, k.onFace].filter(Boolean).map((id) => [id, key.toUpperCase()]))), 'draw-done': 'E', done: 'Enter', cancel: 'Esc', 'draw-cancel': 'Esc', delete: 'Del' };
 
 const typesIn = (target) => Boolean(target.matches?.('input:not([type="radio"], [type="checkbox"], [type="range"], [type="file"]), textarea, select'));
@@ -36,8 +36,8 @@ export class Keys {
    * now(): { drawing, tool, testing, stuff (closes the materials, if they are open), library, face, edges, part, parts } — what is open and chosen.
    * finder: the ToolFinder. finish(): Done. escape(): stop. wholePart(): choose the part that the chosen face belongs to.
    */
-  constructor({ now, finder, finish, escape, fit, wholePart, closeTest }) {
-    Object.assign(this, { now, finder, finish, escape, fit, wholePart, closeTest });
+  constructor({ now, finder, finish, escape, fit, wholePart, closeTest, reveal }) {
+    Object.assign(this, { now, finder, finish, escape, fit, wholePart, closeTest, reveal });
     for (const [id, key] of Object.entries(SHOWN)) { el(id).dataset.key = key; el(id).setAttribute('aria-keyshortcuts', { Esc: 'Escape', Del: 'Delete' }[key] ?? key); }
     el('keys-list').replaceChildren(...[...Object.entries(KEYS).map(([key, { text }]) => [key.toUpperCase(), text]), ...OTHERS, ...MOUSE].flatMap(([key, text]) => {
       const name = document.createElement('dt');
@@ -75,7 +75,7 @@ export class Keys {
       else if (now.parts) el('delete').click();
       return;
     }
-    if (e.key === '?') { this.show(); showPanel(); el('keys').open = true; el('keys').scrollIntoView({ block: 'center' }); return; }
+    if (e.key === '?') { this.show(); showPanel(); this.reveal('keys'); el('keys').open = true; el('keys').scrollIntoView({ block: 'center' }); return; }
     if (Object.hasOwn(KEYS, letter)) { e.preventDefault(); this.show(); this.letter(KEYS[letter], letter, now); }
   }
 
@@ -100,6 +100,10 @@ export class Keys {
       e.preventDefault();
       if (!now.drawing) el(back).click();
       else if (back === 'undo') el('draw-undo').click();
+    } else if (letter === 'f' && !now.drawing && !now.library && !now.testing) {
+      e.preventDefault(); // the browser would search the page
+      showPanel();
+      this.finder.toggle(true);
     } else if (letter === 'c' && now.parts && !String(getSelection())) { e.preventDefault(); el('copy').click(); }
   }
 

@@ -63,7 +63,7 @@ export class CircuitView {
     this.flowLayer = make('g', { class: 'flows' });
     this.draft = make('path', { class: 'draft' });
     this.layer.append(this.wireLayer, this.flowLayer, this.partLayer, this.draft);
-    this.dots = make('defs', {}, `<pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="0.9" fill="#333c48" stroke="none"/></pattern>
+    this.dots = make('defs', {}, `<pattern id="dots" width="20" height="20" patternUnits="userSpaceOnUse"><circle cx="10" cy="10" r="0.9" fill="var(--line)" stroke="none"/></pattern>
       ${Object.entries({ ...Object.fromEntries(Object.entries(COLORS).map(([k, c]) => [k, c.color])), lamp: '#ffd98a' }).map(([name, color]) => `<radialGradient id="glow-${name}"><stop offset="0" stop-color="${color}" stop-opacity=".95"/><stop offset=".35" stop-color="${color}" stop-opacity=".5"/><stop offset="1" stop-color="${color}" stop-opacity="0"/></radialGradient>`).join('')}`);
     this.paper = make('rect', { x: -5000, y: -5000, width: 10000, height: 10000, fill: 'url(#dots)' });
     this.layer.prepend(this.paper);

@@ -221,6 +221,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Around every page** (`ui/frame.js`, put in by `vite.config.js`): only the panel and lists may scroll, never the page (`overflow: clip`), or a
   tablet's address bar makes the window jump. Ctrl+W counts as Ctrl+Z: on a French keyboard with an English layout it *is* that key, and
   it would close the page. "Panel" hides the panel for that page; on the Model page the open tool then floats on the picture.
+- **The panel of the Model page has four tabs** (Parts, Steps, Settings, Files). `reveal(id)` opens the tab something is in: use it before you point at it.
+  Hidden and see-through are only how you look at it: never a step, never in a file. Not done from the research file: pictures to trace, text in a part.
 - **Keys on the Model page** (`model/keys.js`): ten letters, each the first one of the word on its button, and no more: the user asked for few.
   A key without something chosen asks for it through the tool finder. A digit goes into the first number of the open tool. The small letters
   on the buttons only show with a mouse, or after the first key. A mouse grabs arrows from less far away than a finger.
@@ -404,6 +406,8 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   `src/model/combine.js`, never call `fuse`/`cut`/`intersect` directly on parts.
 - **Don't test a solid by overlapping it with an identical copy.** The engine can get that wrong
   for a good solid. Cut it into blocks and add those up instead.
+- **Colours come from the theme.** In CSS only `var(--…)`, on a canvas `inkOf('--…')`, in 3D `palette` / `themed(material, 'accent')`. A fixed colour
+  looks fine in the dark and vanishes in a light theme. `themes.js` works everything out from five colours and keeps it readable.
 - **Materials:** a part has `material`: an id, or an object with own numbers. Nothing chosen = PLA, and grey. Always ask `materialOf(part)`,
   never `MATERIALS[...]`: a magnet, iron and library parts have their own. Two different chosen ones can't be joined.
 - **The physics engine mixes two touching materials wrongly** (it takes the larger grip): teflon on rubber would stick. `contacts.js` writes

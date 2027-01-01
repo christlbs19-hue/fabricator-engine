@@ -90,6 +90,9 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `shapes.js`, `pattern.js` | The flat shapes you can draw, and where repeated copies go |
 | `dimensions.js`, `sizeLabels.js` | The sizes that stand on the model, and typing new ones there |
 | `toolFinder.js`, `stepNames.js` | “What do you want to make?”, and what each step is called |
+| `partList.js`, `stepList.js` | The tabs Parts and Steps: choose, hide, go back several steps at once |
+| `boxSelect.js` | Shift and drag: a box that chooses parts. To the right: what is inside. To the left: also what it touches |
+| `viewMemory.js`, `terms.js` | The view stays while you visit another page; what other programs call each tool |
 | `keys.js` | Keyboard: B box, C cylinder, D draw, E extrude, H hole, R round, S size, T turn, M mirror, F fit; digits, Enter, Esc |
 | `largest.js` | Finds the largest size that fits, for helpful messages |
 | `unround.js` | Takes rounded edges off and puts them back, for slopes |
@@ -148,6 +151,18 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `tests/own.test.js` | Own motors: do they behave like their numbers say? |
 | `tests/actuators.test.js` | Saved actuators: strength, places, copies, changing them, files |
 | `tests/kits.test.js` | “Make an actuator”: everything fits, and a simulation turns as calculated |
+
+### Themes
+
+The palette button on top of every page. Nine ready-made ones, or your own: five colours and how round the corners are.
+
+| File | What it does |
+| --- | --- |
+| `src/ui/themes.js` | The ready-made themes, and how all other colours are worked out from five. Keeps text readable |
+| `src/ui/theme.js` | Which one is on, kept on this device |
+| `src/ui/themePanel.js` | The panel to choose and make one |
+| `src/render/palette.js` | The same colours for the 3D pictures |
+| `tests/themes.test.js` | 400 random themes: everything can be read in each |
 
 ### The library of materials
 

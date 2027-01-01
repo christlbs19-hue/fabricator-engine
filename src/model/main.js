@@ -5,6 +5,11 @@
 
 import '../style.css';
 import { cardOf, materialOf, USUAL } from '../parts/materials.js';
+import { PartList } from './partList.js';
+import { showSteps } from './stepList.js';
+import { BoxSelect } from './boxSelect.js';
+import { keepView, takeView } from './viewMemory.js';
+import { setupTabs } from '../ui/tabs.js';
 import { MaterialPicker } from '../ui/materialPicker.js';
 import { attachTool } from './attachTool.js';
 import { lidTool, openingAt } from './lid.js';
@@ -17,6 +22,7 @@ import { fitsOn } from '../library/fits.js';
 import { otherKinds } from '../library/magnetics.js';
 import { ModelScene } from './modelScene.js';
 import { ModelLink } from './modelLink.js';
+import { MOUSE } from 'three';
 import { Handles } from './handles.js';
 import { SketchPad } from './sketchPad.js';
 import { ToolPanel } from './toolPanel.js';
@@ -506,13 +512,14 @@ async function change(what, extra, onError = say) {
 }
 
 /** ready(): the parts are there, but nothing is chosen yet. */
-function receive({ parts, select, undo, redo }, ready) {
+function receive({ parts, select, undo, redo, steps }, ready) {
   const wasOpen = isOpen();
   scene.setParts(parts);
   ready?.();
   if (wasOpen && !isOpen()) scene.focusOn(null); // the opened actuator is closed again: show everything
   if (scene.focus && select?.parts) scene.focusOn([...new Set([...scene.focus, ...select.parts])]); // or new parts would be invisible
   lastStep = undo || null;
+  showSteps(el('step-list'), steps, (by) => { openTool(null); change('go', { by }); });
   for (const [id, step] of [['undo', undo], ['redo', redo]]) {
     el(id).disabled = !step;
     el(id).title = `${id === 'undo' ? 'Undo' : 'Redo'}${step ? `: ${step.name}` : ''}`;
@@ -668,11 +675,13 @@ function holeTap(spot, pointerType) {
 }
 
 /** more: the tap adds to what is chosen (Shift on a keyboard). */
-async function tap(spot, pointerType, more = false) {
+/** given: the part that was tapped in the list, not on the picture: { part }. */
+async function tap(spot, pointerType, more = false, given = null) {
   if (strength.active) return strength.tap(spot, pointerType);
+  const under = () => given ?? scene.hit(spot, pointerType, true);
   if (stuff.open) return stuffTap(scene.hit(spot, pointerType, true), more);
   if (tool?.saves) {
-    const hit = scene.hit(spot, pointerType, true);
+    const hit = under();
     if (!hit) return;
     tool.toggle(hit.part);
     scene.showChoices([{ parts: tool.ids }]);
@@ -681,7 +690,7 @@ async function tap(spot, pointerType, more = false) {
     return;
   }
   if (tool?.wantsPart) {
-    const hit = scene.hit(spot, pointerType, true);
+    const hit = under();
     if (!hit) return settle();
     tool.take(hit.part);
     tool.used = true;
@@ -694,7 +703,8 @@ async function tap(spot, pointerType, more = false) {
   if (tool?.wantsSide) return sideTap(scene.hit(spot, pointerType, true));
   if (tool?.useTap && holeTap(spot, pointerType)) return;
   if (tool?.picks) return measureTap(scene.hit(spot, pointerType, tool.values.what === 'parts'));
-  if (tool?.withPart) return partTap(scene.hit(spot, pointerType, true));
+  if (tool?.withPart) return partTap(under());
+  if (given) return chooseFromList(given.part, more);
   // While placing a mirror, a tap on a flat face puts the mirror there.
   if (tool?.useFace) {
     const { part, face: id } = scene.hit(spot, pointerType, true) ?? {};
@@ -960,7 +970,9 @@ function showPanel() {
   el('last-step').hidden = !lastStep || Boolean(tool?.step());
   el('last-name').textContent = lastStep?.name ?? '';
   el('change-last').hidden = !finished.has(lastStep?.id);
-  el('show-all').hidden = scene.focus === null || drawing || testing;
+  el('show-all').hidden = (scene.focus === null && !scene.hidden.size) || drawing || testing;
+  el('see-through').hidden = drawing || testing;
+  partList.show(choice?.parts ?? (choice ? [choice.part] : []));
   if (!el('hint').dataset.state) say(null);
 }
 
@@ -1071,6 +1083,31 @@ const realPanel = new RealPanel({
   onForget: forgetPart,
   onClose: showPanel,
 });
+
+// ---- The list of parts ------------------------------------------------------------------------
+
+const partList = new PartList(el('part-list'), scene, {
+  onChoose: (id, more) => { if (!working) tap(null, 'mouse', more, { part: id }); },
+  onLookAt: (ids) => scene.glideTo('corner', scene.bounds(ids)),
+  onHide: async (ids, hide) => { if (await settle()) hideParts(ids, hide); },
+  nameOf: (of) => specOf(of.act)?.name ?? 'Actuator',
+});
+
+async function chooseFromList(id, more) {
+  if (tool?.step() && !await settle()) return;
+  const had = choice?.parts ?? (choice ? [choice.part] : []);
+  const mates = wholes(scene.parts, [id]);
+  if (!scene.shows(id)) scene.hide(mates, false); // you want to see what you choose
+  const next = !more ? [id] : had.includes(id) ? had.filter((p) => !mates.includes(p)) : [...had, id];
+  choose(next.length ? { parts: next } : null);
+  showPanel();
+}
+
+function hideParts(ids, hide) {
+  scene.hide(ids, hide);
+  if (hide && (choice?.parts ?? [choice?.part]).some((id) => ids.includes(id))) choose(null);
+  showPanel();
+}
 
 // ---- Materials ------------------------------------------------------------------------------------
 
@@ -1193,7 +1230,12 @@ const button = (id, action) => el(id).addEventListener('click', async () => {
   action();
 });
 
+/** Open the tab of the panel where this is. */
+let tabs = null;
+const reveal = (id) => { const tab = el(id).closest('[role="tabpanel"]'); if (tab) tabs.open(tab.id); };
+
 const finder = new ToolFinder({
+  reveal,
   say: flash,
   has(need) {
     const face = chosenFace();
@@ -1236,6 +1278,12 @@ function setupButtons() {
     scene.glideTo('corner');
     showPanel();
   });
+  button('hide', () => hideParts([...choice.parts], true));
+  el('see-through').addEventListener('click', () => {
+    scene.setSeeThrough(!scene.seeThrough);
+    el('see-through').setAttribute('aria-pressed', String(scene.seeThrough));
+    flash(scene.seeThrough ? 'Your own parts are like glass now. Tap what is inside.' : null);
+  });
   button('whole-part', () => { if (choice?.part !== undefined) choose({ parts: [choice.part] }); });
   button('several', () => {
     pick = 'parts';
@@ -1243,7 +1291,7 @@ function setupButtons() {
     say(null);
   });
   el('show-all').addEventListener('click', () => {
-    scene.focusOn(null);
+    scene.showAll();
     showPanel();
   });
 
@@ -1519,6 +1567,28 @@ function setupButtons() {
   const flat = localStorage.getItem('fabricator-flat') ?? 'straight';
   setupChoice('flat', [['straight', 'Front, top …'], ['always', 'Always']], flat, (when) => { localStorage.setItem('fabricator-flat', when); scene.setAlwaysFlat(when === 'always'); });
   scene.alwaysFlat = flat === 'always';
+  const mouse = (which) => {
+    localStorage.setItem('fabricator-mouse', which);
+    const { ROTATE, PAN, DOLLY } = MOUSE;
+    scene.controls.mouseButtons = { left: { LEFT: ROTATE, MIDDLE: DOLLY, RIGHT: PAN }, middle: { LEFT: null, MIDDLE: ROTATE, RIGHT: PAN }, right: { LEFT: null, MIDDLE: PAN, RIGHT: ROTATE } }[which];
+    el('mouse-note').textContent = { left: 'The right button shifts the picture. Shift and drag: a box that chooses parts.', middle: 'Like Blender and Plasticity. The right button shifts the picture, the left one draws a box that chooses parts.', right: 'Like Onshape and many others. The middle button shifts the picture, the left one draws a box that chooses parts.' }[which];
+  };
+  const turns = ['middle', 'right'].find((b) => b === localStorage.getItem('fabricator-mouse')) ?? 'left';
+  setupChoice('mouse', [['left', 'Left'], ['middle', 'Middle'], ['right', 'Right']], turns, mouse);
+  mouse(turns);
+  el('mouse-section').hidden = !matchMedia('(any-pointer: fine)').matches;
+  new BoxSelect(scene, {
+    may: (e) => !drawingOn && !working && !busy() && !strength.active && !stuff.open && (e.shiftKey || scene.controls.mouseButtons.LEFT === null),
+    onChoose: async (ids, more) => {
+      if (!await settle()) return;
+      const all = [...new Set([...(more ? choice?.parts ?? [] : []), ...ids])];
+      choose(all.length ? { parts: all } : null);
+      showPanel();
+    },
+  });
+  const was = localStorage.getItem('fabricator-tab');
+  tabs = setupTabs(el('usual-tabs'), (id) => localStorage.setItem('fabricator-tab', id));
+  if (el(was)) tabs.open(was);
   setupChoice('ask', [['0', 'No'], ['1', 'Yes']], atOnce ? '0' : '1', (ask) => {
     localStorage.setItem('fabricator-ask', ask);
     atOnce = ask === '0';
@@ -1543,6 +1613,7 @@ function setupButtons() {
     escape,
     wholePart: (part) => choose({ parts: [part] }),
     closeTest: () => strength.close(),
+    reveal,
   });
 }
 
@@ -1572,10 +1643,11 @@ async function start() {
   if (!opened) firstSteps.begin();
   listenForTaps();
   scene.controls.addEventListener('end', () => firstSteps.did('look'));
-  scene.look('corner');
+  el('project').textContent = openProject().name;
+  if (!takeView(scene, openProject().name)) scene.look('corner');
+  addEventListener('pagehide', () => keepView(scene, openProject().name));
   say(null);
   el('loading').remove();
-  el('project').textContent = openProject().name;
   whenAnother(() => location.reload());
   if (!saved || !opened || !(await loadRecord().catch(() => null))) save(); // the Machine page needs it too
 }

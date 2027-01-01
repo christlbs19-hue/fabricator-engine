@@ -29,7 +29,8 @@ function news(modeler, select) {
   onScreen = new Map(modeler.parts.map((p) => [p.id, p.shape]));
   // The page gave each step it did an id, to know which one can be undone or redone now.
   const last = (list) => list.length > 0 && { name: nameOf(list.at(-1).what), id: list.at(-1).what.id };
-  return { parts, select, undo: last(modeler.past), redo: last(modeler.future) };
+  const names = (list) => list.map(({ what }) => nameOf(what));
+  return { parts, select, undo: last(modeler.past), redo: last(modeler.future), steps: { before: names(modeler.past), after: names(modeler.future).reverse() } };
 }
 
 const ANSWERS = {
@@ -48,6 +49,8 @@ const ANSWERS = {
   },
   undo(m) { m.undo(); return news(m, null); },
   redo(m) { m.redo(); return news(m, null); },
+  /** Several steps back (by < 0) or forward at once. */
+  go(m, { by }) { for (let n = Math.abs(by); n > 0; n--) { if (by < 0) m.undo(); else m.redo(); } return news(m, null); },
   measure: (m, { a, b }) => m.measure(a, b),
   save: (m, { ranges }) => m.save(ranges),
   learn(m, { own }) { learn(own); },

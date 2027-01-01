@@ -4,6 +4,7 @@
 import { wholes } from './riders.js';
 import * as THREE from 'three';
 import { faceColors } from '../render/faceColors.js';
+import { onPalette, palette, themed } from '../render/palette.js';
 import { lookOf } from '../render/materialLook.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -19,11 +20,8 @@ import { loadLook, lookGroup, lookNow } from '../library/look.js';
 import { flatFrame } from './vec.js';
 import { least, rangeNow, sized } from './range.js';
 
-const ACCENT = 0xf0913a;
 const EDGE_REACH = { touch: 18, pen: 10, mouse: 8 }; // px: fingers are less exact than a mouse
 const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
-const PART = 0xa9b3c1;
-const PART_BEHIND = 0x4d5663; // while you draw on it, so that the drawing stands out
 const VIEWS = { corner: [0.75, -1.2, 0.85], top: [0, -1e-5, 1], bottom: [0, -1e-5, -1], front: [0, -1, 0], back: [0, 1, 0], right: [1, 0, 0], left: [-1, 0, 0] };
 const TINY = 70; // pixels: something smaller is hard to see and to tap
 const FILLED = 0.66; // how much of the picture "See everything" fills: sizes and arrows need room too
@@ -60,10 +58,11 @@ export class ModelScene {
     new ResizeObserver(() => this.fitToCanvas()).observe(canvas);
 
     this.material = new THREE.MeshStandardMaterial({
-      color: PART, roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
+      roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1,
     });
+    themed(this.material, 'part');
     this.chosenMaterial = this.material.clone();
-    this.chosenMaterial.color.set(ACCENT);
+    themed(this.chosenMaterial, 'accent');
     this.realMaterial = this.material.clone();
     this.realMaterial.color.set(0xffffff);
     this.realMaterial.vertexColors = true;
@@ -71,19 +70,22 @@ export class ModelScene {
     this.contourMaterial = new LineMaterial({ color: 0x10151b, linewidth: 2.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); // also over what is chosen
     this.looks = new Map(); // material → how it looks
     this.trueColors = false; // chosen parts keep their colour: while you choose a material
-    this.rimMaterial = new LineMaterial({ color: ACCENT, linewidth: 3 });
+    this.rimMaterial = themed(new LineMaterial({ linewidth: 3 }), 'accent');
     this.faceMaterial = new THREE.MeshStandardMaterial({
-      color: ACCENT, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
+      roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     });
-    this.lineMaterial = new LineMaterial({ color: ACCENT, linewidth: 5, depthTest: false });
+    themed(this.faceMaterial, 'accent');
+    this.lineMaterial = themed(new LineMaterial({ linewidth: 5, depthTest: false }), 'accent');
 
     // What the finger is on right now, before it is chosen.
     this.touchFace = new THREE.MeshBasicMaterial({
       color: 0xffffff, transparent: true, opacity: 0.35, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2,
     });
-    this.touchLine = new LineMaterial({ color: 0xffffff, linewidth: 7, depthTest: false, transparent: true });
+    this.touchLine = themed(new LineMaterial({ linewidth: 7, depthTest: false, transparent: true }), 'strong');
     this.touched = new THREE.Group();
     this.focus = null; // ids of the only parts to show, or null for all
+    this.hidden = new Set(); // ids of parts that were hidden one by one
+    this.seeThrough = false; // your own parts like glass: to see and tap what is inside
     this.ignored = null; // ids of parts that a tap goes through, because they are being put somewhere
 
     this.parts = new Map(); // id → { name, picture, group }
@@ -98,6 +100,7 @@ export class ModelScene {
     this.line = new THREE.Group();
     this.guideMaterial = new LineMaterial({ color: 0x5aa2ff, linewidth: 3, depthTest: false, transparent: true });
     this.scene.add(this.highlight, this.previews, this.extras, this.mirror, this.line, this.touched);
+    onPalette(() => { this.looks.clear(); this.dim(Boolean(this.dimmed)); this.redraw(); });
     this.beforeDraw = []; // things to do before every picture
     this.look('corner', emptyRoom());
   }
@@ -210,7 +213,7 @@ export class ModelScene {
     group.look?.traverse((o) => {
       if (!o.material) return;
       o.userData.color ??= o.material.color.clone();
-      o.material.color.copy(o.userData.color).lerp(new THREE.Color(ACCENT), chosen ? 0.85 : 0);
+      o.material.color.copy(o.userData.color).lerp(new THREE.Color(palette.accent), chosen ? 0.85 : 0);
     });
   }
 
@@ -232,6 +235,7 @@ export class ModelScene {
     this.parts = next;
     this.touched.clear();
     this.focus = this.focus?.filter((id) => next.has(id)) ?? null;
+    this.hidden = new Set([...this.hidden].filter((id) => next.has(id)));
     if (!this.focus?.length) this.focus = null;
     this.clearPreview();
   }
@@ -261,16 +265,46 @@ export class ModelScene {
   }
 
   shows(id) {
-    return this.focus === null || this.focus.includes(id);
+    return !this.hidden.has(id) && (this.focus === null || this.focus.includes(id));
   }
 
   /** What a part looks like: its own colours, those of its material, or plain grey if nobody chose one. */
   lookFor({ colors, material }) {
     if (colors) return this.realMaterial;
-    if (!material || this.dimmed) return this.material;
-    const key = JSON.stringify(material);
-    if (!this.looks.has(key)) this.looks.set(key, lookOf(material, this.material));
+    if ((!material && !this.seeThrough) || this.dimmed) return this.material;
+    const key = `${this.seeThrough} ${JSON.stringify(material)}`;
+    if (!this.looks.has(key)) {
+      const look = material ? lookOf(material, this.material) : this.material.clone();
+      this.looks.set(key, this.seeThrough ? Object.assign(look, { transparent: true, opacity: 0.22, depthWrite: false }) : look);
+    }
     return this.looks.get(key);
+  }
+
+  /** Your own parts like glass, or as they are. */
+  setSeeThrough(on) {
+    this.seeThrough = on;
+    Object.assign(this.chosenMaterial, { transparent: on, opacity: on ? 0.45 : 1, depthWrite: !on, needsUpdate: true });
+    for (const { group, picture } of this.parts.values()) if (group.children[0].material !== this.chosenMaterial) group.children[0].material = this.lookFor(picture);
+    this.redraw();
+  }
+
+  /** Hide or show single parts. */
+  hide(ids, yes) {
+    for (const id of ids) if (yes) this.hidden.add(id); else this.hidden.delete(id);
+    if (!yes && this.focus) this.focus = [...new Set([...this.focus, ...ids])];
+    this.clearPreview();
+  }
+
+  /** Everything again. */
+  showAll() {
+    this.hidden.clear();
+    this.focusOn(null);
+  }
+
+  /** The edges of the parts you see, in pixels: [[id, [[a, b], …]], …] */
+  linesOnScreen() {
+    return [...this.parts].filter(([id]) => this.shows(id)).map(([id, { picture: { lines } }]) => [id, Array.from({ length: lines.length / 6 }, (_, n) =>
+      [0, 3].map((k) => this.toScreen(lines.subarray(6 * n + k, 6 * n + k + 3))))]);
   }
 
   /** An orange rim, so that you see the colour of a chosen part. */
@@ -282,7 +316,7 @@ export class ModelScene {
   }
 
   dim(yes) {
-    this.material.color.set(yes ? PART_BEHIND : PART);
+    this.material.color.set(yes ? palette.behind : palette.part);
     this.dimmed = yes;
     for (const { group, picture } of this.parts.values()) if (group.children[0].material !== this.chosenMaterial) group.children[0].material = this.lookFor(picture);
   }
@@ -413,7 +447,9 @@ export class ModelScene {
   /** The best guess of what is meant, and other: what else it could be, or null. */
   hits(spot, pointerType, facesOnly = false) {
     const meshes = [...this.parts].filter(([id]) => this.shows(id) && !this.ignored?.includes(id)).map(([id, { group }]) => Object.assign(group.children[0], { partId: id }));
-    const [first] = this.rayAt(spot).intersectObjects(meshes);
+    const found = this.rayAt(spot).intersectObjects(meshes);
+    // Through glass you mean what is behind it, if there is something
+    const first = (this.seeThrough && found.find((f) => this.isReal(f.object.partId))) || found[0];
     let face = null;
     if (first) {
       const part = first.object.partId;

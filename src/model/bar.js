@@ -4,6 +4,8 @@
 // buttons were out of sight on a phone. Which button does what is in main.js; here is only which
 // ones appear, and in which order: the most used first.
 
+import { TERMS } from './terms.js';
+
 const el = (id) => document.getElementById(id);
 
 /** What is chosen → the ids of the buttons. */
@@ -14,10 +16,10 @@ const SHOWN = {
   round: ['real-here', 'against', 'fill', 'material', 'whole-part'],
   curved: ['material', 'whole-part'],
   edge: ['resize', 'fill', 'close-it', 'alike', 'every-edge', 'whole-part'],
-  part: ['change-size', 'material', 'rotate', 'copy', 'make-magnet', 'flip-poles', 'attach', 'detach', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength', 'save-actuator'],
-  real: ['swap-iron', 'flip-poles', 'attach', 'detach', 'fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus', 'save-actuator'],
-  group: ['material', 'attach', 'detach', 'remake', 'open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'focus'], // a saved actuator
-  parts: ['join', 'cut', 'overlap', 'material', 'attach', 'detach', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room', 'make-magnet', 'focus', 'save-actuator'],
+  part: ['change-size', 'material', 'rotate', 'copy', 'make-magnet', 'flip-poles', 'attach', 'detach', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'hide', 'focus', 'test-strength', 'save-actuator'],
+  real: ['swap-iron', 'flip-poles', 'attach', 'detach', 'fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'hide', 'focus', 'save-actuator'],
+  group: ['material', 'attach', 'detach', 'remake', 'open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'hide', 'focus'], // a saved actuator
+  parts: ['join', 'cut', 'overlap', 'material', 'attach', 'detach', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room', 'make-magnet', 'hide', 'focus', 'save-actuator'],
   tool: ['done', 'cancel'],
   tap: ['cancel'], // it only waits for a tap
   look: ['done'],
@@ -43,7 +45,7 @@ export class Bar {
   show(what, without = []) {
     this.row.hidden = !what;
     const ids = (SHOWN[what] ?? []).filter((id) => !without.includes(id) && !this.also.includes(id));
-    for (const button of this.row.children) button.hidden = !ids.includes(button.id);
+    for (const button of this.row.children) { button.hidden = !ids.includes(button.id); if (TERMS[button.id]) button.title = `In other programs: ${TERMS[button.id]}`; }
     ids.forEach((id, n) => { el(id).style.order = n; });
     if (what !== this.what) this.row.scrollLeft = 0;
     this.what = what;

@@ -3,13 +3,10 @@
 // WHY it keeps the PEAK of each moment: a current spike can be shorter than the gap
 // between two points, and the spike is exactly what we want to see.
 
+import { inkOf } from './theme.js';
+
 const SECONDS = 10;
 const POINT_EVERY = 0.05; // s
-const LINE = '#5b9dff';   // checked for contrast on the panel colour
-const LIMIT = '#ff7a7a';
-const GRID = '#2c333d';
-const TEXT = '#9aa5b3';
-const BRIGHT = '#eceff3';
 
 export class LiveGraph {
   constructor(canvas, { unit, smallestTop }) {
@@ -67,12 +64,12 @@ export class LiveGraph {
     pen.textBaseline = 'middle';
     pen.textAlign = 'right';
     for (const v of [0, scaleTop / 2, scaleTop]) {
-      pen.strokeStyle = GRID;
+      pen.strokeStyle = inkOf('--line');
       pen.beginPath();
       pen.moveTo(left, Math.round(y(v)) + 0.5);
       pen.lineTo(right, Math.round(y(v)) + 0.5);
       pen.stroke();
-      pen.fillStyle = TEXT;
+      pen.fillStyle = inkOf('--muted');
       pen.fillText(Number(v.toFixed(1)), left - 6, y(v));
     }
     pen.textBaseline = 'alphabetic';
@@ -81,19 +78,19 @@ export class LiveGraph {
     pen.fillText(`${SECONDS} s ago`, left, height - 5);
 
     if (limit && limit.value <= scaleTop) {
-      pen.strokeStyle = LIMIT;
+      pen.strokeStyle = inkOf('--bad');
       pen.setLineDash([5, 4]);
       pen.beginPath();
       pen.moveTo(left, y(limit.value));
       pen.lineTo(right, y(limit.value));
       pen.stroke();
       pen.setLineDash([]);
-      pen.fillStyle = TEXT;
+      pen.fillStyle = inkOf('--muted');
       pen.fillText(limit.label, left + 4, y(limit.value) + (limit.value > scaleTop * 0.9 ? 14 : -5));
     }
 
     if (points.length < 2) return;
-    pen.strokeStyle = LINE;
+    pen.strokeStyle = inkOf('--data');
     pen.lineWidth = 2;
     pen.lineJoin = 'round';
     pen.beginPath();
@@ -108,22 +105,22 @@ export class LiveGraph {
     const fromRight = Math.round(((right - this.pointer) / (right - left)) * last);
     const i = Math.max(0, Math.min(points.length - 1, points.length - 1 - fromRight));
     const text = `${points[i].toFixed(1)} ${this.unit}`;
-    pen.strokeStyle = TEXT;
+    pen.strokeStyle = inkOf('--muted');
     pen.lineWidth = 1;
     pen.beginPath();
     pen.moveTo(x(i), top);
     pen.lineTo(x(i), bottom);
     pen.stroke();
-    pen.fillStyle = LINE;
+    pen.fillStyle = inkOf('--data');
     pen.beginPath();
     pen.arc(x(i), y(points[i]), 4, 0, 7);
     pen.fill();
     pen.font = '600 13px system-ui, sans-serif';
     const wide = pen.measureText(text).width + 12;
     const boxX = Math.min(right - wide, Math.max(left, x(i) + 8));
-    pen.fillStyle = '#0e1114';
+    pen.fillStyle = inkOf('--sunken');
     pen.fillRect(boxX, top, wide, 22);
-    pen.fillStyle = BRIGHT;
+    pen.fillStyle = inkOf('--text');
     pen.textBaseline = 'middle';
     pen.fillText(text, boxX + 6, top + 11);
   }

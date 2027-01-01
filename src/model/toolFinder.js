@@ -1,7 +1,10 @@
 // toolFinder.js — "What do you want to make?" Finds a tool by what it is good for, in your own
 // words. If the tool needs something chosen first, it says what to tap and then opens by itself.
 
+import { TERMS } from './terms.js';
+
 const el = (id) => document.getElementById(id);
+const USED = 'fabricator-found';
 
 /**
  * button: the button that starts it. needs: what must be chosen first (see NEEDS).
@@ -59,6 +62,11 @@ const GOALS = [
   { title: 'Print it', words: 'print stl export save 3d printer slicer', button: 'stl' },
   { title: 'Use it in another program', words: 'step export save cad file backup fusion onshape freecad plasticity', button: 'step' },
   { title: 'Work in millimetres, centimetres or metres', words: 'scale range size unit units mm cm m millimeter millimeters centimeter centimeters meter meters tiny small large huge big default start steps grid', show: 'range-section', then: 'Choose the size under “Size I work in”. New boxes, cylinders and drawings start that large.' },
+  { title: 'See what is inside', words: 'xray x ray transparent see through glass inside hidden behind', button: 'see-through' },
+  { title: 'Show parts again that I hid', words: 'unhide show hidden hide parts list invisible gone isolate focus', show: 'part-list', then: 'Tap the closed eye of a part, or “Show all parts” on the picture.' },
+  { title: 'Hide a part', words: 'hide invisible away', button: 'hide', needs: 'part' },
+  { title: 'Go back several steps', words: 'history undo steps back earlier version', show: 'step-list', then: 'Tap the step you want to go back to.' },
+  { title: 'Other mouse buttons, like in Blender or Fusion', words: 'mouse navigation orbit turn rotate view middle button preset blender plasticity fusion onshape solidworks', show: 'mouse', then: '' },
   { title: 'Work with a keyboard', words: 'keys keyboard shortcut shortcuts hotkeys keybind keybinds mouse', show: 'keys', opens: true, then: '' },
   { title: 'Delete a part', words: 'delete remove erase trash', button: 'delete', needs: 'part' },
 ];
@@ -94,9 +102,9 @@ export function findGoals(text) {
 }
 
 export class ToolFinder {
-  /** has(need): is that chosen now? prepare(need): get the page ready to choose it. say(text, stay) */
-  constructor({ has, prepare, say }) {
-    Object.assign(this, { has, prepare, say, waiting: null });
+  /** reveal(id): open the tab where this is. has(need): is that chosen now? prepare(need): get the page ready to choose it. say(text, stay) */
+  constructor({ has, prepare, say, reveal }) {
+    Object.assign(this, { has, prepare, say, reveal, waiting: null });
     el('find').addEventListener('click', () => this.toggle(el('finder').hidden));
     el('find-text').addEventListener('input', () => this.list());
     el('find-text').addEventListener('keydown', (e) => {
@@ -116,19 +124,31 @@ export class ToolFinder {
   }
 
   list() {
-    const goals = findGoals(el('find-text').value);
+    const text = el('find-text').value;
+    const used = this.used();
+    // Nothing typed yet: what you looked for lately comes first
+    const goals = text.trim() ? findGoals(text) : [...used.map((t) => GOALS.find((g) => g.title === t)).filter(Boolean), ...GOALS.filter((g) => !used.includes(g.title))];
     el('find-results').replaceChildren(...goals.map((goal) => {
-      const button = Object.assign(document.createElement('button'), { type: 'button', textContent: goal.title });
+      const button = Object.assign(document.createElement('button'), { type: 'button' });
+      const words = Object.assign(document.createElement('span'), { textContent: goal.title });
+      if (TERMS[goal.button]) words.append(Object.assign(document.createElement('small'), { textContent: TERMS[goal.button] }));
+      button.append(words);
+      const key = goal.button && el(goal.button).dataset.key;
+      if (key && document.body.classList.contains('keys')) button.append(Object.assign(document.createElement('kbd'), { textContent: key }));
       button.addEventListener('click', () => this.start(goal));
       return button;
     }));
     el('find-none').hidden = goals.length > 0;
   }
 
+  used() { try { return JSON.parse(localStorage.getItem(USED) ?? '[]').slice(0, 5); } catch { return []; } }
+
   /** What to do for this goal, or what to tap first. */
   async start(goal) {
     this.toggle(false);
+    try { localStorage.setItem(USED, JSON.stringify([goal.title, ...this.used().filter((t) => t !== goal.title)].slice(0, 5))); } catch { /* then not */ }
     if (goal.show) {
+      this.reveal(goal.show);
       if (goal.opens) el(goal.show).open = true;
       el(goal.show).scrollIntoView({ block: 'center' });
       this.say(goal.then);

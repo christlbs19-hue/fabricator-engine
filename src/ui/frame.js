@@ -1,6 +1,8 @@
 // frame.js — what every page has around it: it stays open, and it can use the whole screen.
 // vite.config.js puts this file and the buttons it uses into each page.
 
+import { setupThemes } from './themePanel.js';
+
 const root = document.documentElement;
 const el = (id) => document.getElementById(id);
 
@@ -73,3 +75,5 @@ export function showPanel(on = true) {
 side.hidden = !document.querySelector('.stage');
 side.addEventListener('click', () => showPanel(root.classList.contains('wide')));
 showPanel(side.hidden || !localStorage.getItem(WIDE));
+
+setupThemes(el('theme'));

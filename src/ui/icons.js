@@ -30,6 +30,9 @@ export const ICONS = {
   alike: '<path d="M5 5v14M10 5v14M15 5v14M20 5v14"/>',
   fill: '<circle cx="12" cy="12" r="8.5"/><path d="M9 9l6 6M15 9l-6 6"/>',
 
+  theme: '<path d="M12 3a9 9 0 100 18c1.5 0 2-1 1.6-2.2-.5-1.6.5-2.8 2.2-2.8H18a3 3 0 003-3c0-5.5-4-10-9-10z"/><circle class="solid" cx="7.5" cy="11" r="1.4"/><circle class="solid" cx="11" cy="7.3" r="1.4"/><circle class="solid" cx="15.7" cy="8.5" r="1.4"/>',
+  shut: '<path d="M2 10c2.5 4 6 6 10 6s7.5-2 10-6M6 15l-2 3M12 16v3.5M18 15l2 3"/>',
+  glass: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z" stroke-dasharray="3 2.6"/><path class="solid" d="M12 9l2.6 1.5v3L12 15l-2.6-1.5v-3z"/>',
   material: '<circle cx="8" cy="8" r="4.5"/><circle class="solid" cx="16.5" cy="9.5" r="4"/><path d="M6.5 15h7v5.5h-7z"/>',
   magnet: '<path d="M5 4v8a7 7 0 0014 0V4h-4.5v8a2.5 2.5 0 01-5 0V4zM5 8h4.5M14.5 8H19"/>',
   poles: '<rect x="8" y="3" width="8" height="18" rx="1"/><path d="M8 12h8M4 8V5l-2 2M4 5l2 2M20 16v3l-2-2M20 19l2-2"/>',

@@ -3,12 +3,11 @@
 // WHY it keeps the lowest and highest value of each column: the simulator takes many more steps
 // than there are pixels, and a short spike must not disappear between two of them.
 
+import { inkOf } from '../ui/theme.js';
 import { write } from './values.js';
 
 const COLUMNS = 300;
 export const LINES = ['#5b9dff', '#e0823d', '#2fb58a', '#bd72d0'];
-const GRID = '#2c333d';
-const TEXT = '#9aa5b3';
 
 export class Scope {
   /** unit: of all lines. least: the picture is at least so high. */
@@ -80,12 +79,12 @@ export class Scope {
     pen.lineWidth = 1;
     pen.textBaseline = 'middle';
     for (let v = from; v <= to + step / 2; v += step) {
-      pen.strokeStyle = GRID;
+      pen.strokeStyle = inkOf('--line');
       pen.beginPath();
       pen.moveTo(left, Math.round(y(v)) + 0.5);
       pen.lineTo(right, Math.round(y(v)) + 0.5);
       pen.stroke();
-      pen.fillStyle = TEXT;
+      pen.fillStyle = inkOf('--muted');
       pen.textAlign = 'right';
       pen.fillText(write(Math.abs(v) < step / 100 ? 0 : v, this.unit, 3), left - 6, y(v));
     }
@@ -118,7 +117,7 @@ export class Scope {
     const at = Math.round(this.latest - ((right - Math.max(left, Math.min(right, this.pointer))) / (right - left)) * COLUMNS);
     const found = this.data.map((d, i) => { let c = at; while (c > at - 40 && !d.has(c)) c--; return { i, value: d.get(c)?.last }; }).filter((f) => f.value !== undefined);
     if (!found.length) return;
-    pen.strokeStyle = TEXT;
+    pen.strokeStyle = inkOf('--muted');
     pen.lineWidth = 1;
     pen.beginPath();
     pen.moveTo(x(at), top);
@@ -127,13 +126,13 @@ export class Scope {
     pen.font = '600 13px system-ui, sans-serif';
     const wide = 78;
     const boxX = x(at) + wide + 10 > right ? x(at) - wide - 8 : x(at) + 8;
-    pen.fillStyle = '#0e1114';
+    pen.fillStyle = inkOf('--sunken');
     pen.fillRect(boxX, top, wide, found.length * 18 + 6);
     pen.textBaseline = 'middle';
     found.forEach(({ i, value }, k) => {
       pen.fillStyle = LINES[i];
       pen.fillRect(boxX + 6, top + 10 + k * 18, 8, 3);
-      pen.fillStyle = '#eceff3';
+      pen.fillStyle = inkOf('--text');
       pen.fillText(write(value, this.unit), boxX + 20, top + 12 + k * 18);
     });
   }

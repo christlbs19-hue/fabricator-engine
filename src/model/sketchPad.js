@@ -1,6 +1,7 @@
 // sketchPad.js — drawing the shapes of shapes.js on a flat face or the ground.
 // One finger draws, two fingers move and zoom the view.
 
+import { themed } from '../render/palette.js';
 import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
@@ -20,9 +21,9 @@ export class SketchPad {
     this.active = false;
     this.group = new THREE.Group();
     scene.extras.add(this.group);
-    this.material = new LineMaterial({ color: 0xf0913a, linewidth: 3, depthTest: false, transparent: true /* or the grid would cover it */ });
+    this.material = themed(new LineMaterial({ linewidth: 3, depthTest: false, transparent: true /* or the grid would cover it */ }), 'accent');
     this.ghostMaterial = new LineMaterial({ color: 0x5aa2ff, linewidth: 2, depthTest: false, transparent: true });
-    this.dots = new THREE.PointsMaterial({ color: 0xf0913a, size: 9, sizeAttenuation: false, depthTest: false, transparent: true });
+    this.dots = themed(new THREE.PointsMaterial({ size: 9, sizeAttenuation: false, depthTest: false, transparent: true }), 'accent');
     this.bendDot = new THREE.PointsMaterial({ color: 0x5aa2ff, size: 14, sizeAttenuation: false, depthTest: false, transparent: true });
     this.listen();
   }

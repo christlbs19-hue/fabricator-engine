@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Floor, aimSun, lightStudio, shadowIfFast, seeClose } from '../render/studio.js';
 import { faceColors } from '../render/faceColors.js';
 import { magnetColors } from '../library/ownMagnet.js';
+import { onPalette, palette, themed } from '../render/palette.js';
 import { lookOf } from '../render/materialLook.js';
 import { hasPicture, looksLike } from '../library/catalogue.js';
 import { rounded } from '../library/outline.js';
@@ -17,9 +18,7 @@ import { solidGeometry } from '../library/solidMesh.js';
 import { springMesh } from '../library/springLook.js';
 import { colorStrip, RAMP_PART, stressMaterial } from '../stress/colors.js';
 
-const ACCENT = 0xf0913a;
 const SECOND = 0x5aa2ff;
-const PART = 0xa9b3c1;
 const NORTH = 0xd2473d;
 const SOUTH = 0x3f6fc4;
 const EACH = 0xe9edf2;
@@ -53,10 +52,17 @@ export class MachineScene {
     this.view = steadyView({ camera: this.camera, controls: this.controls, canvas, under: (event) => this.pointUnder(event), pivot: () => (this.sim ? this.middle().toArray() : null) });
     this.world = new THREE.Group(); // leans over with the slope
     this.floor = new Floor({ square: SQUARE, reach: 600 });
+    onPalette(() => {
+      for (const item of this.items) {
+        item.shape.traverse((o) => { if (o.userData.plain) (o.userData.color ?? o.material.color).set(palette.part); });
+        if (!item.stress) this.paint(item, item.color ?? null, item.much);
+      }
+      this.dirty = true;
+    });
     this.world.add(this.floor);
     this.scene.add(this.world);
     this.edge = new THREE.LineBasicMaterial({ color: 0x20262e });
-    this.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), new THREE.LineBasicMaterial({ color: ACCENT, depthTest: false }));
+    this.line = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(), new THREE.Vector3()]), themed(new THREE.LineBasicMaterial({ depthTest: false }), 'accent'));
     this.line.frustumCulled = false;
     this.line.visible = false;
     this.marks = new THREE.Group();
@@ -169,8 +175,9 @@ export class MachineScene {
     body.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     body.setIndex(new THREE.BufferAttribute(triangles, 1));
     if (magnet) body.setAttribute('color', new THREE.BufferAttribute(faceColors({ vertices, triangles, faces, colors: magnetColors(magnet, faces) }), 3));
-    const plain = new THREE.MeshStandardMaterial({ color: magnet ? 0xffffff : PART, vertexColors: Boolean(magnet), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const plain = new THREE.MeshStandardMaterial({ color: magnet ? 0xffffff : palette.part, vertexColors: Boolean(magnet), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
     const mesh = new THREE.Mesh(body, material && !magnet ? lookOf(material, plain) : plain);
+    mesh.userData.plain = !material && !magnet;
     mesh.castShadow = mesh.receiveShadow = true;
     const edges = new THREE.BufferGeometry();
     edges.setAttribute('position', new THREE.BufferAttribute(lines, 3));
@@ -264,7 +271,7 @@ export class MachineScene {
   /** Light up two sides of a joint, and show around which line it turns. */
   showJoint(joint) {
     const sides = joint ? [joint.a, joint.b] : [];
-    for (const item of this.items) this.paint(item, item.piece === sides[0] ? ACCENT : item.piece === sides[1] ? SECOND : null);
+    for (const item of this.items) this.paint(item, item.piece === sides[0] ? palette.accent : item.piece === sides[1] ? SECOND : null);
     this.marked = joint?.at ? joint : null;
     this.marks.clear();
     if (this.marked?.axis && (joint.kind === 'turns' || joint.kind === 'slides')) {
@@ -310,13 +317,13 @@ export class MachineScene {
     if (this.magnets.arrows) for (const { thing } of magnets.sliders) {
       if (!thing) continue;
       const own = magnets.coils.map((c) => ({ from: c.coil.at, force: magnets.pushOf(c, thing), color: EACH, thing }));
-      wanted.push({ from: thing.at, force: thing.force, color: ACCENT, thing }, ...own);
+      wanted.push({ from: thing.at, force: thing.force, color: palette.accent, thing }, ...own);
     }
     if (this.magnets.arrows && magnets.circle) for (const thing of magnets.circle.rotor) { // only what turns it: the rest is held by its bearings
       const { at, joint: { axis } } = magnets.circle;
       const out = new THREE.Vector3(...thing.at.map((v, i) => v - at[i]));
       const round = new THREE.Vector3(...axis).cross(out).normalize();
-      wanted.push({ from: thing.at, force: round.multiplyScalar(round.dot(new THREE.Vector3(...thing.force))).toArray(), color: ACCENT, thing, above: out.lengthSq() ? axis.map((v) => v * Math.sign(axis.reduce((s, a, i) => s + a * (thing.at[i] - magnets.coils[0].coil.at[i]), 0) || 1)) : null });
+      wanted.push({ from: thing.at, force: round.multiplyScalar(round.dot(new THREE.Vector3(...thing.force))).toArray(), color: palette.accent, thing, above: out.lengthSq() ? axis.map((v) => v * Math.sign(axis.reduce((s, a, i) => s + a * (thing.at[i] - magnets.coils[0].coil.at[i]), 0) || 1)) : null });
     }
     this.most = Math.max(...wanted.map((w) => Math.hypot(...w.force)), 0.985 * this.most, 1e-9); // the longest arrow is the strongest force lately
     while (arrows.children.length < wanted.length) arrows.add(this.newArrow());
@@ -434,7 +441,7 @@ export class MachineScene {
     if (mine.length) {
       const [min, max] = [Math.min, Math.max].map((pick) => [0, 1, 2].map((i) => pick(...mine.map(({ piece }) => piece.box[pick === Math.min ? 'min' : 'max'][i]))));
       const size = max.map((v, i) => v - min[i] + 3);
-      this.frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...size)), this.frameLook ??= new THREE.LineBasicMaterial({ color: ACCENT, depthTest: false }));
+      this.frame = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(...size)), this.frameLook ??= themed(new THREE.LineBasicMaterial({ depthTest: false }), 'accent'));
       this.frame.position.set(...max.map((v, i) => (v + min[i]) / 2));
       this.frame.renderOrder = 8;
       mine[0].holder.children[0].add(this.frame);

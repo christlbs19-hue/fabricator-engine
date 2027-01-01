@@ -29,6 +29,7 @@
         </div>
         <div id="cube" role="group" aria-label="Look from"></div>
         <button id="view-corner" class="on-picture" aria-label="See everything" title="See everything" data-icon="fit"></button>
+        <button id="see-through" class="on-picture" aria-label="See what is inside" title="See what is inside" aria-pressed="false" data-icon="glass"></button>
         <button id="show-all" class="on-picture" hidden>Show all parts</button>
         <button id="other-choice" class="on-picture" hidden></button>
         <p id="flash" role="status" hidden></p>
@@ -89,6 +90,7 @@
         <button id="repeat" data-icon="repeat">Repeat</button>
         <button id="split" data-icon="split">Split</button>
         <button id="several" data-icon="several">Add more</button>
+        <button id="hide" data-icon="shut">Hide</button>
         <button id="focus" data-icon="eye">Only this</button>
         <button id="delete" data-icon="bin">Delete</button>
 
@@ -184,10 +186,6 @@
               <p class="note" id="find-none" hidden>Nothing found. Try a simpler word, like “round” or “cut”.</p>
             </div>
           </section>
-          <section id="last-step" class="line" hidden>
-            <p><span class="note">Last step</span><br><b id="last-name"></b></p>
-            <button id="change-last">Change</button>
-          </section>
           <section id="part-info" hidden>
             <label class="name">Name <input id="part-name" type="text" maxlength="60" autocomplete="off" /></label>
           </section>
@@ -201,11 +199,35 @@
 
           <p class="hint" id="hint" role="status"></p>
 
-          <details id="keys">
-            <summary>Keyboard and mouse</summary>
-            <dl id="keys-list" class="facts"></dl>
-          </details>
 
+
+          <nav class="tabs" role="tablist" id="usual-tabs" aria-label="Panel">
+            <button role="tab" aria-controls="tab-parts" id="to-parts">Parts</button>
+            <button role="tab" aria-controls="tab-steps" id="to-steps">Steps</button>
+            <button role="tab" aria-controls="tab-settings" id="to-settings">Settings</button>
+            <button role="tab" aria-controls="tab-files" id="to-files">Files</button>
+          </nav>
+
+          <div id="tab-parts" role="tabpanel" aria-labelledby="to-parts">
+            <div id="part-list"></div>
+          <section id="shopping" hidden>
+            <h2>Parts to buy</h2>
+            <dl id="shopping-list" class="facts"></dl>
+            <p class="note" id="shopping-total"></p>
+            <div class="toolbar"><button id="shopping-save" data-icon="save">Save the list</button></div>
+          </section>
+          </div>
+
+          <div id="tab-steps" role="tabpanel" aria-labelledby="to-steps">
+          <section id="last-step" class="line" hidden>
+            <p><span class="note">Last step</span><br><b id="last-name"></b></p>
+            <button id="change-last">Change</button>
+          </section>
+            <p class="note">Tap a step to go back to how it was then, or forward again. Nothing is lost until you do something new.</p>
+            <div id="step-list"></div>
+          </div>
+
+          <div id="tab-settings" role="tabpanel" aria-labelledby="to-settings">
           <section id="range-section">
             <h2>Size I work in</h2>
             <div id="range" class="choice" role="radiogroup" aria-label="Size I work in"></div>
@@ -231,6 +253,12 @@
             <div id="snap" class="choice" role="radiogroup" aria-label="Snap to steps of"></div></div>
           </section>
 
+          <section id="mouse-section">
+            <h2>Turn the view with</h2>
+            <div id="mouse" class="choice" role="radiogroup" aria-label="Mouse button that turns the view"></div>
+            <p class="note" id="mouse-note"></p>
+          </section>
+
           <section>
             <div class="beside"><h2>Turn the view around</h2>
             <div id="around" class="choice" role="radiogroup" aria-label="Turn the view around"></div></div>
@@ -246,13 +274,13 @@
             <div id="ask" class="choice" role="radiogroup" aria-label="Ask for each change"></div></div>
           </section>
 
-          <section id="shopping" hidden>
-            <h2>Parts to buy</h2>
-            <dl id="shopping-list" class="facts"></dl>
-            <p class="note" id="shopping-total"></p>
-            <div class="toolbar"><button id="shopping-save" data-icon="save">Save the list</button></div>
-          </section>
+          <details id="keys">
+            <summary>Keyboard and mouse</summary>
+            <dl id="keys-list" class="facts"></dl>
+          </details>
+          </div>
 
+          <div id="tab-files" role="tabpanel" aria-labelledby="to-files">
           <section>
             <h2>Files</h2>
             <div class="toolbar">
@@ -277,6 +305,7 @@
             The way of working is modelled on <a href="https://github.com/xiangechen/chili3d">Chili3D</a>. Shapes by <a href="https://github.com/sgenoud/replicad">Replicad</a> (<a href="./licenses/replicad-MIT.txt">MIT</a>)
             and <a href="https://github.com/Open-Cascade-SAS/OCCT">Open CASCADE</a> (<a href="./licenses/opencascade-LGPL-2.1.txt">LGPL 2.1</a>).
           </p>
+          </div>
         </div>
       </section>
     </main>
