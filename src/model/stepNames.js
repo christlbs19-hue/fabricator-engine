@@ -1,6 +1,7 @@
 // stepNames.js — what a step is called: "Undo: Round 5 mm". Steps are described in modeler.js.
 
 import { partOf } from '../library/catalogue.js';
+import { cardOf } from '../parts/materials.js';
 
 const mm = (v) => `${Math.round(Math.abs(v) * 100) / 100} mm`;
 const degrees = (v) => `${Math.round(Math.abs(v) * 10) / 10}°`;
@@ -45,7 +46,8 @@ const NAMES = {
   electronics: () => 'Add the electronics',
   room: () => 'Make room',
   attach: ({ to }) => (to === null ? 'Let go' : 'Attach'),
-  magnet: ({ magnet, called }) => called ?? ({ magnet: 'Make it a magnet', iron: 'Make it iron' }[magnet?.kind] ?? 'Make it plastic'),
+  material: ({ material }) => `Make it of ${cardOf(material).name}`,
+  magnet: ({ magnet, called }) => called ?? ({ magnet: 'Make it a magnet', iron: 'Make it iron' }[magnet?.kind] ?? 'No magnet any more'),
   delete: ({ parts }) => `Delete ${several(parts, 'part')}`,
   open: () => 'Open file',
 };

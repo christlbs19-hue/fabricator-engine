@@ -105,11 +105,11 @@ export class LoadPanel {
     const add = (part, check) => { if (!this.parts.has(part.id)) this.parts.set(part.id, { part, checks: [] }); this.parts.get(part.id).checks.push(check); };
     for (const c of this.strength.checks) add(c.part, c);
     for (const p of this.own.parts) {
-      const { fails, name, limit } = materialOf(p.part, this.sim.settings.materials);
+      const { fails, name, limit, stiffness } = materialOf(p.part, this.sim.settings.materials);
       const most = limit / 1e6;
       add(p.part, {
         own: p, careful: 0.5, bad: 1, what: 'The part itself', get now() { return p.now; }, get most() { return p.most; },
-        says: (v) => (v >= 1 ? `${fails}: ${mpa(p.mostPeak)} MPa is too much for ${name}, which takes ${mpa(most)}.` : `${mpa(p.mostPeak ?? 0)} MPa at most. ${name} takes ${mpa(most)}.`),
+        says: (v) => (v >= 1 ? `${fails}: ${mpa(p.mostPeak)} MPa is too much for ${name}, which takes ${mpa(most)}.` : `${mpa(p.mostPeak ?? 0)} MPa at most. ${name} takes ${mpa(most)}.`) + gives(p.mostPeak ?? 0, stiffness),
       });
     }
     this.forgotten = [...new Set(this.sim.record.parts.filter((p) => !this.parts.has(p.id)).map((p) => p.name))];
@@ -240,3 +240,9 @@ export class LoadPanel {
 }
 
 const set = (place, text) => { if (place.textContent !== text) place.textContent = text; };
+
+/** Soft materials give way long before they tear. The simulation moves them as if they were hard, so say how much. mpa, Pa. */
+function gives(mostPeak, stiffness) {
+  const share = (mostPeak * 1e6) / stiffness;
+  return share < 0.02 ? '' : ` In reality it gives way there, by ${share > 0.5 ? 'more than half' : `about ${Math.round(100 * share)}%`}.`;
+}

@@ -287,6 +287,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Menu:** Model, Circuit, Machine, Robot. Program is linked from the Robot and start pages.
 
 ## Known simplifications
+- Materials: parts stay stiff while they move, also rubber (the Load tab says how much it would give way). Grip and bounce are estimates:
+  one number per material, the same at every speed, and below 0.1 m/s nothing bounces. Wood counts along its grain. Heat is only a fact in the list.
+  Magnetic steel is pulled, at most 8 parts, and not if a magnet or coil sits inside it. No currents in moving aluminium or copper.
 - Crawling: friction of the ground is one number, the same moving or not. Real speeds can differ a lot, even the direction can.
 - Magnets: iron is ideal up to 2 T and forgets everything; no currents inside metal, so fast switching is a bit too good. Shafts, screws,
   springs and motors don't feel magnets. How hard a knock bounces is a guess. A piece that slides can't tilt or jam in its tube.
@@ -401,6 +404,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   `src/model/combine.js`, never call `fuse`/`cut`/`intersect` directly on parts.
 - **Don't test a solid by overlapping it with an identical copy.** The engine can get that wrong
   for a good solid. Cut it into blocks and add those up instead.
+- **Materials:** a part has `material`: an id, or an object with own numbers. Nothing chosen = PLA, and grey. Always ask `materialOf(part)`,
+  never `MATERIALS[...]`: a magnet, iron and library parts have their own. Two different chosen ones can't be joined.
+- **The physics engine mixes two touching materials wrongly** (it takes the larger grip): teflon on rubber would stick. `contacts.js` writes
+  such pairs out one by one. And a bounce made by springs trembles at rest, which shook a balance sensor: `Bounces` takes it away below 0.1 m/s.
 - **Size I work in** (`range.js`): mm, cm or m. Starting sizes in the tools are written for cm and go through `sized()`; the least
   an arrow reaches through `least()`. New tools must do the same. Every own part keeps the range it was made in (`Ranges`, saved with
   the model as `ranges`); chosen, it brings back its steps. Nothing is ever refused because of it. `tests/range.test.js`.

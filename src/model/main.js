@@ -4,7 +4,8 @@
 // see the result right away, and press Done (or simply tap the next thing).
 
 import '../style.css';
-import { materialOf } from '../parts/materials.js';
+import { cardOf, materialOf, USUAL } from '../parts/materials.js';
+import { MaterialPicker } from '../ui/materialPicker.js';
 import { attachTool } from './attachTool.js';
 import { lidTool, openingAt } from './lid.js';
 import { Ranges, RANGES, sized, upTo, weightText, workIn } from './range.js';
@@ -91,7 +92,7 @@ const firstSteps = new FirstSteps('model', [
 ], 'That is how everything works here: tap something, then change it. “What do you want to make?” finds every tool.');
 let lastStep = null;        // { name, id } of the step that Undo would take back
 
-const picture = (id) => scene.parts.get(id)?.picture;
+const picture = (id) => scene.parts.get(id)?.picture; // with the material of the part, see ModelScene.setParts
 const chosenFace = () => picture(choice?.part)?.faces.find((f) => f.id === choice.face);
 /** The opening that "Close it" would close: you tapped its rim, the face around it, or its bottom. */
 const openingHere = () => (choice?.parts ? null : openingAt(picture(choice?.part), choice ?? {}));
@@ -536,7 +537,7 @@ async function save() {
     const text = await link.ask('save', { ranges: ranges.toJSON(allParts()) });
     if (!belongs()) return; // another tab opened another machine: this page loads again
     await saveModel(text);
-    await saveRecord(recordOf([...scene.parts].map(([id, { name, of, holds, picture: p }]) => ({ ...p, id, name, of, holds }))));
+    await saveRecord(recordOf([...scene.parts].map(([id, { name, of, holds, material, picture: p }]) => ({ ...p, id, name, of, holds, material }))));
     clearTimeout(picturing);
     picturing = setTimeout(() => keepPicture(scene.drawNow()), 1500);
   } catch (error) {
@@ -553,11 +554,12 @@ function choose(next, point = null) {
   el('other-choice').hidden = true;
   choice = next?.parts ? { parts: wholes(scene.parts, next.parts) } : next;
   if (!choice) pick = 'faces';
+  if (stuff.open && choice?.part !== undefined) choice = { parts: [choice.part] }; // a material is for the whole part
   showRange();
   scene.showChoice(choice);
   const face = chosenFace();
   if (face) firstSteps.did('face');
-  if (face && face.kind !== 'other') openTool(tools.pushTool(choice.part, face, picture(choice.part), mirrorNow));
+  if (stuff.open) { openTool(null); showStuff(); } else if (face && face.kind !== 'other') openTool(tools.pushTool(choice.part, face, picture(choice.part), mirrorNow));
   else if (choice?.edges) openTool(tools.edgeTool(choice.part, choice.edges, picture(choice.part)));
   else if (choice?.parts) {
     const { parts } = choice;
@@ -668,6 +670,7 @@ function holeTap(spot, pointerType) {
 /** more: the tap adds to what is chosen (Shift on a keyboard). */
 async function tap(spot, pointerType, more = false) {
   if (strength.active) return strength.tap(spot, pointerType);
+  if (stuff.open) return stuffTap(scene.hit(spot, pointerType, true), more);
   if (tool?.saves) {
     const hit = scene.hit(spot, pointerType, true);
     if (!hit) return;
@@ -912,9 +915,10 @@ function describeChoice() {
 }
 
 function showWeight(pictures) {
+  const [first, ...others] = pictures.filter((p) => !p.real).map((p) => materialOf(p).name);
   const grams = (p) => (p.real ? weightOf(partOf(p.real)) : (p.volume ?? 0) * 1e-6 * materialOf(p).density);
   el('mass').textContent = weightText(pictures.reduce((sum, p) => sum + grams(p), 0));
-  el('mass-name').textContent = pictures.some((p) => p.real || p.magnet) ? 'Weight' : 'In PLA';
+  el('mass-name').textContent = !first || pictures.some((p) => p.real || p.magnet) || others.some((name) => name !== first) ? 'Weight' : `In ${first.replace(/ \(.*/, '')}`;
 }
 
 /** The numbers on the picture, for what the open tool makes of it. Only if that is one part, so it is clear which one is meant. */
@@ -939,16 +943,16 @@ function showPanel() {
   const drawing = drawingOn !== null;
   el('drawing').hidden = !drawing;
   const testing = strength.active;
-  firstSteps.hide(drawing || testing || realPanel.open || Boolean(tool?.useSpot || tool?.useTap || tool?.withPart || tool?.wantsPart || tool?.wantsSide));
+  firstSteps.hide(drawing || testing || realPanel.open || stuff.open || Boolean(tool?.useSpot || tool?.useTap || tool?.withPart || tool?.wantsPart || tool?.wantsSide));
   el('history').hidden = drawing || testing;
-  el('usual').hidden = drawing || testing || realPanel.open;
+  el('usual').hidden = drawing || testing || realPanel.open || stuff.open;
   const real = busy() ? null : realOnes();
   const built = busy() ? null : chosenActuator();
   const named = Boolean(built) || (!busy() && choice?.parts?.length === 1);
   el('part-info').hidden = !named;
   if (named && document.activeElement !== el('part-name')) el('part-name').value = name;
   realPanel.showInfo(built && specOf(built.act) ? built.act : !built && real?.length === 1 ? picture(real[0]).real : null);
-  realPanel.showShopping(allParts().map((id) => ({ ...picture(id), name: scene.parts.get(id).name })));
+  realPanel.showShopping(allParts().map((id) => ({ ...picture(id), material: scene.parts.get(id).material, name: scene.parts.get(id).name })));
   el('shopping').hidden ||= busy();
   el('strength').hidden = el('strength-numbers').hidden = !testing;
   el('numbers').hidden = testing;
@@ -972,7 +976,7 @@ const realIds = () => [...scene.parts.values()].map((p) => p.picture.real).filte
 
 /** Which buttons fit what is chosen, see bar.js. */
 function showBar() {
-  if (strength.active || realPanel.open) return bar.show(null);
+  if (strength.active || realPanel.open || stuff.open) return bar.show(null);
   if (drawingOn) return bar.show('draw', notWhileDrawing);
   if (tool?.saves) return bar.show('tool');
   if (busy() && !plain()) return bar.show(tool.passive ? 'look' : tool.withPart || tool.wantsSide ? 'tap' : 'tool');
@@ -1067,6 +1071,57 @@ const realPanel = new RealPanel({
   onForget: forgetPart,
   onClose: showPanel,
 });
+
+// ---- Materials ------------------------------------------------------------------------------------
+
+/** The library of materials. While it is open, a tap on another part means: and now that one. */
+const stuff = new MaterialPicker(el('stuff'), {
+  onPick: (material) => { const ids = stuffFor(); if (ids.length) change('commit', { step: { type: 'material', parts: ids, material } }); },
+  onClose: closeStuff,
+});
+
+/** Your own parts that are chosen, or all of them if nothing is. */
+const ownOnes = (ids) => ids.filter((id) => !scene.isReal(id));
+const stuffFor = () => ownOnes(choice?.parts ?? allParts());
+
+function openStuff() {
+  if (!ownOnes(allParts()).length) return flash('There is no part of your own yet. Parts from the library have their own material.');
+  const ids = choice?.parts ?? (choice ? [choice.part] : []);
+  if (ids.length && !ownOnes(ids).length) return flash('A part from the library has the material it is sold in.');
+  stuff.open = true;
+  scene.trueColors = true;
+  choose(ids.length ? { parts: ids } : null);
+  showPanel();
+  document.querySelector('.panel').scrollTop = 0;
+}
+
+function closeStuff() {
+  stuff.hide();
+  scene.trueColors = false;
+  choose(choice);
+  showPanel();
+}
+
+function showStuff() {
+  const ids = stuffFor();
+  if (!ids.length) return stuff.open && ownOnes(allParts()).length ? choose(null) : closeStuff();
+  const used = ids.map((id) => scene.parts.get(id).material ?? USUAL);
+  const all = !choice?.parts;
+  const name = chosenActuator()?.name ?? scene.parts.get(ids[0]).name;
+  stuff.show({
+    title: all && ids.length > 1 ? 'Material of all your parts' : ids.length > 1 && !chosenActuator() ? `Material of ${ids.length} parts` : `Material of “${name}”`,
+    note: allParts().length > 1 ? 'Tap another part to change that one, or next to them for all. Shift adds one.' : '',
+    now: used[0], mixed: used.some((m) => JSON.stringify(m) !== JSON.stringify(used[0])),
+    volume: ids.reduce((sum, id) => sum + picture(id).volume, 0),
+  });
+}
+
+function stuffTap(hit, more) {
+  if (!hit) return choose(null);
+  if (scene.isReal(hit.part) && !scene.parts.get(hit.part).of) return flash('A part from the library has the material it is sold in.');
+  const had = choice?.parts ?? [];
+  choose({ parts: more ? (had.includes(hit.part) && had.length > 1 ? had.filter((id) => id !== hit.part) : [...had, hit.part]) : [hit.part] });
+}
 
 const takenNames = () => keptSpecs().map((s) => s.name);
 
@@ -1355,6 +1410,7 @@ function setupButtons() {
     if (ids.some((id) => scene.isWhole(id))) flash('Only your own shapes can become magnets. The library has round magnets: “Real part”, “Magnets and coils”.');
     else openTool(magnetTool([...ids], ids.map(picture), coilsHere()));
   });
+  button('material', () => openStuff());
   button('attach', () => {
     if (!choice) return;
     openTool(attachTool(scene.parts, [...choice.parts]));
@@ -1480,7 +1536,7 @@ function setupButtons() {
   document.addEventListener('visibilitychange', () => { if (document.hidden && counts() && tool.used) settle(); });
 
   new Keys({
-    now: () => ({ drawing: Boolean(drawingOn), tool: Boolean(tool), testing: strength.active, library: realPanel.open, face: chosenFace()?.kind === 'flat', edges: Boolean(choice?.edges), part: choice?.part, parts: Boolean(choice?.parts) }),
+    now: () => ({ drawing: Boolean(drawingOn), tool: Boolean(tool), testing: strength.active, stuff: stuff.open && closeStuff, library: realPanel.open || stuff.open, face: chosenFace()?.kind === 'flat', edges: Boolean(choice?.edges), part: choice?.part, parts: Boolean(choice?.parts) }),
     finder,
     finish: finishTool,
     fit: () => scene.glideTo('corner', choice ? scene.bounds(choice.parts ?? [choice.part]) : undefined),
@@ -1491,7 +1547,11 @@ function setupButtons() {
 }
 
 async function start() {
-  strength = new StrengthTest(scene, { onClose: showPanel });
+  strength = new StrengthTest(scene, {
+    onClose: showPanel,
+    // What you tried there is what the part is made of from now on
+    onMaterial: (part, material) => change('commit', { step: { type: 'material', parts: [part], material } }).then((done) => done && flash(`${scene.parts.get(part).name} is made of ${cardOf(material).name} now.`)),
+  });
   setupButtons();
   const saved = await loadModel().catch(() => null); // private windows may refuse
   await know(await loadActuators().catch(() => []));

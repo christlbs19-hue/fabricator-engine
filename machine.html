@@ -79,7 +79,7 @@
               <li id="legend-each"><i style="background:#e9edf2"></i>What each coil does to it</li>
               <li><i style="background:#d2473d"></i><i style="background:#3f6fc4"></i>North and south pole, on coils and magnets</li>
             </ul>
-            <p class="note">The forces are good estimates, within about 10% where they could be checked. Iron is the least exact, above all when parts almost touch. How hard things bounce is a guess. Left out: currents inside the metal, and iron that stays magnetic. Shafts, screws and other library parts don’t feel magnets here.</p>
+            <p class="note">The forces are good estimates, within about 10% where they could be checked. Iron is the least exact, above all when parts almost touch. How hard things bounce is a guess. Left out: currents inside the metal, and iron that stays magnetic. Your own parts of magnetic steel feel magnets. Shafts, screws and other library parts don’t.</p>
           </section>
           <section id="bench" hidden>
             <h2>Measure and compare</h2>
@@ -229,6 +229,7 @@
             <h2>How it stands</h2>
             <div id="stand" class="choice" role="radiogroup" aria-label="How it stands"></div>
             <label>Slope <output id="slope-value"></output><input id="slope" type="range" /></label>
+            <div class="named-choice"><span>Floor</span><div id="floor" class="choice thirds" role="radiogroup" aria-label="What the floor is made of"></div></div>
             <label>Grip of the floor <output id="grip-value"></output><input id="grip" type="range" /></label>
           </section>
           <section>
@@ -239,7 +240,8 @@
           <section id="materials-box">
             <h2>What your own parts are made of</h2>
             <div id="materials" class="rows"></div>
-            <p class="note">Solid, not hollow. A print with less filling weighs less.</p>
+            <div id="stuff" hidden></div>
+            <p class="note">It changes the weight, the grip, how it bounces and when it breaks. Solid, not hollow: a print with less filling weighs less.</p>
           </section>
           <p class="note"><b>Not in this simulation:</b> play in joints and gears, wires that pull, air, belts that slip, and how much parts bend while they move.</p>
         </div>

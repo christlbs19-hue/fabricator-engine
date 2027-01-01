@@ -33,7 +33,7 @@ const letterOf = (e) => (e.key.length === 1 ? e.key : /^Key([A-Z])$/.exec(e.code
 
 export class Keys {
   /**
-   * now(): { drawing, tool, testing, library, face, edges, part, parts } — what is open and chosen.
+   * now(): { drawing, tool, testing, stuff (closes the materials, if they are open), library, face, edges, part, parts } — what is open and chosen.
    * finder: the ToolFinder. finish(): Done. escape(): stop. wholePart(): choose the part that the chosen face belongs to.
    */
   constructor({ now, finder, finish, escape, fit, wholePart, closeTest }) {
@@ -60,6 +60,7 @@ export class Keys {
     if (e.key === 'Tab' && typing) return this.next(e);
     if (e.key === 'Enter') return this.enter(e, now, typing);
     if (e.key === 'Escape') {
+      if (now.stuff) return now.stuff();
       if (now.testing) return this.closeTest();
       if (!now.drawing && !now.library) return this.escape();
       return el(now.drawing ? 'draw-cancel' : 'library-close').click();

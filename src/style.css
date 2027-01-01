@@ -462,10 +462,42 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
   .pad #right { order: 1; }
 }
 
+/* ---- The library of materials, see ui/materialPicker.js ---- */
+.materials { display: grid; gap: 12px; }
+.materials > * { margin: 0; }
+.materials .beside { grid-template-columns: 1fr auto; }
+.materials .chips { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: thin; padding-bottom: 4px; }
+.materials .chips button { flex: none; min-height: 44px; padding: 0 12px; font-weight: 500; font-size: 14px; }
+.materials .chips button[aria-pressed='true'] { background: var(--accent); color: var(--on-accent); }
+.materials .seek { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.materials .seek > * { width: 100%; }
+.material-now { display: grid; gap: 10px; padding: 12px; border: 1px solid var(--accent); background: var(--surface); border-radius: 10px; }
+.material-now p { margin: 0; }
+.material-name { display: grid; grid-template-columns: 28px 1fr auto; gap: 10px; align-items: center; }
+.material-name button { min-height: 40px; padding: 0 10px; font-size: 13px; font-weight: 500; }
+.material-now dl { display: grid; grid-template-columns: auto 1fr; gap: 5px 12px; align-items: center; margin: 0; font-size: 14px; }
+.material-now dt { color: var(--muted); }
+.material-now dd { display: grid; grid-template-columns: 76px 1fr; gap: 8px; align-items: center; margin: 0; }
+.material-now dd b { font-weight: 600; white-space: nowrap; }
+.material-now .bar { height: 6px; border-radius: 3px; background: var(--sunken); overflow: hidden; }
+.material-now .bar i { display: block; height: 100%; transform: none; background: var(--data); }
+.material-list { display: grid; gap: 4px; }
+.material-list h3 { margin: 10px 0 2px; font-size: 14px; color: var(--muted); }
+.material-list > button, .material-list .mine button { display: grid; grid-template-columns: 28px 1fr; column-gap: 10px; align-items: center; justify-content: stretch; min-height: 52px; padding: 5px 10px; text-align: left; font-weight: 500; line-height: 1.25; }
+.material-list > button small, .material-list .mine small { grid-column: 2; color: var(--muted); font-weight: 400; }
+.material-list > button .swatch, .material-list .mine .swatch { grid-row: 1 / span 2; }
+.material-list button[aria-pressed='true'] { outline: 2px solid var(--accent); outline-offset: -2px; }
+.material-list .mine { display: grid; grid-template-columns: 1fr 48px; gap: 4px; }
+.material-list .mine > button:last-child { grid-template-columns: 1fr; justify-items: center; padding: 0; }
+#things button { align-content: center; }
+.swatch { width: 28px; height: 28px; border-radius: 50%; background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--is), white 35%), var(--is) 55%, color-mix(in srgb, var(--is), black 45%)); }
+.swatch.shine { background: radial-gradient(circle at 35% 28%, white, color-mix(in srgb, var(--is), white 30%) 18%, var(--is) 50%, color-mix(in srgb, var(--is), black 60%) 85%, var(--is)); }
+.swatch.clear { opacity: 0.75; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--is), white 40%); }
+
 /* ---- Panel hidden: the picture takes its place. Last, so it wins over upright and narrow screens ---- */
 .wide main:has(> .panel) { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
 .wide .panel { display: none; }
 /* On the Model page the open tool floats on the picture, or you couldn't type its sizes */
-.wide main.modeling:not(.circuit) .panel:has(> :is(#tool, #drawing, #library, #strength):not([hidden])) { position: absolute; top: 80px; left: 12px; display: grid; width: 320px; max-height: calc(100% - 180px); padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
-.wide main.modeling .panel > :not(#tool, #drawing, #library, #strength) { display: none; }
+.wide main.modeling:not(.circuit) .panel:has(> :is(#tool, #drawing, #library, #strength, #stuff):not([hidden])) { position: absolute; top: 80px; left: 12px; display: grid; width: 320px; max-height: calc(100% - 180px); padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.wide main.modeling .panel > :not(#tool, #drawing, #library, #strength, #stuff) { display: none; }
 .wide main.modeling #tool-end { display: none; } /* the same buttons are in the row below the picture */

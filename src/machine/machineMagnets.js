@@ -2,13 +2,14 @@
 // engine to magnets.js, and the forces back.
 
 import { cross, dot } from '../model/vec.js';
+import { rubbing } from './machineModel.js';
 import { isMagnetic, magneticsOf } from './magneticParts.js';
 import { Magnetic, Magnets } from './magnets.js';
 import { circleOf, turned } from './circle.js';
 import { Beat, Rhythm, rhythmsFor, Swing } from './rhythm.js';
 
 const MM = 1e-3;
-const RUBS = 0.2; // plastic on smooth metal: how hard it is to slide, for each N that presses it against the wall
+const RUBS = 0.2; // printed plastic on smooth metal: how hard it is to slide, for each N that presses it against the wall
 
 /** Is there anything magnetic in it? */
 export const hasMagnets = (pieces) => pieces.some(isMagnetic);
@@ -44,6 +45,7 @@ export class MachineMagnets {
       const mine = groups.find((list) => list.includes(s.thing?.piece)) ?? [];
       const stiff = sim.springs.reduce((k, { joint: { a, b, own } }) => k + (mine.includes(a) || mine.includes(b) ? own.spring.strength * 1000 : 0), 0);
       const mass = mine.reduce((m, p) => m + sim.model.body_mass[sim.bodies.get(p)], 0);
+      s.rubs = RUBS * rubbing(s.joint, sim.settings.materials);
       s.swings = stiff ? Math.sqrt(stiff / mass) / 2 / Math.PI : 0; // times per second
     }
     this.turner = sim.joints.some((j) => j.joint.kind === 'turns' && !j.motor);
@@ -196,7 +198,7 @@ export class MachineMagnets {
       }
     }
     // It rubs as hard as it is pressed sideways: by its weight, and by magnets that don't pull straight
-    for (const { thing, dof, at, swing, axis: first } of this.sliders) {
+    for (const { thing, dof, at, swing, rubs, axis: first } of this.sliders) {
       if (!thing) continue;
       const m = 9 * thing.body;
       const axis = [0, 1, 2].map((i) => data.xmat[m + 3 * i] * first[0] + data.xmat[m + 3 * i + 1] * first[1] + data.xmat[m + 3 * i + 2] * first[2]); // the machine may stand differently now
@@ -205,7 +207,7 @@ export class MachineMagnets {
       const mass = model.body_mass[thing.body];
       const f = [0, 1, 2].map((i) => thing.force[i] + mass * gravity[i]);
       const along = f[0] * axis[0] + f[1] * axis[1] + f[2] * axis[2];
-      model.dof_frictionloss[dof] = RUBS * Math.sqrt(Math.max(0, f[0] ** 2 + f[1] ** 2 + f[2] ** 2 - along ** 2)) + 1e-7;
+      model.dof_frictionloss[dof] = rubs * Math.sqrt(Math.max(0, f[0] ** 2 + f[1] ** 2 + f[2] ** 2 - along ** 2)) + 1e-7;
     }
     this.watch?.();
   }

@@ -1,6 +1,6 @@
 // legPanel.js — choosing the leg tubes, and showing how hard they work.
 
-import { MATERIALS } from '../parts/materials.js';
+import { FEW, MATERIALS } from '../parts/materials.js';
 import { LEG_TUBES, LEG_TUBE_RANGES } from '../parts/hexapod.js';
 import { ENOUGH } from '../stress/verdict.js';
 import { paintLegend } from '../stress/colors.js';
@@ -30,7 +30,7 @@ export function setupLegPanel(sim, stress, view) {
     el('tube-info').textContent = `All 12 tubes weigh ${Math.round(total * 1000)} g.${solid}`;
   }
 
-  setupChoice('material', Object.entries(MATERIALS).map(([id, { name }]) => [id, name]), tubes.material,
+  setupChoice('material', FEW, tubes.material,
     (material) => changeTubes({ material }));
   setupSlider('diameter', LEG_TUBE_RANGES.diameter, { unit: 'mm', scale: 1000 }, tubes.diameter,
     (diameter) => changeTubes({ diameter }));

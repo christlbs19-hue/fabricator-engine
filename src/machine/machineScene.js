@@ -6,6 +6,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { Floor, aimSun, lightStudio, shadowIfFast, seeClose } from '../render/studio.js';
 import { faceColors } from '../render/faceColors.js';
 import { magnetColors } from '../library/ownMagnet.js';
+import { lookOf } from '../render/materialLook.js';
 import { hasPicture, looksLike } from '../library/catalogue.js';
 import { rounded } from '../library/outline.js';
 import { pointUnder, steadyView } from '../render/zoom.js';
@@ -162,13 +163,14 @@ export class MachineScene {
     this.items.find((i) => i.piece === belt.base).holder.children[0].add(mesh);
   }
 
-  addOwn(shape, { vertices, normals, triangles, lines, faces, magnet }) {
+  addOwn(shape, { vertices, normals, triangles, lines, faces, magnet, material }) {
     const body = new THREE.BufferGeometry();
     body.setAttribute('position', new THREE.BufferAttribute(vertices, 3));
     body.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
     body.setIndex(new THREE.BufferAttribute(triangles, 1));
     if (magnet) body.setAttribute('color', new THREE.BufferAttribute(faceColors({ vertices, triangles, faces, colors: magnetColors(magnet, faces) }), 3));
-    const mesh = new THREE.Mesh(body, new THREE.MeshStandardMaterial({ color: magnet ? 0xffffff : PART, vertexColors: Boolean(magnet), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 }));
+    const plain = new THREE.MeshStandardMaterial({ color: magnet ? 0xffffff : PART, vertexColors: Boolean(magnet), roughness: 0.6, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 1 });
+    const mesh = new THREE.Mesh(body, material && !magnet ? lookOf(material, plain) : plain);
     mesh.castShadow = mesh.receiveShadow = true;
     const edges = new THREE.BufferGeometry();
     edges.setAttribute('position', new THREE.BufferAttribute(lines, 3));

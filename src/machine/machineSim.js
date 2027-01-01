@@ -4,8 +4,10 @@
 // decided by torque, weight, friction and what is in the way. Only reset() sets positions.
 
 import { assemble } from './assemble.js';
+import { Bounces } from './contacts.js';
 import { buildMachine, coversXML } from './machineModel.js';
 import { hasMagnets, MachineMagnets } from './machineMagnets.js';
+import { findSteel } from './magneticParts.js';
 import { currentOf, servoVolts, stepperTorque } from './motors.js';
 
 const RPM = (2 * Math.PI) / 60;
@@ -21,6 +23,7 @@ export class MachineSim {
     this.record = record;
     this.settings = settings;
     this.assembled = assemble(record, settings);
+    this.assembled.hints = [...(this.assembled.hints ?? []), ...findSteel(this.assembled.pieces, settings.materials)];
     const own = record.parts.filter((p) => !p.real);
     this.covers = new Map(own.length ? this.coversOf(own) : []);
     this.slope = 0;
@@ -68,6 +71,7 @@ export class MachineSim {
     this.rubbing = built.couplings.map((c, i) => c.rubs && { tendon: id(T.mjOBJ_TENDON, `rub${i}`), row: row + i, by: c.rubs.by, force: 0, coupling: c }).filter(Boolean);
     this.oneways = this.joints.filter((j) => j.joint.oneway).map((j) => ({ ...j, ...j.joint.oneway }));
     this.springs = assembled.springs.map((joint, i) => ({ joint, tendon: id(T.mjOBJ_TENDON, `spring${i}`) }));
+    this.bounces = new Bounces(built.touching, model, (kind, name) => id(kind === 'geom' ? T.mjOBJ_GEOM : T.mjOBJ_PAIR, name));
     mj.mj_forward(model, data); // the magnets want to know where they are
     this.magnets = small ? new MachineMagnets(this) : null;
     this.weight = Array.from(this.bodies.values(), (b) => model.body_mass[b]).reduce((a, b) => a + b, 0) * 9.81;
@@ -103,6 +107,7 @@ export class MachineSim {
     this.mj.mj_forward(this.model, this.data);
     this.time = 0;
     this.pull = null;
+    this.bounces?.reset();
     for (const o of this.oneways) { o.far = 0; this.holdBack(o); }
     for (const d of this.drives) d.reset();
     if (this.magnets) { this.data.xfrc_applied.fill(0); this.magnets.reset(); }
@@ -147,6 +152,7 @@ export class MachineSim {
       if (this.magnets) data.xfrc_applied.fill(0);
       if (this.pull?.goal) this.drag();
       this.magnets?.step(dt);
+      this.bounces.step(data, dt);
       mj.mj_step(model, data);
       if (this.rubbing.length) this.rub();
       for (const o of this.oneways) this.follow(o);

@@ -149,6 +149,23 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `tests/actuators.test.js` | Saved actuators: strength, places, copies, changing them, files |
 | `tests/kits.test.js` | “Make an actuator”: everything fits, and a simulation turns as calculated |
 
+### The library of materials
+
+175 materials, from PLA to tungsten, for your own parts: button **Material** on the Model page, or the tab **World** on the
+Machine page. A part gets the colour, weight, strength, grip and bounce of what it is made of, and magnets pull it if it is magnetic steel.
+
+| File | Job |
+|---|---|
+| `src/parts/materialData.js` | The numbers. Add a material here: one line |
+| `src/parts/materials.js` | Which material a part has, and your own numbers |
+| `src/parts/touch.js` | Two materials touch: how much grip, how much bounce. The floors |
+| `src/machine/contacts.js` | The same, told to the physics engine |
+| `src/ui/materialPicker.js`, `src/render/materialLook.js` | The list to choose from, and how a part looks |
+| `tests/materials.test.js` | Weighs, drops and slides cubes, and holds a magnet next to them |
+
+The numbers are typical ones, on the careful side. Density, stiffness and strength of 16 common ones were compared with the open material cards of
+FreeCAD. Grip and bounce are estimates: they depend on dirt, surface and shape.
+
 ### The machine page
 
 `machine.html` takes what you built on the Model page and lets it move.
@@ -237,7 +254,7 @@ Licence 2.0). Everything else on this page was written for this project.
 | File | Job |
 |---|---|
 | `src/parts/brackets.js` | Bracket sizes and slider limits |
-| `src/parts/materials.js` | Weight, stiffness and strength of each material |
+| `src/parts/materials.js` | Materials, see “The library of materials” |
 | `src/stress/` | The stress calculation (runs in the background) and the coloured map |
 | `src/bracket/testBench.js` | Force, material and live answers |
 | `src/stress/legStress.js` | Stress in the walking robot's leg tubes |

@@ -3,7 +3,7 @@
 // Two speeds: a new SHAPE goes to the background worker (rough answer first, then fine).
 // A new FORCE, material or direction only multiplies what we already have, so it is live.
 
-import { MATERIALS } from '../parts/materials.js';
+import { FEW, MATERIALS } from '../parts/materials.js';
 import { FORCE_RANGE, EXAGGERATE_RANGE, TEST_START } from '../parts/brackets.js';
 import { judge } from '../stress/verdict.js';
 import { paintLegend } from '../stress/colors.js';
@@ -86,7 +86,7 @@ export function setupTestBench(scene, size, onMaterial) {
   setupChoice('direction', [['down', 'Down'], ['sideways', 'Sideways'], ['pull', 'Pull']], test.direction,
     (direction) => change({ direction }));
   setupSlider('force', FORCE_RANGE, { unit: 'N' }, test.force, (force) => change({ force }));
-  setupChoice('material', Object.entries(MATERIALS).map(([id, { name }]) => [id, name]), test.material, (material) => {
+  setupChoice('material', FEW, test.material, (material) => {
     size.material = MATERIALS[material];
     onMaterial();
     change({ material });

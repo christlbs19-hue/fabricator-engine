@@ -5,7 +5,8 @@
 // answer first, then fine). Another force, direction or material only multiplies what we
 // already have, so that is live.
 
-import { MATERIALS } from '../parts/materials.js';
+import { cardOf, materialOf, USUAL } from '../parts/materials.js';
+import { MaterialPicker } from '../ui/materialPicker.js';
 import { judgePart, movementFor, peakOf, stressFor } from '../stress/partResult.js';
 import { paintLegend } from '../stress/colors.js';
 import { setupChoice } from '../ui/choice.js';
@@ -26,14 +27,14 @@ const THIN = 0.1; // of the part
 const show = (mpa) => (mpa < 10 ? mpa.toFixed(1) : mpa.toFixed(0));
 
 export class StrengthTest {
-  /** onClose(): back to modelling. */
-  constructor(scene, { onClose }) {
+  /** onClose(): back to modelling. onMaterial(part, material): you chose another one here. */
+  constructor(scene, { onClose, onMaterial }) {
     this.scene = scene;
     this.view = new StrengthView(scene);
-    this.onClose = onClose;
+    Object.assign(this, { onClose, onMaterial });
     this.active = false;
     this.step = 'held';
-    this.settings = { direction: 'down', force: 10, material: 'pla', colors: 'limit', bend: 'more' };
+    this.settings = { direction: 'down', force: 10, material: USUAL, colors: 'limit', bend: 'more' };
     this.forget();
     // Started now, not at the first test: then it is also kept for use without internet.
     this.worker = new Worker(new URL('../stress/partWorker.js', import.meta.url), { type: 'module' });
@@ -44,7 +45,8 @@ export class StrengthTest {
     const set = (key) => (value) => { this.settings[key] = value; this.refresh(); };
     setupChoice('strength-step', [['held', '1. Held'], ['pushed', '2. Pushed'], ['result', '3. Result']], this.step, (step) => this.goTo(step));
     setupChoice('strength-direction', ['down', 'up', 'left', 'right', 'front', 'back'].map((d) => [d, d[0].toUpperCase() + d.slice(1)]), 'down', set('direction'));
-    setupChoice('strength-material', Object.entries(MATERIALS).map(([id, { name }]) => [id, name]), 'pla', set('material'));
+    this.stuff = new MaterialPicker(el('strength-stuff'), { onPick: set('material'), onClose: () => this.openStuff(false) });
+    el('strength-other').addEventListener('click', () => this.openStuff(!this.stuff.open));
     setupChoice('strength-colors', [['limit', 'Up to the limit'], ['fit', 'Fit to stress']], 'limit', set('colors'));
     setupChoice('strength-bend', [['more', 'Show it larger'], ['real', 'Real size']], 'more', set('bend'));
     el('strength-force').append(numberField({ label: 'Force', unit: 'N', value: 10, step: 1, min: 0, onChange: set('force') }).element);
@@ -64,6 +66,7 @@ export class StrengthTest {
       this.forget();
       this.choosePart(part);
     }
+    if (this.part !== null) this.was = this.settings.material = this.picture.material ?? USUAL; // it may have another one now
     this.active = true;
     this.goTo(this.answer ? this.step : 'held');
   }
@@ -73,15 +76,25 @@ export class StrengthTest {
     this.active = false;
     if (!this.answer?.fine) this.answer = null;
     this.worker.postMessage({ id: ++this.asked }); // stop calculating
+    this.openStuff(false);
     this.view.hide();
     if (this.part !== null) this.showPlain(true);
     this.scene.redraw();
     this.onClose();
+    const { part, settings: { material } } = this;
+    if (part !== null && !this.picture.magnet && JSON.stringify(material) !== JSON.stringify(this.was)) this.onMaterial(part, material);
+  }
+
+  openStuff(open) {
+    el('strength-other').setAttribute('aria-expanded', String(open));
+    if (open) this.stuff.show({ title: 'Try another material', now: this.settings.material, volume: this.picture.volume });
+    else this.stuff.hide();
   }
 
   choosePart(part) {
     this.part = part;
     this.picture = this.scene.parts.get(part).picture;
+    this.was = this.settings.material = this.picture.material ?? USUAL;
     const { min, max } = this.picture;
     this.size = Math.hypot(...max.map((v, i) => v - min[i]));
   }
@@ -175,7 +188,9 @@ export class StrengthTest {
 
   refresh() {
     const { step, answer, settings } = this;
-    const material = MATERIALS[settings.material];
+    const material = this.picture?.magnet ? materialOf(this.picture) : cardOf(settings.material);
+    el('strength-made').textContent = material.name;
+    el('strength-other').hidden = Boolean(this.picture?.magnet);
     const map = step === 'result' && answer !== null;
     el('strength-note').textContent = step === 'result' && !answer && !this.error ? '' : STEPS[step].note;
     for (const name of ['pushed', 'result']) el(`strength-${name}`).hidden = step !== name || (name === 'result' && !answer);

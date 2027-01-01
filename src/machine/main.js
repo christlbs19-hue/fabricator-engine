@@ -2,7 +2,7 @@
 
 import '../style.css';
 import './machine.css';
-import { loadRecord, loadModel, saveRecord } from '../model/storage.js';
+import { keepMaterial, loadRecord, loadModel, saveRecord } from '../model/storage.js';
 import { loadMujoco } from '../physics/loadMujoco.js';
 import { belongs, keepPicture, openProject, whenAnother } from '../projects/projects.js';
 import { setupHoldButtons } from '../ui/holdButtons.js';
@@ -61,7 +61,7 @@ async function currentRecord() {
   const link = new ModelLink();
   const { parts } = await link.ask('load', { text });
   link.worker.terminate();
-  const made = recordOf(parts.map(({ id, name, of, holds, picture }) => ({ ...picture, id, name, of, holds })));
+  const made = recordOf(parts.map(({ id, name, of, holds, material, picture }) => ({ ...picture, id, name, of, holds, material })));
   await saveRecord(made).catch(() => {});
   return made;
 }
@@ -223,6 +223,11 @@ function setup() {
     sim.setSlope(settings.slope);
     sim.setGrip(settings.grip);
     scene.dirty = true;
+  }, (part, material) => {
+    part.material = material;
+    delete settings.materials[part.id]; // from before parts had their own
+    again();
+    if (belongs()) keepMaterial(part.id, material).catch((error) => flash(`Not saved on this device: ${error.message}`));
   });
   load = new LoadPanel({ scene, say: flash, settings, save: saveSettings });
   tabs = setupTabs(document.querySelector('.tabs'), (name) => {

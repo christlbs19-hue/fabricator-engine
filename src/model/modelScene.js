@@ -4,6 +4,7 @@
 import { wholes } from './riders.js';
 import * as THREE from 'three';
 import { faceColors } from '../render/faceColors.js';
+import { lookOf } from '../render/materialLook.js';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
@@ -68,6 +69,9 @@ export class ModelScene {
     this.realMaterial.vertexColors = true;
     this.edgeMaterial = new THREE.LineBasicMaterial({ color: 0x20262e });
     this.contourMaterial = new LineMaterial({ color: 0x10151b, linewidth: 2.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); // also over what is chosen
+    this.looks = new Map(); // material → how it looks
+    this.trueColors = false; // chosen parts keep their colour: while you choose a material
+    this.rimMaterial = new LineMaterial({ color: ACCENT, linewidth: 3 });
     this.faceMaterial = new THREE.MeshStandardMaterial({
       color: ACCENT, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     });
@@ -175,7 +179,7 @@ export class ModelScene {
     const group = new THREE.Group();
     group.box = picture;
     if (picture.colors) shape.setAttribute('color', new THREE.BufferAttribute(faceColors(picture), 3));
-    const solid = new THREE.Mesh(shape, picture.colors ? this.realMaterial : this.material);
+    const solid = new THREE.Mesh(shape, this.lookFor(picture));
     solid.castShadow = solid.receiveShadow = true;
     group.add(solid, new THREE.LineSegments(lines, this.edgeMaterial));
     if (picture.real && (hasPicture(partOf(picture.real)) || partOf(picture.real).spring)) this.addLook(group, picture);
@@ -213,15 +217,16 @@ export class ModelScene {
   /** The list from the worker. picture: null means "the same as before". */
   setParts(list) {
     const next = new Map();
-    for (const { id, name, on, room, of, was, holds, picture } of list) {
+    for (const { id, name, on, room, of, was, holds, material, picture } of list) {
       const old = this.parts.get(id);
       if (!picture && old) {
-        next.set(id, { ...old, name, on, room, of, was, holds });
+        old.picture.material = material;
+        next.set(id, { ...old, name, on, room, of, was, holds, material });
         continue;
       }
       const group = this.build(picture);
       this.scene.add(group);
-      next.set(id, { name, on, room, of, was, holds, picture, group });
+      next.set(id, { name, on, room, of, was, holds, material, picture, group });
     }
     for (const [id, { group }] of this.parts) if (next.get(id)?.group !== group) this.remove(group);
     this.parts = next;
@@ -259,8 +264,27 @@ export class ModelScene {
     return this.focus === null || this.focus.includes(id);
   }
 
+  /** What a part looks like: its own colours, those of its material, or plain grey if nobody chose one. */
+  lookFor({ colors, material }) {
+    if (colors) return this.realMaterial;
+    if (!material || this.dimmed) return this.material;
+    const key = JSON.stringify(material);
+    if (!this.looks.has(key)) this.looks.set(key, lookOf(material, this.material));
+    return this.looks.get(key);
+  }
+
+  /** An orange rim, so that you see the colour of a chosen part. */
+  outline(id) {
+    const { picture } = this.parts.get(id) ?? {};
+    if (!picture?.lines.length) return;
+    const line = new LineSegments2(new LineSegmentsGeometry().setPositions(picture.lines), this.rimMaterial);
+    this.highlight.add(line);
+  }
+
   dim(yes) {
     this.material.color.set(yes ? PART_BEHIND : PART);
+    this.dimmed = yes;
+    for (const { group, picture } of this.parts.values()) if (group.children[0].material !== this.chosenMaterial) group.children[0].material = this.lookFor(picture);
   }
 
   /** Show only these parts, or null for all. */
@@ -287,9 +311,10 @@ export class ModelScene {
     this.highlight.position.set(0, 0, 0);
     for (const [id, { group }] of this.parts) {
       const chosen = choices.some((c) => c.parts?.includes(id));
-      group.children[0].material = chosen ? this.chosenMaterial : this.parts.get(id).picture.colors ? this.realMaterial : this.material;
-      this.tint(group, chosen);
+      group.children[0].material = chosen && !this.trueColors ? this.chosenMaterial : this.lookFor(this.parts.get(id).picture);
+      this.tint(group, chosen && !this.trueColors);
     }
+    for (const { parts } of this.trueColors ? choices : []) for (const id of parts ?? []) this.outline(id);
     for (const choice of choices) this.markChoice(choice, this.highlight, this.faceMaterial, this.lineMaterial);
     this.redraw();
   }

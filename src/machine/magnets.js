@@ -137,7 +137,8 @@ export class Magnetic {
     // Where iron can get full: between two rings of its wall. above: which rings lie beyond
     this.waists = up.slice(1, -1).map((z) => rings.map((e) => Number(e.z > z)));
     this.stiff = this.waists.map((a) => this.waists.map((b) => a.reduce((s, v, i) => s + (v ? this.answers[i].reduce((t, w, j) => t + w * b[j], 0) : 0), 0)));
-    this.most = FULL * Math.PI * (radius ** 2 - inner ** 2);
+    this.full = this.spec.full ? this.spec.full / MU0 : FULL;
+    this.most = this.full * Math.PI * (radius ** 2 - inner ** 2);
     // Sideways it is simpler: magnetised evenly, and weakened by its own shape (M. Sato and Y. Ishii, 1989, for a rod)
     const slim = length / (2 * radius);
     this.sideways = 1 / ((1 - 1 / (1 + (4 * slim) / Math.sqrt(Math.PI))) / 2);
@@ -495,7 +496,7 @@ export class Magnets {
       }
     }
     answer(iron);
-    for (let i = 0; i < 2; i++) side[i] = Math.max(-FULL, Math.min(FULL, side[i] * iron.sideways));
+    for (let i = 0; i < 2; i++) side[i] = Math.max(-iron.full, Math.min(iron.full, side[i] * iron.sideways));
   }
 
   /** Step 2: how much charge each ring of iron has now. */

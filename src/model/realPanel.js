@@ -1,7 +1,7 @@
 // realPanel.js — "Real parts" on the Model page: the list to choose from, the facts of a
 // chosen part, and what you have to buy.
 
-import { MATERIALS, materialOf } from '../parts/materials.js';
+import { materialOf } from '../parts/materials.js';
 import { findParts, findSized, GROUPS, hasPicture, looksLike, partOf, SIZED_CHOICES, sizedKind, SOURCES } from '../library/catalogue.js';
 import { actuatorSpec, familyOf, keptSpecs, motorSpec, specOf } from '../library/own.js';
 import { keepPart } from './storage.js';
@@ -151,14 +151,16 @@ export class RealPanel {
     const magnets = parts.filter((p) => p.magnet).map(magnetRow);
     el('shopping').hidden = !real.length && !magnets.length;
     if (!real.length && !magnets.length) return;
-    const own = parts.filter((p) => !p.real && !p.magnet).reduce((sum, p) => sum + p.volume, 0) * 1e-6 * MATERIALS.pla.density;
+    const made = new Map(); // material → grams
+    for (const p of parts) if (!p.real && !p.magnet) { const m = materialOf(p); made.set(m.name, (made.get(m.name) ?? 0) + p.volume * 1e-6 * m.density); }
+    const own = [...made.values()].reduce((a, b) => a + b, 0);
     const rows = [...new Set(real)].map((card) => ({ card, count: real.filter((c) => c === card).length }))
       .sort((a, b) => a.card.name.localeCompare(b.card.name));
     const bought = rows.reduce((sum, { card, count }) => sum + count * weightOf(card), 0) + magnets.reduce((sum, m) => sum + m.weight, 0);
     el('shopping-list').replaceChildren(...rows.flatMap(({ card, count }) => [
       make('dt', { textContent: `${count} × ${card.name}${card.print ? ' (print it)' : ''}` }), make('dd', { textContent: grams(count * weightOf(card)) }),
     ]), ...magnets.flatMap((m) => [make('dt', { textContent: `1 × ${m.text}` }), make('dd', { textContent: grams(m.weight) })]));
-    el('shopping-total').textContent = `Together ${grams(bought)}${own > 0.05 ? `, and ${grams(own)} of your own parts in PLA, printed solid: ${grams(bought + own)}` : ''}.`;
+    el('shopping-total').textContent = `Together ${grams(bought)}${own > 0.05 ? `, and your own parts, solid: ${[...made].map(([name, g]) => `${grams(g)} ${name}`).join(', ')}. All of it: ${grams(bought + own)}` : ''}.`;
     const cell = (v) => `"${String(v).replaceAll('"', '""')}"`;
     this.csv = [['Number', 'Part', 'Grams each', 'Shop number (Adafruit)', 'Note'], ...rows.map(({ card, count }) => [count, card.name, weightOf(card).toFixed(1), card.product ?? '', card.print ? 'print it' : '']), ...magnets.map((m) => [1, m.text, m.weight.toFixed(1), '', 'your own shape'])]
       .map((row) => row.map(cell).join(',')).join('\r\n');

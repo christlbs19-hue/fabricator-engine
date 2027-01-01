@@ -64,6 +64,13 @@ export async function loadActuators() {
   return specs;
 }
 
+/** A part got another material on the Machine page: the model has to know it too, or the two pages say different things. */
+export async function keepMaterial(id, material) {
+  const [text, record] = [await read('current'), await read('machine')];
+  const put = (holder) => ({ ...holder, parts: holder.parts.map((p) => (p.id === id && !p.real ? { ...p, material } : p)) });
+  await change({ ...(text && { current: JSON.stringify(put(JSON.parse(text))) }), ...(record && { machine: put(record) }) });
+}
+
 /** The same model for the Machine page: only shapes and places (see machine/record.js). */
 export const saveRecord = (record) => change({ machine: record });
 export async function loadRecord() {

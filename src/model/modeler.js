@@ -30,6 +30,7 @@ import { carried, HERE, mirrored, movement, shifted, spun, wayOf } from '../libr
 import { hung, ridersOf } from './riders.js';
 import { bendPoint, bentPoints, corners, groupsOf, outlineOf, repeated, slotEnds } from './shapes.js';
 import { cleanMagnet, magnetColors } from '../library/ownMagnet.js';
+import { cardOf, cleanMaterial } from '../parts/materials.js';
 import { areTwins, mirrorPoint, reflect, twinEdge, twinFace } from './symmetry.js';
 import { add, cross, dot, flatFrame, fromFrame, length, sub } from './vec.js';
 
@@ -230,8 +231,8 @@ export class Modeler {
   }
 
   /** A new part of the same stuff: half a magnet is a magnet. */
-  alike({ magnet }, shape, kind) {
-    return { ...this.newPart(shape, kind), ...(magnet && { magnet }) };
+  alike({ magnet, material }, shape, kind) {
+    return { ...this.newPart(shape, kind), ...(magnet && { magnet }), ...(material && { material }) };
   }
 
   /** Puts new shapes in place of a part. If it fell into pieces, each becomes a part. */
@@ -944,7 +945,7 @@ export class Modeler {
   copyOf(part, change) {
     if (part.of) return { ...this.movedPart(part, change), id: this.nextId++ };
     const { shape, place, magnet } = this.movedPart(part, change);
-    return part.real ? { ...part, id: this.nextId++, shape, place } : this.alike({ magnet }, shape, 'Copy');
+    return part.real ? { ...part, id: this.nextId++, shape, place } : this.alike({ magnet, material: part.material }, shape, 'Copy');
   }
 
   /** The shape without what stands in the way, or null if nothing does. air: give it air also where it only touches. */
@@ -1009,7 +1010,7 @@ export class Modeler {
     return card.made.map((p, i) => {
       const of = { act: card.id, name: called, copy, key: p.key, place, ...(room && { room }), ...(!i && card.joins && { joins: card.joins }) };
       const mine = { id: ids.get(p.key), name: p.name, on: ids.get(p.on) ?? on, room: p.room, of, ...(p.holds && { holds: p.holds.filter((k) => ids.has(k)).map((k) => ids.get(k)) }) };
-      if (!p.real) return { ...mine, shape: atPlace(this.masterOf(card.id, p).clone(), place), ...magnetWay(p, (way) => wayOf(place, way)) };
+      if (!p.real) return { ...mine, ...(p.material && { material: p.material }), shape: atPlace(this.masterOf(card.id, p).clone(), place), ...magnetWay(p, (way) => wayOf(place, way)) };
       const where = carried(p.place, place);
       return { ...mine, real: p.real, place: where, shape: fitShape(this.cad, partOf(p.real), where) };
     });
@@ -1148,10 +1149,10 @@ export class Modeler {
     const parts = this.takeAlong(along, place);
     if (joined === null) return { parts: parts.map((p) => (p.id === id ? moved : p)), select: { parts: [id] } };
     const other = this.own(joined);
-    sameStuff([other, part]);
+    const stuff = sameStuff([other, part]);
     const result = join(this.cad, other.shape, moved.shape);
     if (this.solidsOf(result).length > 1) throw new ModelError('These parts don’t touch each other here.');
-    return { parts: this.swap(other, result, this.without([part], other, parts)), select: { parts: [joined] } };
+    return { parts: this.swap({ ...other, ...stuff }, result, this.without([part], other, parts)), select: { parts: [joined] } };
   }
 
   /** Cut the space that real parts need out of the own parts around them. */
@@ -1190,10 +1191,10 @@ export class Modeler {
   do_join({ parts }) {
     const [first, ...others] = parts.map((id) => this.own(id));
     if (!others.length) throw new ModelError('Choose at least two parts.');
-    sameStuff([first, ...others]);
+    const stuff = sameStuff([first, ...others]);
     const result = others.reduce((all, p) => join(this.cad, all, p.shape), first.shape);
     if (this.solidsOf(result).length > 1) throw new ModelError('These parts don’t touch each other.');
-    return { parts: this.swap(first, result, this.without(others, first)), select: { parts: [first.id] } };
+    return { parts: this.swap({ ...first, ...stuff }, result, this.without(others, first)), select: { parts: [first.id] } };
   }
 
   /** All parts but these, which became one with another. What sat on them sits on that one now. */
@@ -1237,6 +1238,17 @@ export class Modeler {
       return { ...rest, shape: withoutSeams(this.cad, p.shape.clone()), ...(now && { magnet: now }) }; // a new shape: the page asks for pictures of those only
     });
     return { parts, select: { parts: ids } };
+  }
+
+  /** What they are made of: an id from parts/materials.js, or numbers of your own. Nothing about the shape changes. */
+  do_material({ parts: ids, material }) {
+    const now = cleanMaterial(material);
+    if (!now) throw new ModelError('This material isn’t in the library.');
+    return { parts: this.parts.map((p) => {
+      if (!ids.includes(p.id) || p.real) return p;
+      const { magnet, ...rest } = p; // a magnet that becomes wood isn’t a magnet any more, and then it looks different too
+      return { ...rest, material: now, ...(magnet && { shape: withoutSeams(this.cad, p.shape.clone()) }) };
+    }), select: { parts: ids } };
   }
 
   do_rename({ part: id, name }) {
@@ -1286,7 +1298,7 @@ export class Modeler {
       version: 2,
       ranges,
       own: specsOf(this.parts.map((p) => p.real)), // recipes of your own motors
-      parts: this.parts.map(({ id, name, on, shape, real, place, room, of, was, magnet, holds }) => (real ? { id, name, on, real, place, room, of, was, holds } : { id, name, on, shape: shape.serialize(), of, was, magnet, holds })),
+      parts: this.parts.map(({ id, name, on, shape, real, place, room, of, was, magnet, holds, material }) => (real ? { id, name, on, real, place, room, of, was, holds } : { id, name, on, shape: shape.serialize(), of, was, magnet, holds, material })),
     });
   }
 
@@ -1295,10 +1307,10 @@ export class Modeler {
     const { version, parts, own } = JSON.parse(text);
     learn(own);
     if (version !== 1 && version !== 2) throw new ModelError('This model was saved by a newer version.');
-    const made = parts.map(({ id, name, on, shape, real, place, room, of, was, magnet, holds }) => {
+    const made = parts.map(({ id, name, on, shape, real, place, room, of, was, magnet, holds, material }) => {
       const part = real ? this.realPart(real, place) : this.newPart(this.cad.deserializeShape(shape), 'Part');
       this.shapes.add(part.shape);
-      return { ...part, name, id: id ?? part.id, on, room, ...(Array.isArray(holds) && { holds: holds.filter(Number.isInteger) }), ...(of && { of }), ...(was && { was }), ...(!real && cleanMagnet(magnet) && { magnet: cleanMagnet(magnet) }) };
+      return { ...part, name, id: id ?? part.id, on, room, ...(Array.isArray(holds) && { holds: holds.filter(Number.isInteger) }), ...(of && { of }), ...(was && { was }), ...(!real && cleanMagnet(magnet) && { magnet: cleanMagnet(magnet) }), ...(!real && material && cleanMaterial(material) && { material: cleanMaterial(material) }) };
     });
     this.nextId = Math.max(this.nextId, ...made.map((p) => Math.max(p.id, p.of?.copy ?? 0, p.was?.copy ?? 0) + 1));
     this.replace(made, { type: 'open' });
@@ -1336,9 +1348,9 @@ export class Modeler {
     return parts;
   }
 
-  describe({ shape, real, place, magnet }) {
+  describe({ shape, real, place, magnet, material }) {
     if (!real) {
-      const picture = describe(this.cad, shape);
+      const picture = { ...describe(this.cad, shape), ...(material && { material }) };
       return magnet ? { ...picture, magnet, colors: magnetColors(magnet, picture.faces) } : picture;
     }
     const card = partOf(real);
@@ -1358,10 +1370,16 @@ export class Modeler {
 const magnetWay = ({ magnet }, turn) => (magnet ? { magnet: { ...magnet, way: turn(magnet.way) } } : {});
 /** A place that looks this way, so that a movement can turn it. */
 const looking = (way) => { const { x, y } = flatFrame([0, 0, 0], way); return { at: [0, 0, 0], x, y, z: way }; };
-/** Plastic and a magnet can lie against each other, but they never become one part. */
+/**
+ * Two different materials can lie against each other, but they never become one part. A part that nobody
+ * chose a material for takes that of the other one. Gives the material of all together.
+ */
 function sameStuff([first, ...others]) {
   const kind = (p) => p.magnet?.kind ?? null;
-  if (others.some((p) => kind(p) !== kind(first))) throw new ModelError('A magnet or iron and plastic can’t become one part. Leave them apart: on the Machine page they hold each other where they touch.');
+  if (others.some((p) => kind(p) !== kind(first))) throw new ModelError('A magnet or iron and something else can’t become one part. Leave them apart: on the Machine page they hold each other where they touch.');
+  const all = [...new Map([first, ...others].filter((p) => p.material).map((p) => [JSON.stringify(p.material), p.material])).values()];
+  if (all.length > 1) throw new ModelError(`${all.slice(0, 2).map((m) => cardOf(m).name).join(' and ')} can’t become one part. Leave them apart: on the Machine page they hold each other where they touch.`);
+  return all.length ? { material: all[0] } : {};
 }
 
 export const GROUND = flatFrame([0, 0, 0], [0, 0, 1]);

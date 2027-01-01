@@ -78,6 +78,7 @@
         <button id="swap-iron" data-icon="magnet"><span>Make it iron</span></button>
         <button id="flip-poles" data-icon="poles">Turn the poles</button>
         <button id="make-magnet" data-icon="magnet">Magnet</button>
+        <button id="material" data-icon="material">Material</button>
         <button id="change-size" data-icon="size">Size</button>
         <button id="rotate" data-icon="turn">Turn</button>
         <button id="copy" data-icon="copy">Copy</button>
@@ -138,6 +139,8 @@
           <p class="note">95 parts that you can buy, plus screws, gears, bearings and shafts in many sizes. <a href="./parts.html">Who made the 3D models?</a></p>
         </section>
 
+        <section id="stuff" hidden></section>
+
         <section id="strength" hidden>
           <h2>Test strength</h2>
           <div id="strength-step" class="choice" role="radiogroup" aria-label="Step"></div>
@@ -157,7 +160,8 @@
               <div class="ramp-text"><span>0</span><span id="strength-half"></span><span id="strength-full"></span></div>
             </div>
             <p class="note" id="strength-thin">Parts of this shape are only one block thick in the calculation, so the numbers are less certain. Leave extra room.</p>
-            <div id="strength-material" class="choice" role="radiogroup" aria-label="Material"></div>
+            <div id="strength-material" class="line"><p>Made of <b id="strength-made"></b></p><button id="strength-other" aria-expanded="false">Try another</button></div>
+            <div id="strength-stuff" hidden></div>
             <div id="strength-colors" class="choice" role="radiogroup" aria-label="Colour scale"></div>
             <div id="strength-bend" class="choice" role="radiogroup" aria-label="How to draw the bending"></div>
             <p class="note" id="strength-drawn"></p>

@@ -8,16 +8,16 @@ const el = (id) => document.getElementById(id);
 
 /** What is chosen → the ids of the buttons. */
 const SHOWN = {
-  open: ['save-actuator', 'to-machine', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'], // a saved actuator is being changed
-  none: ['to-machine', 'add-electronics', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'save-actuator', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'],
-  flat: ['hole', 'real-here', 'draw-here', 'round-edges', 'against', 'close-it', 'hollow', 'inset', 'slope', 'whole-part'],
-  round: ['real-here', 'against', 'fill', 'whole-part'],
-  curved: ['whole-part'],
+  open: ['save-actuator', 'to-machine', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'material', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'], // a saved actuator is being changed
+  none: ['to-machine', 'add-electronics', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'material', 'save-actuator', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'],
+  flat: ['hole', 'real-here', 'draw-here', 'round-edges', 'against', 'close-it', 'hollow', 'inset', 'slope', 'material', 'whole-part'],
+  round: ['real-here', 'against', 'fill', 'material', 'whole-part'],
+  curved: ['material', 'whole-part'],
   edge: ['resize', 'fill', 'close-it', 'alike', 'every-edge', 'whole-part'],
-  part: ['change-size', 'rotate', 'copy', 'make-magnet', 'flip-poles', 'attach', 'detach', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength', 'save-actuator'],
+  part: ['change-size', 'material', 'rotate', 'copy', 'make-magnet', 'flip-poles', 'attach', 'detach', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength', 'save-actuator'],
   real: ['swap-iron', 'flip-poles', 'attach', 'detach', 'fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus', 'save-actuator'],
-  group: ['attach', 'detach', 'remake', 'open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'focus'], // a saved actuator
-  parts: ['join', 'cut', 'overlap', 'attach', 'detach', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room', 'make-magnet', 'focus', 'save-actuator'],
+  group: ['material', 'attach', 'detach', 'remake', 'open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'focus'], // a saved actuator
+  parts: ['join', 'cut', 'overlap', 'material', 'attach', 'detach', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room', 'make-magnet', 'focus', 'save-actuator'],
   tool: ['done', 'cancel'],
   tap: ['cancel'], // it only waits for a tap
   look: ['done'],

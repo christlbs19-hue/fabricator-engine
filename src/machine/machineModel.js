@@ -7,11 +7,13 @@
 import { weightOf } from '../library/facts.js';
 import { spotOf, wayOf } from '../library/place.js';
 import { volumeOf } from '../library/solids.js';
-import { materialOf } from '../parts/materials.js';
+import { cardOf, materialOf, MATERIALS, USUAL } from '../parts/materials.js';
+import { floorOf, realStuff } from '../parts/touch.js';
 import { unit } from '../model/vec.js';
 import { shapesFor } from './collide.js';
 import { isBearing } from './pieces.js';
 import { massAt, massOfMesh, massOfSolids } from './massOf.js';
+import { Contacts } from './contacts.js';
 import { constantsOf } from './motors.js';
 import { couplingsOf } from './couplings.js';
 import { realTeeth, toothText } from './toothContact.js';
@@ -38,12 +40,15 @@ export function massOfPiece(piece, materials) {
  * machineSim.js), covers: mm³ inside the cover of each own part. small: parts of a few grams that knock
  * against each other a hundred times per second, so everything is stiffer and rubs less.
  */
-export function buildMachine(assembled, { materials = {}, things = [], apart = [], covers, step = 0.001, small = false } = {}) {
+export function buildMachine(assembled, { materials = {}, things = [], apart = [], covers, step = 0.001, small = false, floor = 'wood' } = {}) {
   const { pieces, tree, loops, contacts, springs = [] } = assembled;
   // WHY a bit above the table: what ends exactly at its height would touch it with a force of nearly 0, and that kicks
   const lift = (assembled.stand === 'table' ? 0.02 : 0) - Math.min(...pieces.map((p) => p.box.min[2]));
   const names = new Map(pieces.map((p, i) => [p, `p${i}`]));
   const mass = new Map(pieces.map((p) => [p, massOfPiece(p, materials)]));
+  const kilos = [...mass.values()].reduce((sum, m) => sum + m.mass, 0) * MM;
+  const touching = new Contacts({ floor: floorOf(floor), usual: floor === 'wood', kilos, step, small });
+  const stuffOf = (piece, grip) => (piece.mesh ? materialOf(piece.part, materials) : realStuff(grip));
   const origin = (p) => mass.get(p).centre;
   /** A point of the room, seen from a body. */
   const from = (p, at) => at.map((v, i) => (v - origin(p)[i]) * MM);
@@ -63,11 +68,12 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     const slides = j.kind === 'slides';
     const scale = slides ? MM : Math.PI / 180;
     const limits = j.oneway ? `limited="true" range="${j.oneway.way > 0 ? '0 1e7' : '-1e7 0'}" solreflimit="0.002 1" solimplimit="0.99 0.9999 0.0005"` : j.range ? `limited="true" range="${text(j.range.map((v) => v * scale))}"` : '';
-    let inside = `frictionloss="${j.drag ?? (slides ? 0.05 : 1e-4)}" damping="${slides ? 0.1 : 1e-6}" armature="${slides ? 1e-3 : 1e-8}"`;
+    const rubs = j.own ? 1 : rubbing(j, materials);
+    let inside = `frictionloss="${n((j.drag ?? (slides ? 0.05 : 1e-4)) * rubs)}" damping="${slides ? 0.1 : 1e-6}" armature="${slides ? 1e-3 : 1e-8}"`;
     if (small && !j.own) { // the numbers above are for parts you can hold: here they would hold everything still
       const kilos = mass.get(piece).mass * MM;
-      inside = slides ? `frictionloss="${n(Math.min(0.05, 2 * kilos))}" damping="${n(Math.min(0.1, 5 * kilos))}" armature="${n(Math.min(1e-3, 0.01 * kilos))}"`
-        : `frictionloss="${n(Math.min(1e-4, 2e-3 * kilos))}" damping="${n(Math.min(1e-6, 1e-5 * kilos))}" armature="${n(Math.min(1e-8, 1e-8 * kilos * 1000))}"`;
+      inside = slides ? `frictionloss="${n(rubs * Math.min(0.05, 2 * kilos))}" damping="${n(Math.min(0.1, 5 * kilos))}" armature="${n(Math.min(1e-3, 0.01 * kilos))}"`
+        : `frictionloss="${n(rubs * Math.min(1e-4, 2e-3 * kilos))}" damping="${n(Math.min(1e-6, 1e-5 * kilos))}" armature="${n(Math.min(1e-8, 1e-8 * kilos * 1000))}"`;
     }
     if (motor) {
       const { friction, inertia } = motor.stall ? (info.constants = constantsOf(motor)) : { friction: motor.type === 'stepper' ? 0.04 * motor.holding : 0.2, inertia: motor.inertia ?? 0.01 };
@@ -104,11 +110,13 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
 
   const geoms = (piece) => shapesOf(piece, covers).map((shape, i) => {
     const grip = shape.grip ?? piece.card?.grip ?? GRIP;
-    const common = `name="${names.get(piece)}g${i}" class="machine" friction="${grip} 0.003 0.0001"`;
+    const name = `${names.get(piece)}g${i}`;
+    const size = Math.cbrt((piece.mesh ? piece.part.volume : 1000) || 1) * MM;
+    const common = `name="${name}" class="machine" ${touching.add({ name, body: names.get(piece), stuff: stuffOf(piece, grip), own: Boolean(piece.mesh), size })}`;
     if (shape.kind === 'cover') {
-      const name = `m${meshes.length}`;
-      meshes.push(`<mesh name="${name}" maxhullvert="64" vertex="${text(shape.points.flatMap((p) => from(piece, p)))}"/>`);
-      return `<geom ${common} type="mesh" mesh="${name}"/>`;
+      const cover = `m${meshes.length}`;
+      meshes.push(`<mesh name="${cover}" maxhullvert="64" vertex="${text(shape.points.flatMap((p) => from(piece, p)))}"/>`);
+      return `<geom ${common} type="mesh" mesh="${cover}"/>`;
     }
     if (shape.kind === 'ball') return `<geom ${common} type="sphere" pos="${text(from(piece, shape.at))}" size="${n((shape.d / 2) * MM)}"/>`;
     if (shape.kind === 'rod') {
@@ -163,6 +171,8 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   const near = [...halves, ...stops, ...contacts.filter((c) => !c.bumps || assembled.joints.some((j) => j.stops?.includes(c.a) || j.stops?.includes(c.b))).map((c) => [names.get(c.a), names.get(c.b)])];
   const never = new Map([...near, ...apart].map(([a, b]) => [[a, b].sort().join(), [a, b]]));
 
+  const around = things.filter((t) => t.kind !== 'line').map((t) => thingText(t, touching)).join('\n    ');
+
   const xml = `<mujoco model="machine">
   <compiler angle="radian" autolimits="true" balanceinertia="true" boundinertia="1e-11"/>
   <option timestep="${step}" cone="elliptic" impratio="5" integrator="implicitfast" gravity="0 0 -9.81"><flag filterparent="disable"/></option>
@@ -170,24 +180,30 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   <default>
     <geom ${small ? `solref="${n(2 * step)} 1" solimp="0.99 0.999 0.0005" condim="6"` : 'solref="0.006 1" condim="4"'}/>${small ? `
     <joint solreflimit="${n(3 * step)} 0.7"/>` : ''}
-    <default class="machine"><geom contype="2" conaffinity="3" priority="1"/></default>
-    <default class="thing"><geom contype="1" conaffinity="3"/></default>
+    <default class="machine"><geom contype="2" conaffinity="3" priority="2"/></default>
+    <default class="thing"><geom contype="1" conaffinity="3" priority="1"/></default>
   </default>
   <asset>${meshes.join('\n')}</asset>
   <worldbody>
     <geom name="floor" type="plane" size="20 20 0.1" contype="1" conaffinity="3" friction="0.6 0.003 0.0001"/>
     ${bodies}
-    ${things.filter((t) => t.kind !== 'line').map(thingText).join('\n    ')}
+    ${around}
   </worldbody>
-  <contact>${[...never.values()].map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}${real.pairs.map(([a, i, b, k]) => toothText([`${names.get(a)}t${i}`, `${names.get(b)}t${k}`], step)).join('')}</contact>
+  <contact>${[...never.values()].map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}${touching.pairs(new Set(never.keys()))}${real.pairs.map(([a, i, b, k]) => toothText([`${names.get(a)}t${i}`, `${names.get(b)}t${k}`], step)).join('')}</contact>
   <tendon>${[...sums, ...springText].join('\n')}</tendon>
   <equality>${held.join('\n')}</equality>
 </mujoco>`;
-  return { xml, names, mass, joints, loops: loopNames, lift, notes: [...(assembled.hints ?? []), ...notes], couplings };
+  return { xml, touching, names, mass, joints, loops: loopNames, lift, notes: [...(assembled.hints ?? []), ...notes], couplings };
 }
 
 /** A sum of joints, which MuJoCo calls a tendon. */
 const sumText = (name, terms, more = '') => `<fixed name="${name}" ${more}>${terms.map((t) => `<joint joint="${t.name}" coef="${n(t.times)}"/>`).join('')}</fixed>`;
+
+/** How much more or less than printed plastic these two rub: a bushing of Teflon or of rubber. */
+export function rubbing({ a, b }, materials) {
+  const [one, two] = [a, b].map((p) => (p?.mesh && !p.part.magnet ? materialOf(p.part, materials).grip / MATERIALS[USUAL].grip : 1));
+  return Math.sqrt(one * two);
+}
 
 /** What a piece bumps into things with. */
 function shapesOf(piece, covers) {
@@ -257,9 +273,11 @@ export function coversXML(parts) {
 // ---- Things that lie around -----------------------------------------------------------------
 
 /** { id, kind: 'box' | 'ball' | 'rod', size: [x, y, z] mm, at: [x, y] mm, grams, still? } */
-function thingText({ id, kind, size, at, z = null, grams, still, turn = 0 }) {
+function thingText({ id, kind, size, at, z = null, grams, still, turn = 0, material = 'pine', bounce }, touching) {
   const half = size.map((v) => (v / 2) * MM);
   const pos = text([at[0] * MM, at[1] * MM, z === null ? half[2] + 1e-4 : z * MM]);
+  const stuff = { ...cardOf(material), ...(bounce !== undefined && { bounce }) };
+  const touch = touching.add({ name: `t${id}`, body: `t${id}`, stuff, thing: true, size: Math.min(...size) * MM, kilos: grams * MM, rolls: kind === 'box' ? 0.0001 : 0.0003 });
   const shape = { box: `type="box" size="${text(half)}"`, ball: `type="sphere" size="${n(half[0])}"`, rod: `type="cylinder" size="${n(half[0])} ${n(half[2])}"` }[kind];
-  return `<body name="t${id}" pos="${pos}" euler="0 0 ${n((turn * Math.PI) / 180)}">${still ? '' : `<freejoint name="ft${id}"/>`}<geom name="t${id}" class="thing" ${shape} mass="${n(grams * MM)}" friction="0.6 0.003 ${kind === 'box' ? 0.0001 : 0.0003}"/></body>`;
+  return `<body name="t${id}" pos="${pos}" euler="0 0 ${n((turn * Math.PI) / 180)}">${still ? '' : `<freejoint name="ft${id}"/>`}<geom name="t${id}" class="thing" ${shape} mass="${n(grams * MM)}" ${touch}/></body>`;
 }

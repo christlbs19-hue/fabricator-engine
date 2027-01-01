@@ -9,7 +9,7 @@ const WAYS = [['up', 'Up', [0, 0, 1]], ['down', 'Down', [0, 0, -1]], ['left', 'L
 const NOTES = {
   magnet: 'Red is north, blue is south. You buy it in this size: a strong magnet can’t be printed, and it breaks when you drill it.',
   iron: 'Every magnet and every coil pulls it. Nothing pushes it away.',
-  plastic: 'A normal part again.',
+  plastic: 'A normal part again. “Material” says what it is made of.',
 };
 
 /**
@@ -40,7 +40,7 @@ export function magnetTool(parts, pictures, coils = []) {
     title: 'Magnet or iron',
     get note() { return NOTES[this.values.kind]; },
     values: { kind: now?.kind ?? 'magnet', side: straight?.[0] ?? 'own', grade: now?.grade ?? 42 },
-    choices: [{ key: 'kind', label: 'What it is', options: [['magnet', 'Magnet'], ['iron', 'Iron'], ['plastic', 'Plastic']] }],
+    choices: [{ key: 'kind', label: 'What it is', options: [['magnet', 'Magnet'], ['iron', 'Iron'], ['plastic', 'Neither']] }],
     get fields() {
       if (this.values.kind !== 'magnet') return [];
       return [

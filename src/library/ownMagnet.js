@@ -76,8 +76,8 @@ export const flatWay = (part) => {
 };
 
 /** The rods that stand for it: [{ at: the middle, axis, d, length, hole }]. */
-export const rodsOf = (part) => once(part, `rods ${part.magnet.kind} ${part.magnet.way}`, () => {
-  const { kind, way } = part.magnet;
+export const rodsOf = (part, magnet = part.magnet) => once(part, `rods ${magnet.kind} ${magnet.way}`, () => {
+  const { kind, way } = magnet;
   const round = roundOf(part);
   if (round && (kind === 'iron' || straight(round.z, way))) {
     const { d, length, hole, z, at } = round;
@@ -162,7 +162,10 @@ function through(c, x, y) {
   return { inside, middle };
 }
 
-/** What the physics needs of a part of your own: [{ spec: for Magnetic, at, axis }]. */
-export const ownMagnetics = (part) => rodsOf(part).map(({ at, axis, d, length, hole }) => ({
-  at, axis, spec: part.magnet.kind === 'iron' ? { kind: 'iron', d, length, hole } : { kind: 'magnet', d, length, hole, tesla: GRADES[part.magnet.grade], flip: false },
+/** What the physics needs of a part of your own: [{ spec: for Magnetic, at, axis }]. full: the field in T at which its iron is full. */
+export const ownMagnetics = (part, full) => rodsOf(part).map(({ at, axis, d, length, hole }) => ({
+  at, axis, spec: part.magnet.kind === 'iron' ? { kind: 'iron', d, length, hole, full } : { kind: 'magnet', d, length, hole, tesla: GRADES[part.magnet.grade], flip: false },
 }));
+
+/** A part of steel: iron too, but nobody made it a magnetic part. So it doesn't slide or turn by other rules. */
+export const steelMagnetics = (part, full) => rodsOf(part, { kind: 'iron', way: [0, 0, 1] }).map(({ at, axis, d, length, hole }) => ({ at, axis, spec: { kind: 'iron', d, length, hole, full } }));
