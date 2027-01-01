@@ -18,6 +18,8 @@ import { glide, setFree, stopsAt } from './glide.js';
 import { isBearing, keyOf, piecesOf } from './pieces.js';
 import { atSpringEnd, pinInHole, touching } from './touch.js';
 
+const APART = 1.6;     // sizes of a tooth: gears further apart than they should be by this much don't catch any more
+const INTO = 1.25;     // … and deeper in each other than this, a tooth stands in the other's body
 const PRESSED = 0.15; // mm: a hole with less space than this around a shaft holds it tight
 
 export const KINDS = { fixed: 'Fixed', turns: 'Turns', slides: 'Slides', loose: 'Not joined' };
@@ -82,6 +84,7 @@ function findContacts(pieces, chosen) {
     }
   });
   setFree(contacts);
+  runFree(contacts);
   // Two parts on the same loose pin: the pin is their hinge, so they aren't glued together.
   const loosePins = contacts.filter((c) => c.kind === 'turns' && c.pin);
   for (const c of contacts) {
@@ -90,6 +93,22 @@ function findContacts(pieces, chosen) {
     if (on(c.a).some((p) => p !== c.b && on(c.b).includes(p))) Object.assign(c, { kind: 'loose', auto: 'loose', why: 'They share a loose shaft.' });
   }
   return contacts;
+}
+
+/**
+ * A wheel with a loose hole on a pin, and what holds the pin stands against its side: a holder, and not glue.
+ * WHY: nearly every gear on an axle touches its holder, and would stand still for ever.
+ */
+function runFree(contacts) {
+  for (const { kind, pin, a, b, axis } of contacts) {
+    if (kind !== 'turns' || !pin) continue;
+    for (const [wheel, rod] of [[a, b], [b, a]]) for (const c of contacts) {
+      if (c.kind !== 'fixed' || c.rank !== 4 || ![c.a, c.b].includes(wheel) || Math.abs(dot(c.axis, axis)) < 0.99) continue;
+      const side = c.a === wheel ? c.b : c.a;
+      const holds = contacts.some((x) => x.kind === 'fixed' && [x.a, x.b].includes(rod) && [x.a, x.b].includes(side));
+      if (holds && (teeth(wheel) || wheel.card?.pulley || wheel.card?.roll)) Object.assign(c, { kind: 'loose', auto: 'loose', why: 'It turns on its axle, along the side of this.' });
+    }
+  }
 }
 
 /**
@@ -361,20 +380,20 @@ function meshing(pieces) {
       const between = sub(r.place.at, g.place.at);
       const up = dot(between, g.place.z);
       const other = dot(g.place.z, r.place.z) > 0 ? [up, up + two.width] : [up - two.width, up];
-      if (Math.min(one.width, other[1]) - Math.max(0, other[0]) < 0.2) continue; // above each other
+      if (Math.min(one.width, other[1]) - Math.max(0, other[0]) < Math.min(0.2, 0.3 * one.width, 0.3 * two.width)) continue; // above each other
       if (r.card.ring) {
         const [far, right] = [length(add(between, g.place.z, -up)), ((two.teeth - one.teeth) * one.size) / 2];
-        if (right <= 0 || far > right + 0.5 * one.size || far < right - 0.8 * one.size) continue;
+        if (right <= 0 || far > right + INTO * one.size || far < right - APART * one.size) continue;
         found.push({ a: g, b: r, off: right - far });
       } else if (r.card.gear) {
         const far = length(add(between, g.place.z, -up));
         const right = gearDistance(one.teeth, two.teeth, one.size);
-        if (far < right - 0.5 * one.size || far > right + 0.8 * one.size) continue;
+        if (far < right - INTO * one.size || far > right + APART * one.size) continue;
         found.push({ a: g, b: r, off: far - right });
       } else {
         const out = -dot(between, r.place.y) - (one.teeth * one.size) / 2; // the rack's teeth point along its y
         const along = -dot(between, r.place.x);
-        if (Math.abs(out) > 0.8 * one.size || Math.abs(along) > (two.teeth * two.size * Math.PI) / 2 + one.size) continue;
+        if (out > APART * one.size || out < -INTO * one.size || Math.abs(along) > (two.teeth * two.size * Math.PI) / 2 + one.size) continue;
         found.push({ a: g, b: r, off: out });
       }
     }

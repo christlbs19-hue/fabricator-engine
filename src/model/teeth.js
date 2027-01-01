@@ -94,3 +94,64 @@ function besideRack({ card, other, place, put, across, mine, theirs }) {
   const turn = (-90 + (0.5 - past) * step - now) % step;
   return { goal, put, across: 0, up: 0, turn, teeth: true };
 }
+
+/**
+ * How far a gear has to turn, in degrees around the other's axis, so that its teeth stand in the gaps of the other.
+ * mine, other: { card, place }, of which mine is a gear and other a gear or a rack.
+ */
+export function phaseOf(mine, other) {
+  const { z, x } = other.place;
+  const between = sub(mine.place.at, other.place.at);
+  const flat = add(between, z, -dot(between, z));
+  const [me, they] = [teethOf(mine.card), teethOf(other.card)];
+  const angle = angleAround(x, z);
+  const now = angle(mine.place.x);
+  if (!other.card.rack) return toothTurn({ teethA: they.teeth, turnA: 0, teethB: me.teeth, turnB: now, way: angle(flat) });
+  const step = 360 / me.teeth;
+  const past = ((dot(flat, x) / (Math.PI * they.size) + (they.teeth % 2 ? 0 : 0.5)) % 1 + 1) % 1; // as in besideRack()
+  const off = (-90 + (0.5 - past) * step - now) % step;
+  return off > step / 2 ? off - step : off < -step / 2 ? off + step : off;
+}
+
+const CATCHES = 1; // sizes of a tooth: this close to where teeth fit, a dragged gear jumps there
+
+/**
+ * A gear or rack that is dragged near teeth that fit: how far it has to go instead, so that they fit exactly.
+ * mine, others: { card, place }. moved: how far it is now. axes: which of the three may still change.
+ * Returns { at: { x, y, z }, line, spin } or null; spin: how a gear turns into the gaps, for do_move.
+ * WHY: one step of the grid is often more than a small tooth.
+ */
+export function intoTeeth(mine, others, moved, axes) {
+  const [me, at] = [teethOf(mine.card), add(mine.place.at, moved)];
+  let best = null;
+  for (const other of others) {
+    const { card, place } = other;
+    const they = teethOf(card);
+    if (!(mine.card.gear || card.gear) || Math.abs(me.size - they.size) > 1e-6 || Math.abs(dot(mine.place.z, place.z)) < 0.999) continue;
+    const between = sub(at, place.at);
+    const [gear, rack] = [card.gear ? they : me, [mine, { card, place }].find((t) => t.card.rack)];
+    // Which way the teeth of one look at the other, and how far apart they are and should be
+    const z = place.z;
+    const flat = add(between, z, -dot(between, z));
+    if (!rack && length(flat) < 1e-6) continue;
+    const way = rack ? rack.place.y.map((v) => (rack.card === card ? v : -v)) : unit(flat);
+    const right = rack ? (gear.teeth * gear.size) / 2 : gearDistance(me.teeth, they.teeth, me.size);
+    if (rack && Math.abs(dot(flat, rack.place.x)) > (rack.card.rack.teeth * me.size * Math.PI) / 2) continue;
+    const off = right - dot(flat, way);
+    // Go there with the one axis that does the most
+    const axis = [...axes].sort((i, k) => Math.abs(way[k]) - Math.abs(way[i]))[0];
+    if (Math.abs(off) > CATCHES * me.size || Math.abs(way[axis]) < 0.5) continue;
+    let more = off / way[axis];
+    if (!rack) { // two round ones: the direction changes on the way there
+      const rest = length(flat.map((v, i) => (i === axis ? 0 : v)));
+      if (rest >= right) continue;
+      more = Math.sign(flat[axis]) * Math.sqrt(right ** 2 - rest ** 2) - flat[axis];
+    }
+    if (!best || Math.abs(off) < Math.abs(best.off)) best = { off, axis, more, place, other };
+  }
+  if (!best) return null;
+  const [x, y, z] = moved.map((v, i) => (i === best.axis ? Math.round((v + best.more) * 1e4) / 1e4 : v));
+  const there = add(mine.place.at, [x, y, z]);
+  const turn = mine.card.gear ? phaseOf({ ...mine, place: { ...mine.place, at: there } }, best.other) : 0;
+  return { at: { x, y, z }, line: [best.place.at, there], spin: turn ? { at: mine.place.at, axis: best.place.z, angle: Math.round(turn * 1000) / 1000 } : null };
+}

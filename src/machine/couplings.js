@@ -7,6 +7,7 @@
 //
 // Every sum is in metres, so what the engine needs to keep it is a force: that on the teeth, in N.
 
+import { phaseOf } from '../model/teeth.js';
 import { add, cross, dot, length, sub, unit } from '../model/vec.js';
 import { threadOf } from '../library/threads.js';
 import { wayOf } from '../library/place.js';
@@ -75,8 +76,29 @@ export class Ways {
 
 const times = (terms, by) => terms.map((t) => ({ name: t.name, times: t.times * by }));
 
+const FINE = 0.3; // sizes of a tooth: as far off as this is normal play
+
+/** What to know about teeth that do run: where they don't sit well, or hold each other still. */
+function aboutTeeth({ a, b, off, belt }, { terms }, names) {
+  if (belt) return [];
+  const { size } = a.card.gear;
+  const said = [];
+  if (off > FINE * size) said.push(`${names}: ${off.toFixed(2)} mm too far apart. They run here, but real teeth would have a lot of play. Drag the gear a bit on the Model page: it jumps into place.`);
+  if (off < -FINE * size) said.push(`${names}: ${(-off).toFixed(2)} mm too close. They run here, but real teeth would jam. Drag the gear a bit on the Model page: it jumps into place.`);
+  const step = 360 / a.card.gear.teeth;
+  if (!b.card.ring && Math.abs(off) <= FINE * size && Math.abs(phaseOf(a, b)) > 0.3 * step) said.push(`${names}: their teeth stand on each other. They run, but it looks wrong. Drag the gear a bit on the Model page: it jumps into the gaps.`);
+  if (terms.length === 1) said.push(`${names}: one of them can’t move, so it holds the other still. Does the gear sit tight on its axle? Its hole has to be at least 0.15 mm wider, and the axle held by something else.`);
+  return said;
+}
+
+/** Teeth in each other that no sum could be made for: they push each other tooth by tooth, see toothContact.js. */
+function looseTeeth(contacts, done) {
+  const toothed = ({ card }) => card?.gear ?? card?.rack;
+  return contacts.filter((c) => c.kind === 'loose' && toothed(c.a) && toothed(c.b) && !done.some((p) => (p.a === c.a && p.b === c.b) || (p.a === c.b && p.b === c.a)));
+}
+
 /** joints: from machineModel.js, { name, piece, kind, axis (as it turns), joint, spin }. */
-export function couplingsOf({ tree, meshes, belts, threads }, joints) {
+export function couplingsOf({ tree, meshes, belts, threads, contacts }, joints) {
   const list = [];
   const notes = [];
   const ways = new Ways(tree, joints);
@@ -88,7 +110,13 @@ export function couplingsOf({ tree, meshes, belts, threads }, joints) {
     const made = wheels(pair, ways, a, b);
     if (typeof made === 'string') { notes.push(`${names}: ${fit}, but ${made}`); continue; }
     Object.assign(pair, { works: true, base: made.from });
+    notes.push(...aboutTeeth(pair, made, names));
     list.push(made);
+  }
+  const pushing = looseTeeth(contacts, [...list.map((c) => c.pair), ...meshes.filter((p) => ways.root(p.a) === ways.root(p.b))]);
+  for (const { a, b } of pushing) {
+    const [one, two] = [a, b].map(({ card }) => (card.gear ?? card.rack).size);
+    if (Math.abs(one - two) > 1e-6) notes.push(`${a.name} and ${b.name}: their teeth have different sizes (${one} and ${two}), so they catch badly. Give both the same size (module).`);
   }
   for (const pair of threads) {
     const made = thread(pair, ways);
@@ -97,7 +125,7 @@ export function couplingsOf({ tree, meshes, belts, threads }, joints) {
     pair.works = true;
     list.push(made);
   }
-  return { list, notes };
+  return { list, notes, pushing };
 }
 
 function wheels(pair, ways, a, b) {

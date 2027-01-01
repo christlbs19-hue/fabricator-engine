@@ -124,6 +124,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **The view turns around what you chose** (`steadyView` in `render/zoom.js`): the controls
   turn, then camera and target are shifted so that the pivot stays where it was on the screen.
   Making it the new target would make the picture jump.
+- **Flat views** (`render/flatCamera.js`, Model): front, top … and drawing have no perspective. One camera for both: same place, other projection; `flat` 0…1. Never work out sizes, rays or “where is the eye” from `camera.position` yourself: use `heightAt`, `ray`, `eyeFor`. Outlines: `model/contours.js`. Turning the view brings the perspective back, unless “Flat view” is Always.
 - **Zooming** (`render/zoom.js`, Model and Machine): before every step the target is put as deep as what is under the mouse, so a notch is
   always 15% and never slows down. If the pivot is out of the picture, the view turns around what you point at.
 - **Sizes are free** (`library/warnings.js`): what is hard to make gives a warning, never a refusal. Refuse only what can't exist or
@@ -265,6 +266,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Teeth, belts and threads are one kind of sum** (`couplings.js`): “how fast do the two run past each other where they
   touch” stays 0, over all joints on the way between them. So planets on a turning carrier need no rule of their own. The sum
   is in metres, so what MuJoCo needs to keep it is the force on the teeth. A nut that is guided gets no joint from its thread.
+- **Teeth never glide through each other.** Same size and roughly in place (`meshing`): the exact sum, with a note if they sit badly.
+  Otherwise (other size, nothing holds them): each tooth really pushes (`toothContact.js`). A dragged gear jumps into the gaps
+  (`intoTeeth` in `model/teeth.js`). Hand-drawn teeth don't do this yet: for the physics an own part is a rough shape.
 - **A belt isn't a part.** Two toothed pulleys in one line get a belt, unless you take it off.
 - **A row of buttons under the picture** (`bar.js`) shows only what fits the thing you tapped. Tap = face or edge, tap it
   again = whole part, tap next to everything = nothing. There is no switch between faces and parts any more.

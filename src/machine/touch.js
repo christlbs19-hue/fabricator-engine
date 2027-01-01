@@ -277,11 +277,13 @@ export function pinInHole(a, b) {
       const between = sub(hole.at, pin.at);
       const out = length(add(between, pin.axis, -dot(between, pin.axis)));
       const space = hole.d - pin.d;
-      if (space < -0.6 || space > 1.2 || out > Math.max(0.15, space / 2 + 0.05)) continue;
+      // A gear hangs on any axle through it, also a much thinner one. It wobbles then, but it doesn't fall
+      const wide = b.card?.gear ? Math.max(1.2, 0.7 * hole.d) : 1.2;
+      if (space < -0.6 || space > wide || out > Math.max(0.15, space / 2 + 0.05)) continue;
       const ends = [hole.from, hole.to].map((t) => dot(between, pin.axis) + t * along);
       const [from, to] = [Math.max(pin.from, Math.min(...ends)), Math.min(pin.to, Math.max(...ends))];
       if (to - from < Math.min(0.5, 0.3 * (pin.to - pin.from))) continue; // tiny things hold on to less
-      if (!best || to - from > best.length) best = { axis: pin.axis, at: add(pin.at, pin.axis, (from + to) / 2), space, d: pin.d, length: to - from };
+      if (!best || to - from > best.length) best = { axis: pin.axis, at: space > 1.2 ? add(hole.at, pin.axis, (from + to) / 2 - dot(between, pin.axis)) : add(pin.at, pin.axis, (from + to) / 2), space, d: pin.d, length: to - from };
     }
   }
   return best;

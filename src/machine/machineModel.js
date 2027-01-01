@@ -14,6 +14,7 @@ import { isBearing } from './pieces.js';
 import { massAt, massOfMesh, massOfSolids } from './massOf.js';
 import { constantsOf } from './motors.js';
 import { couplingsOf } from './couplings.js';
+import { realTeeth, toothText } from './toothContact.js';
 
 const MM = 1e-3;
 const SPRING_LOSS = 0.02; // so much of its swing a steel spring loses, compared with one that doesn't swing at all: an estimate
@@ -88,7 +89,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     const [xx, yy, zz, xy, xz, yz] = inertia.map((v, i) => v * 1e-9 + (i < 3 ? least : 0));
     return `<body name="${names.get(piece)}" pos="${text(at)}">${own}
       <inertial pos="0 0 0" mass="${n(g * MM)}" fullinertia="${text([xx, yy, zz, xy, xz, yz])}"/>
-      ${geoms(piece)}${sitesOf(piece)}${(children.get(piece) ?? []).map(body).join('')}${helpersOf(piece)}</body>`;
+      ${geoms(piece)}<!--teeth ${names.get(piece)}-->${sitesOf(piece)}${(children.get(piece) ?? []).map(body).join('')}${helpersOf(piece)}</body>`;
   };
 
   // ---- Springs between things that are guided by something else: they pull at two points ----
@@ -137,12 +138,21 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     return `<body name="${name}" pos="${text(from(piece, origin(j.b)))}"><inertial pos="0 0 0" mass="0.0005" diaginertia="1e-8 1e-8 1e-8"/><joint name="${name}j" type="slide" axis="${text(j.axis)}" ${j.range ? `limited="true" range="${text(j.range.map((v) => v * MM))}"` : ''} damping="0.1"/></body>`;
   }).join('');
 
-  const bodies = tree.filter((t) => !t.parent).map(body).join('\n    ');
+  let bodies = tree.filter((t) => !t.parent).map(body).join('\n    ');
   for (const twin of joints.filter((j) => j.joint.b.half === 'twin')) {
     const first = joints.find((j) => j.joint.b.part === twin.joint.b.part && j.joint.b.half === 'moves');
     if (first) held.push(`<joint name="twin${twin.name}" joint1="${twin.name}" joint2="${first.name}" polycoef="0 1 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
   }
-  const { list: couplings, notes } = couplingsOf(assembled, joints);
+  const { list: couplings, notes, pushing } = couplingsOf(assembled, joints);
+  // Which teeth have to push by themselves is only known now that every joint has its name
+  const real = realTeeth(pushing);
+  for (const [piece, list] of real.shapes) {
+    bodies = bodies.replace(`<!--teeth ${names.get(piece)}-->`, list.map((points, k) => {
+      const name = `${names.get(piece)}t${k}`;
+      meshes.push(`<mesh name="${name}" vertex="${text(points.flatMap((p) => from(piece, p)))}"/>`);
+      return `<geom name="${name}" type="mesh" mesh="${name}" contype="0" conaffinity="0"/>`;
+    }).join(''));
+  }
   const sums = couplings.map((c, i) => {
     held.push(`<tendon name="sum${i}" tendon1="sum${i}" polycoef="0 0 0 0 0" solref="0.004 1" solimp="0.9999 0.9999 0.001"/>`);
     return sumText(`sum${i}`, c.terms) + (c.rubs ? sumText(`rub${i}`, c.rubs.terms, 'frictionloss="1e-9" solreffriction="0.004 1" solimpfriction="0.9999 0.9999 0.001"') : '')
@@ -169,7 +179,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
     ${bodies}
     ${things.filter((t) => t.kind !== 'line').map(thingText).join('\n    ')}
   </worldbody>
-  <contact>${[...never.values()].map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}</contact>
+  <contact>${[...never.values()].map(([a, b]) => `<exclude body1="${a}" body2="${b}"/>`).join('')}${real.pairs.map(([a, i, b, k]) => toothText([`${names.get(a)}t${i}`, `${names.get(b)}t${k}`], step)).join('')}</contact>
   <tendon>${[...sums, ...springText].join('\n')}</tendon>
   <equality>${held.join('\n')}</equality>
 </mujoco>`;

@@ -356,14 +356,14 @@ export function shellTool(part, face) {
 }
 
 /** others: boxes of the parts that stay. offered: opened by itself, see idle. */
-export function moveTool(parts, box, copy, others = [], offered = false) {
+export function moveTool(parts, box, copy, others = [], offered = false, toothed = null) {
   const centre = middle(box);
   return {
     title: copy ? 'Place the copy' : 'Move',
     idle: offered,
     fit: copy,
     parts,
-    catches: { box, others: copy ? [...others, box] : others },
+    catches: { box, others: copy ? [...others, box] : others, toothed },
     note: 'Drag the dot or an arrow, or type how far. It catches where parts line up.',
     values: { x: copy ? Math.ceil(box.max[0] - box.min[0]) + 10 : 0, y: 0, z: 0 },
     fields: ['x', 'y', 'z'].map((key) => ({ key, label: `${key.toUpperCase()}` })),
@@ -386,7 +386,7 @@ export function moveTool(parts, box, copy, others = [], offered = false) {
     },
     step() {
       const { x, y, z } = this.values;
-      return copy || signed(x) || signed(y) || signed(z) ? { type: 'move', parts, x, y, z, copy } : null;
+      return copy || signed(x) || signed(y) || signed(z) ? { type: 'move', parts, x, y, z, copy, ...(this.spin && { spin: this.spin }) } : null;
     },
   };
 }

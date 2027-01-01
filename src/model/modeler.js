@@ -788,8 +788,13 @@ export class Modeler {
   }
 
   /** along: parts that sit on these and make the same movement. room: copies get their own room, see do_room. */
-  do_move({ parts, x, y, z, copy = false, ...more }) {
-    return this.changed(parts, copy, { shape: (s) => s.translate(x, y, z), place: (p) => shifted(p, [x, y, z]) }, more);
+  /** spin: { at, axis, angle }: the gear that stood there also turns into the gaps of the teeth it came to. */
+  do_move({ parts, x, y, z, copy = false, spin = null, ...more }) {
+    const place = (p) => {
+      const there = shifted(p, [x, y, z]);
+      return spin && length(sub(p.at, spin.at)) < 1e-6 ? spun(there, spin.axis, spin.angle, there.at) : there;
+    };
+    return this.changed(parts, copy, { shape: (s) => s.translate(x, y, z), place }, more);
   }
 
   /** turns: one after the other, all around the same middle. */

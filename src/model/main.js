@@ -31,6 +31,7 @@ import { Bar } from './bar.js';
 import { ViewCube } from './viewCube.js';
 import { Keys } from './keys.js';
 import { ToolFinder } from './toolFinder.js';
+import { intoTeeth } from './teeth.js';
 import { StrengthTest } from './strengthTest.js';
 import { actuatorSpec, keptSpecs, learn, specOf } from '../library/own.js';
 import { belongsTo, saveTool } from './actuatorTools.js';
@@ -189,10 +190,22 @@ function showArrows() {
   })));
 }
 
+/** For dragging a gear or a rack: itself, and the others with teeth. Or null. */
+function toothedOnes(ids) {
+  const of = (id) => { const { real, place } = scene.parts.get(id).picture; const card = real && partOf(real); return card?.gear || card?.rack ? { card, place } : null; };
+  const mine = ids.length === 1 && of(ids[0]);
+  const others = mine ? [...scene.parts.keys()].filter((id) => !ids.includes(id) && scene.shows(id)).map(of).filter(Boolean) : [];
+  return others.length ? { mine, others } : null;
+}
+
 /** Where a dragged part goes: on the grid, or lined up with another part if that is close. */
 function caught(arrow, moved, axes = ['xyz'.indexOf(arrow.color)]) {
   const goal = arrow.slide ? moved : ['x', 'y', 'z'].map((k) => (k === arrow.color ? moved : tool.values[k]));
   const { box, others } = tool.catches;
+  const { toothed } = tool.catches;
+  tool.spin = null;
+  const teeth = toothed && intoTeeth(toothed.mine, toothed.others, goal.map((v, i) => (axes.includes(i) ? round(v) : v)), axes);
+  if (teeth) { Object.assign(tool, { line: teeth.line, spin: teeth.spin }); return teeth.at; }
   const lined = align(box, goal, axes, others, CATCH * scene.mmPerPixel(arrow.at()));
   tool.line = lined.lines.length ? lined.lines : null;
   const [x, y, z] = goal.map((v, i) => (axes.includes(i) ? lined.at[i] ?? round(v) : v));
@@ -204,7 +217,7 @@ function changeTool(values, key) {
   const wasBusy = busy();
   tool.used = true;
   Object.assign(tool.values, values);
-  if (tool.catches && !handles.dragging) tool.line = null; // typed, so no longer lined up
+  if (tool.catches && !handles.dragging) tool.line = tool.spin = null; // typed, so no longer lined up
   tool.changed?.(key);
   if (key) panel.refresh(tool, key); // one number can change another
   // Some choices change which numbers belong to the tool.
@@ -534,7 +547,7 @@ function choose(next, point = null) {
   else if (choice?.parts) {
     const { parts } = choice;
     const along = ridersOf(scene.parts, parts);
-    openTool(withRiders(tools.moveTool([...parts], scene.bounds(parts), false, otherBoxes([...parts, ...along]), true), along));
+    openTool(withRiders(tools.moveTool([...parts], scene.bounds(parts), false, otherBoxes([...parts, ...along]), true, toothedOnes(parts)), along));
   } else openTool(null);
   finder.chosen();
 }
@@ -1159,14 +1172,14 @@ function setupButtons() {
     if (tapped && choice?.parts) return openLibrary({ ...tapped, whole: Boolean(chosenActuator()) });
     if (!face) return;
     const point = touched ?? face.centre;
-    openLibrary({ hit: { point, normal: face.normal }, face, picture: picture(choice.part), part: choice.part, eye: scene.camera.position.toArray() });
+    openLibrary({ hit: { point, normal: face.normal }, face, picture: picture(choice.part), part: choice.part, eye: scene.camera.eyeFor(scene.controls.target).toArray() });
   });
   // The part that is picked goes on the shaft, on the end that you look at.
   button('fits', () => {
     const part = chosenActuator() ? outputOf(choice.parts) : choice.parts[0];
     const { real, place: at } = picture(part);
     const card = partOf(real);
-    const eye = scene.camera.position.toArray();
+    const eye = scene.camera.eyeFor(scene.controls.target).toArray();
     // Next to a gear: on the right of the screen, where there is usually room
     const of = chosenActuator();
     const end = of && specOf(of.act)?.card.moves; // of an actuator: on the end that comes out
@@ -1384,6 +1397,9 @@ function setupButtons() {
   scene.pivot = pivot;
   scene.drawnOn = () => drawingOn?.frame ?? null;
   setupChoice('around', [['chosen', 'Selection'], ['all', 'Everything']], localStorage.getItem('fabricator-around') ?? 'chosen', (what) => localStorage.setItem('fabricator-around', what));
+  const flat = localStorage.getItem('fabricator-flat') ?? 'straight';
+  setupChoice('flat', [['straight', 'Front, top …'], ['always', 'Always']], flat, (when) => { localStorage.setItem('fabricator-flat', when); scene.setAlwaysFlat(when === 'always'); });
+  scene.alwaysFlat = flat === 'always';
   setupChoice('ask', [['0', 'No'], ['1', 'Yes']], atOnce ? '0' : '1', (ask) => {
     localStorage.setItem('fabricator-ask', ask);
     atOnce = ask === '0';

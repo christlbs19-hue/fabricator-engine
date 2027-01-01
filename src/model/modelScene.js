@@ -9,6 +9,8 @@ import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { Floor, aimSun, lightStudio, seeClose } from '../render/studio.js';
+import { contourOf } from './contours.js';
+import { FlatCamera } from '../render/flatCamera.js';
 import { pointUnder, steadyView } from '../render/zoom.js';
 import { hasPicture, looksLike, partOf } from '../library/catalogue.js';
 import { springMesh } from '../library/springLook.js';
@@ -20,7 +22,7 @@ const EDGE_REACH = { touch: 18, pen: 10, mouse: 8 }; // px: fingers are less exa
 const SUN = new THREE.Vector3(-0.6, -0.22, 1).normalize();
 const PART = 0xa9b3c1;
 const PART_BEHIND = 0x4d5663; // while you draw on it, so that the drawing stands out
-const VIEWS = { corner: [0.75, -1.2, 0.85], top: [0, -0.001, 1], bottom: [0, -0.001, -1], front: [0, -1, 0], back: [0, 1, 0], right: [1, 0, 0], left: [-1, 0, 0] };
+const VIEWS = { corner: [0.75, -1.2, 0.85], top: [0, -1e-5, 1], bottom: [0, -1e-5, -1], front: [0, -1, 0], back: [0, 1, 0], right: [1, 0, 0], left: [-1, 0, 0] };
 const TINY = 70; // pixels: something smaller is hard to see and to tap
 const FILLED = 0.66; // how much of the picture "See everything" fills: sizes and arrows need room too
 const GLIDE = 260; // ms from one view to the next, so that you keep your bearings
@@ -40,12 +42,14 @@ export class ModelScene {
     this.grid = new Floor({ square: 10, reach: 260 }); // One square is 10 mm.
     this.scene.add(this.grid);
 
-    this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 30000);
+    this.camera = new FlatCamera(35, 1, 0.1, 30000);
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
+    this.camera.target = this.controls.target;
+    this.alwaysFlat = false; // or only from the front, from above and while drawing
     this.controls.minDistance = 0.2;
     this.controls.maxDistance = 20000;
-    steadyView({ camera: this.camera, controls: this.controls, canvas, under: (event) => this.pointUnder(event), pivot: () => this.pivot?.() });
+    steadyView({ camera: this.camera, controls: this.controls, canvas, under: (event) => this.pointUnder(event), pivot: () => this.pivot?.(), onTurn: () => this.seeDepth() });
     this.controls.addEventListener('change', () => this.redraw());
     new ResizeObserver(() => this.fitToCanvas()).observe(canvas);
 
@@ -58,6 +62,7 @@ export class ModelScene {
     this.realMaterial.color.set(0xffffff);
     this.realMaterial.vertexColors = true;
     this.edgeMaterial = new THREE.LineBasicMaterial({ color: 0x20262e });
+    this.contourMaterial = new LineMaterial({ color: 0x10151b, linewidth: 2.5, polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }); // also over what is chosen
     this.faceMaterial = new THREE.MeshStandardMaterial({
       color: ACCENT, roughness: 0.6, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1,
     });
@@ -102,8 +107,32 @@ export class ModelScene {
     for (const prepare of this.beforeDraw) prepare();
     this.aim();
     seeClose(this.camera, this.controls.target);
-    this.renderer.render(this.scene, this.camera);
+    this.drawContours();
+    this.sun.shadow.intensity = 1 - this.camera.flat; // a shadow says how high something is, and covers lines
+    this.camera.draw(this.renderer, this.scene);
     return this.canvas;
+  }
+
+  /** Flat, every part gets a clear outline, or parts in front of each other would melt into one. */
+  drawContours() {
+    const { isFlat, back } = this.camera;
+    // While the view turns, no outlines: working them out anew for every picture would make it stutter
+    const still = isFlat && this.contourSide?.distanceTo(back) < 1e-6;
+    if (isFlat && !still) this.redraw();
+    this.contourSide = isFlat ? back : null;
+    for (const group of [...[...this.parts.values()].map((p) => p.group), ...this.previews.children]) {
+      const old = group.contour;
+      if (still && old?.side.distanceTo(back) < 1e-6) { old.visible = !group.look; continue; }
+      if (old) old.visible = false;
+      if (!still || group.look) continue;
+      if (old) this.remove(old);
+      const lines = [...contourOf(group.box, back.toArray()), ...group.box.lines];
+      if (!lines.length) continue;
+      group.contour = new LineSegments2(new LineSegmentsGeometry().setPositions(lines), this.contourMaterial);
+      group.contour.side = back;
+      group.contour.raycast = () => {}; // a tap is for the part itself
+      group.add(group.contour);
+    }
   }
 
   /** Sun and floor go with the size of what you make. */
@@ -114,7 +143,9 @@ export class ModelScene {
     const middle = new THREE.Vector3(...max.map((v, i) => (v + min[i]) / 2));
     aimSun(this.sun, middle, SUN, radius);
     this.sun.shadow.normalBias = radius * 0.004; // or round walls would shade themselves in stripes
-    this.grid.setReach(Math.max(260, 3 * (radius + middle.length())));
+    const reach = Math.max(260, 3 * (radius + middle.length()));
+    this.grid.setReach(reach);
+    this.camera.reach = 2 * reach;
   }
 
   fitToCanvas() {
@@ -311,7 +342,7 @@ export class ModelScene {
   /** Where a point of the model is on the canvas, in pixels. z is the distance to the eye. */
   toScreen(point) {
     const p = new THREE.Vector3(...point);
-    const distance = p.distanceTo(this.camera.position);
+    const distance = p.distanceTo(this.camera.eyeFor(this.controls.target));
     p.project(this.camera);
     const { clientWidth: w, clientHeight: h } = this.canvas;
     return { x: ((p.x + 1) / 2) * w, y: ((1 - p.y) / 2) * h, distance, behind: p.z > 1 };
@@ -325,15 +356,12 @@ export class ModelScene {
 
   /** How many mm one pixel is, at this point of the model. */
   mmPerPixel(point) {
-    const depth = this.camera.position.distanceTo(new THREE.Vector3(...point));
-    return (2 * depth * Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2))) / this.canvas.clientHeight;
+    return this.camera.heightAt(new THREE.Vector3(...point)) / this.canvas.clientHeight;
   }
 
   rayAt({ x, y }) {
     const { clientWidth: w, clientHeight: h } = this.canvas;
-    const ray = new THREE.Raycaster();
-    ray.setFromCamera(new THREE.Vector2((x / w) * 2 - 1, 1 - (y / h) * 2), this.camera);
-    return ray;
+    return this.camera.ray((x / w) * 2 - 1, 1 - (y / h) * 2);
   }
 
   /** The point that a mouse or finger means, for zooming there, or null. */
@@ -391,7 +419,7 @@ export class ModelScene {
    */
   spotAt(spot, pointerType) {
     const ray = this.rayAt(spot);
-    const eye = this.camera.position.toArray();
+    const eye = this.camera.eyeFor(this.controls.target).toArray();
     const meshes = [...this.parts].filter(([id]) => this.shows(id) && !this.ignored?.includes(id)).map(([, { group }]) => group.children[0]);
     const [first] = ray.intersectObjects(meshes);
     const hit = this.hit(spot, pointerType);
@@ -410,11 +438,13 @@ export class ModelScene {
 
   /** Can you see this point, or does a part stand in front of it? */
   sees(point, meshes) {
-    const eye = this.camera.position;
-    const way = new THREE.Vector3(...point).sub(eye);
+    const at = new THREE.Vector3(...point);
+    const eye = this.camera.eyeFor(at);
+    const way = at.sub(eye);
     const far = way.length();
+    const deep = this.camera.isFlat ? this.camera.away : far;
     const [first] = new THREE.Raycaster(eye, way.normalize(), 0, far).intersectObjects(meshes);
-    return !first || first.distance > far * 0.998 - 0.1; // the edge lies on the surface itself
+    return !first || first.distance > far - 0.002 * deep - 0.1; // the edge lies on the surface itself
   }
 
   nearestEdge(spot, reach, meshes) {
@@ -452,7 +482,7 @@ export class ModelScene {
   /** A small picture of just these parts, for the library, as a data: address. Without ids: of the preview; box: where that is. */
   portrait(ids, box = null) {
     const { camera, controls: { target }, canvas, renderer } = this;
-    const [at, to, aspect, background] = [camera.position.clone(), target.clone(), camera.aspect, this.scene.background];
+    const [at, to, aspect, flat, background] = [camera.position.clone(), target.clone(), camera.aspect, camera.flat, this.scene.background];
     const seen = [this.grid, this.highlight, this.touched, ids.length ? this.previews : null, this.line].filter((o) => o?.visible);
     this.showChoices([]);
     for (const o of seen) o.visible = false;
@@ -460,7 +490,7 @@ export class ModelScene {
     const { min, max } = box ?? this.bounds(ids);
     this.look('corner', { min: [...min], max: [...max] });
     camera.updateMatrixWorld();
-    renderer.render(this.scene, camera);
+    camera.draw(renderer, this.scene);
     // Cut out just what is there, so that it fills the small picture
     const seenAt = [0, 1, 2, 3, 4, 5, 6, 7].map((n) => new THREE.Vector3(...[...min].map((v, i) => ((n >> i) & 1 ? [...max][i] : v))).project(camera))
       .map((q) => [(q.x + 1) * canvas.width / 2, (1 - q.y) * canvas.height / 2]);
@@ -472,7 +502,8 @@ export class ModelScene {
     for (const [id, { group }] of this.parts) group.visible = this.shows(id);
     camera.position.copy(at);
     target.copy(to);
-    camera.aspect = aspect;
+    Object.assign(camera, { aspect, flat });
+    camera.updateProjectionMatrix();
     this.scene.background = background;
     this.controls.update();
     this.redraw();
@@ -482,30 +513,60 @@ export class ModelScene {
   look(view, box = this.bounds()) {
     const [min, max] = [new THREE.Vector3(...box.min), new THREE.Vector3(...box.max)];
     const middle = min.clone().add(max).multiplyScalar(0.5);
-    this.lookAlong(new THREE.Vector3(...VIEWS[view]).normalize(), middle, max.clone().sub(min).multiplyScalar(0.5));
+    this.lookAlong(new THREE.Vector3(...VIEWS[view]).normalize(), middle, max.clone().sub(min).multiplyScalar(0.5), view !== 'corner');
   }
 
   /** The same, but gliding there. A finger on the picture, or the wheel, ends it. */
   glideTo(view, box = this.bounds()) {
     const { camera, controls: { target }, canvas } = this;
-    const from = { target: target.clone(), away: camera.position.clone().sub(target) };
+    const now = () => ({ target: target.clone(), away: camera.position.clone().sub(target), flat: camera.flat });
+    const from = now();
     this.look(view, box);
-    const to = { target: target.clone(), away: camera.position.clone().sub(target) };
+    const to = now();
+    const mine = this.glide = {}; // a newer one ends this one
     const turn = new THREE.Quaternion().setFromUnitVectors(from.away.clone().normalize(), to.away.clone().normalize());
     const start = performance.now();
     let stopped = false;
     for (const sort of ['pointerdown', 'wheel']) canvas.addEventListener(sort, () => { stopped = true; }, { once: true, capture: true, passive: true });
     const step = () => {
+      if (this.glide !== mine) return;
       const t = stopped ? 1 : Math.min(1, (performance.now() - start) / GLIDE);
       const s = t * t * (3 - 2 * t);
       const far = from.away.length() + s * (to.away.length() - from.away.length());
       target.lerpVectors(from.target, to.target, s);
+      camera.flat = t === 1 ? to.flat : from.flat + s * (to.flat - from.flat);
+      camera.updateProjectionMatrix();
       camera.position.copy(target);
       if (t === 1) camera.position.add(to.away);
       else camera.position.addScaledVector(from.away.clone().normalize().applyQuaternion(new THREE.Quaternion().slerp(turn, s)), far);
       this.controls.update();
       this.redraw();
-      if (t < 1) requestAnimationFrame(step);
+      if (t < 1) requestAnimationFrame(step); else this.glide = null;
+    };
+    step();
+  }
+
+  /** Flat always, or only from the front, from above, and so on. */
+  setAlwaysFlat(always) {
+    this.alwaysFlat = always;
+    this.setFlat(always ? 1 : 0);
+  }
+
+  /** As soon as you turn a flat view, you want to see what is in front and what behind. */
+  seeDepth() { if (this.camera.flat && !this.alwaysFlat && !this.glide) this.setFlat(0); }
+
+  /** Goes there little by little. What is as deep as the target keeps its size. */
+  setFlat(to) {
+    const { camera } = this;
+    const [from, start, mine] = [camera.flat, performance.now(), {}];
+    this.glide = mine;
+    const step = () => {
+      if (this.glide !== mine) return;
+      const t = Math.min(1, (performance.now() - start) / GLIDE);
+      camera.flat = t === 1 ? to : from + t * (to - from);
+      camera.updateProjectionMatrix();
+      this.redraw();
+      if (t < 1) requestAnimationFrame(step); else this.glide = null;
     };
     step();
   }
@@ -528,8 +589,9 @@ export class ModelScene {
     this.lookAlong(from, min.clone().add(max).multiplyScalar(0.5), max.clone().sub(min).multiplyScalar(0.5));
   }
 
-  /** half: half the size of the box that must be seen around the middle, or a number for a ball. */
-  lookAlong(from, middle, half) {
+  /** half: half the size of the box that must be seen around the middle, or a number for a ball. straight: flat, see FlatCamera. */
+  lookAlong(from, middle, half, straight = this.camera.flat > 0) {
+    const flat = straight || this.alwaysFlat;
     const up = Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) * FILLED;
     const right = up * this.camera.aspect;
     const x = new THREE.Vector3(0, 0, 1).cross(from);
@@ -538,12 +600,18 @@ export class ModelScene {
     const y = from.clone().cross(x);
     // As close as possible, so that every corner of the box is still inside.
     let far = Math.max(this.controls.minDistance, half.isVector3 ? 0 : half / Math.min(up, right));
+    let front = 0; // of the box, seen from its middle
     for (let n = 0; n < 8 && half.isVector3; n++) {
       const corner = new THREE.Vector3(n & 1 ? half.x : -half.x, n & 2 ? half.y : -half.y, n & 4 ? half.z : -half.z);
-      far = Math.max(far, corner.dot(from) + Math.max(Math.abs(corner.dot(x)) / right, Math.abs(corner.dot(y)) / up));
+      front = Math.max(front, corner.dot(from));
+      far = Math.max(far, (flat ? 0 : corner.dot(from)) + Math.max(Math.abs(corner.dot(x)) / right, Math.abs(corner.dot(y)) / up));
     }
-    this.controls.target.copy(middle);
-    this.camera.position.copy(middle).addScaledVector(from, far);
+    this.glide = null;
+    this.camera.flat = flat ? 1 : 0;
+    // Flat, it makes no difference how deep the target is. At the front the camera never ends up inside a part
+    this.controls.target.copy(middle).addScaledVector(from, flat ? front : 0);
+    this.camera.position.copy(this.controls.target).addScaledVector(from, far);
+    this.camera.updateProjectionMatrix();
     this.controls.update();
     this.redraw();
   }

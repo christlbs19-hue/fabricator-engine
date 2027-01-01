@@ -41,14 +41,14 @@ export function pointUnder(ray, solids, plane, drawing = false) {
 
 /**
  * Zooms to what is under the mouse or fingers, and turns around a pivot.
- * under(event): the point there, see pointUnder(). pivot(): the point to turn around, or null.
+ * under(event): the point there, see pointUnder(). pivot(): the point to turn around, or null. onTurn(): the view is being turned.
  *
  * WHY turning is special: making the pivot the new target would make the picture jump. Instead it stays where
  * it is on the screen: the controls turn, and then everything is shifted so that it is in the same spot again.
  * If you are so close to a detail that the pivot is out of the picture, it turns around what you point at, or
  * the detail would fly away.
  */
-export function steadyView({ camera, controls, canvas, under, pivot }) {
+export function steadyView({ camera, controls, canvas, under, pivot, onTurn }) {
   const last = { point: null, at: -Infinity, x: 0, y: 0 };
   let held = null;
 
@@ -61,6 +61,12 @@ export function steadyView({ camera, controls, canvas, under, pivot }) {
     if (!last.point) return;
     const sight = camera.getWorldDirection(new THREE.Vector3());
     const deep = last.point.clone().sub(camera.position).dot(sight);
+    if (camera.isFlat) { // it stays as large as it is: the camera goes along with the target
+      const step = sight.multiplyScalar(deep - camera.position.distanceTo(controls.target));
+      camera.position.add(step);
+      controls.target.add(step);
+      return;
+    }
     if (deep > 0) controls.target.copy(camera.position).addScaledVector(sight, Math.min(controls.maxDistance, Math.max(controls.minDistance, deep)));
   };
 
@@ -78,6 +84,7 @@ export function steadyView({ camera, controls, canvas, under, pivot }) {
   controls.addEventListener('start', hold);
   controls.addEventListener('change', () => {
     if (![0, 3].includes(controls.state)) { held = null; return; } // ROTATE, TOUCH_ROTATE in OrbitControls
+    onTurn?.();
     if (!held) { hold(); return; }
     camera.updateMatrixWorld();
     const off = held.point.clone().sub(camera.localToWorld(held.seen.clone()));

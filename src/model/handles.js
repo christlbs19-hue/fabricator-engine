@@ -124,10 +124,14 @@ export class Handles {
 
   /** Before every picture: keep the arrows the same size on the screen. */
   place() {
-    for (const { mesh, at, slide, grip, all, flat, direction } of this.arrows) {
+    const { camera } = this.scene;
+    for (const { mesh, at, slide, grip, ring, all, flat, direction } of this.arrows) {
+      // Flat, an arrow straight at you is only a dot in the way, and you wouldn't see what it does
+      const atYou = camera.isFlat && !slide && !grip && !ring && Math.abs(new THREE.Vector3(...direction).normalize().dot(camera.back)) > 0.999;
+      mesh.visible = !(atYou && this.arrows.length > 1);
       // Squares on the far side are fainter, or you couldn't tell which side they belong to
       if (grip && !all && !flat) {
-        const away = new THREE.Vector3(...direction).dot(this.scene.camera.position.clone().sub(new THREE.Vector3(...at()))) < 0;
+        const away = new THREE.Vector3(...direction).dot(this.eyeFrom(new THREE.Vector3(...at()))) < (camera.isFlat ? -0.01 : 0);
         for (const { material } of mesh.children) material.opacity = away ? 0.4 : 1;
         mesh.userData.away = away;
       }
@@ -136,6 +140,9 @@ export class Handles {
       mesh.scale.setScalar(LENGTH * this.scene.mmPerPixel(at()));
     }
   }
+
+  /** Which way you are, seen from there. */
+  eyeFrom(at) { return this.scene.camera.eyeFor(at).sub(at).normalize(); }
 
   /** Where the arrows are in the picture, in pixels. */
   onScreen() {
@@ -159,7 +166,7 @@ export class Handles {
     const axis = new THREE.Vector3(...arrow.direction);
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(axis, middle);
     const arm = (p) => { const at = this.scene.rayAt(p).ray.intersectPlane(plane, new THREE.Vector3()); return at?.sub(middle); };
-    const look = this.scene.camera.position.clone().sub(middle).normalize();
+    const look = this.eyeFrom(middle);
     let [last, sum] = [arm(spot), 0];
     if (last && Math.abs(look.dot(axis)) > 0.25) {
       return (p) => {
@@ -185,7 +192,7 @@ export class Handles {
 
   tip({ mesh, direction, slide, grip, ring }) {
     if (ring) { // for its number: the spot where this ring comes closest to you
-      const to = this.scene.camera.position;
+      const to = this.scene.camera.eyeFor(mesh.position);
       return this.around({ mesh }).reduce((a, b) => (a.distanceTo(to) < b.distanceTo(to) ? a : b));
     }
     if (slide || grip) return mesh.position.clone();
@@ -197,6 +204,7 @@ export class Handles {
     this.place();
     let best = null;
     for (const arrow of this.arrows) {
+      if (!arrow.mesh.visible) continue;
       if (arrow.ring) {
         const far = Math.min(...this.around(arrow, 72).map((v) => { const q = this.scene.toScreen(v.toArray()); return Math.hypot(q.x - spot.x, q.y - spot.y); }));
         if (far < share * RING_REACH && (!best || far < best.far)) best = { far, arrow };
@@ -212,7 +220,7 @@ export class Handles {
   /** The flat sheet that a dot slides on, and where the finger starts on it. */
   sheetAt(arrow, spot) {
     const at = new THREE.Vector3(...arrow.at());
-    const look = this.scene.camera.position.clone().sub(at).normalize();
+    const look = this.eyeFrom(at);
     // The floor, unless you see it so much from the side that one pixel would be a big step.
     const normal = arrow.normal ?? (Math.abs(look.z) > 0.3 ? [0, 0, 1] : Math.abs(look.x) > Math.abs(look.y) ? [1, 0, 0] : [0, 1, 0]);
     const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(new THREE.Vector3(...normal), at);
@@ -222,15 +230,15 @@ export class Handles {
   meet(plane, spot) {
     const point = this.scene.rayAt(spot).ray.intersectPlane(plane, new THREE.Vector3());
     // Close to the horizon the floor is kilometres away.
-    return point && point.distanceTo(this.scene.camera.position) < 5 * this.scene.camera.position.distanceTo(this.scene.controls.target) ? point : null;
+    const { camera } = this.scene;
+    return point && (camera.isFlat || point.distanceTo(camera.position) < 5 * camera.away) ? point : null;
   }
 
   /** Which way the arrow points on the screen, and how many pixels one mm is. */
   pixelsPerMm(arrow) {
     const { camera, canvas } = this.scene;
     const from = arrow.mesh.position;
-    const depth = from.distanceTo(camera.position);
-    const facing = canvas.clientHeight / (2 * depth * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2)));
+    const facing = canvas.clientHeight / camera.heightAt(from);
     const a = this.scene.toScreen(from.toArray());
     const b = this.scene.toScreen(from.clone().addScaledVector(new THREE.Vector3(...arrow.direction), 1).toArray());
     const [x, y] = [b.x - a.x, b.y - a.y];

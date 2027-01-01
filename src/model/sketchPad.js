@@ -36,14 +36,14 @@ export class SketchPad {
     this.outline = [];
     this.path = [];
     this.ghosts = ghosts;
-    this.before = { position: camera.position.clone(), target: controls.target.clone(), touches: controls.touches, mouse: controls.mouseButtons };
+    this.before = { position: camera.position.clone(), target: controls.target.clone(), flat: camera.flat, touches: controls.touches, mouse: controls.mouseButtons };
     controls.touches = { ONE: null, TWO: THREE.TOUCH.DOLLY_PAN };
     controls.mouseButtons = { LEFT: null, MIDDLE: THREE.MOUSE.PAN, RIGHT: THREE.MOUSE.PAN };
     controls.enableRotate = false;
 
     const [x, y, n] = [frame.x, frame.y, frame.normal].map((v) => new THREE.Vector3(...v));
     camera.up.copy(y);
-    this.scene.lookAlong(n, new THREE.Vector3(...frame.origin), Math.max(12, size * 0.6));
+    this.scene.lookAlong(n, new THREE.Vector3(...frame.origin), Math.max(12, size * 0.6), true);
     // The ground's grid moves to the place we draw on.
     this.scene.dim(true);
     grid.layOn(frame.origin, new THREE.Matrix4().makeBasis(x, y, n));
@@ -60,6 +60,8 @@ export class SketchPad {
     camera.up.set(0, 0, 1);
     camera.position.copy(this.before.position);
     controls.target.copy(this.before.target);
+    camera.flat = this.before.flat;
+    camera.updateProjectionMatrix();
     controls.update();
     this.scene.dim(false);
     grid.layDown();
