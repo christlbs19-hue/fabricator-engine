@@ -1280,9 +1280,11 @@ export class Modeler {
   // ---- Files -----------------------------------------------------------------------
 
   /** Text that load() understands. Exact shapes, not triangles. Of a real part only what it is and where. */
-  save() {
+  /** ranges: see range.js. It is only kept with the model. */
+  save(ranges) {
     return JSON.stringify({
       version: 2,
+      ranges,
       own: specsOf(this.parts.map((p) => p.real)), // recipes of your own motors
       parts: this.parts.map(({ id, name, on, shape, real, place, room, of, was, magnet, holds }) => (real ? { id, name, on, real, place, room, of, was, holds } : { id, name, on, shape: shape.serialize(), of, was, magnet, holds })),
     });

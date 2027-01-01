@@ -57,6 +57,7 @@ const GOALS = [
   { title: 'Will it break?', words: 'strength strong break stress force load weight bend test fem', button: 'test-strength' },
   { title: 'Print it', words: 'print stl export save 3d printer slicer', button: 'stl' },
   { title: 'Use it in another program', words: 'step export save cad file backup fusion onshape freecad plasticity', button: 'step' },
+  { title: 'Work in millimetres, centimetres or metres', words: 'scale range size unit units mm cm m millimeter millimeters centimeter centimeters meter meters tiny small large huge big default start steps grid', show: 'range-section', then: 'Choose the size under “Size I work in”. New boxes, cylinders and drawings start that large.' },
   { title: 'Work with a keyboard', words: 'keys keyboard shortcut shortcuts hotkeys keybind keybinds mouse', show: 'keys', opens: true, then: '' },
   { title: 'Delete a part', words: 'delete remove erase trash', button: 'delete', needs: 'part' },
 ];

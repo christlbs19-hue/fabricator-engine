@@ -14,6 +14,7 @@
 // "values" holds the numbers. The page changes them and asks for step() again.
 
 import { LEAST } from '../library/warnings.js';
+import { least, sized, upTo } from './range.js';
 import { boxLines, diameterLines, SIDES, sidesMoving, thicknessAt, thicknessLines } from './dimensions.js';
 import { centreOf } from './shapes.js';
 import { boxGrips, cylinderGrips } from './sizeTool.js';
@@ -23,6 +24,8 @@ const middle = ({ min, max }) => min.map((v, i) => (v + max[i]) / 2);
 const signed = (v) => Math.abs(v) > 1e-6;
 /** A size that is simply one of the tool's values. rest: see dimensions.js */
 const sizeOf = (values, key, label, rest) => ({ label, value: () => values[key], set: (v) => ({ [key]: v }), ...rest });
+
+const tidySum = (a, b) => Math.round((a + b) * 1000) / 1000;
 
 /** While you didn't choose a place yourself, a new part stays beside the others, however large it gets. */
 function besideOthers(tool, place, size) {
@@ -39,7 +42,7 @@ export function boxTool(place) {
   return besideOthers({
     title: 'New box',
     fit: true, // see all of it when it appears
-    values: { width: 40, depth: 40, height: 20, x: place(40), y: 0 },
+    values: { width: sized(40), depth: sized(40), height: sized(20), x: place(sized(40)), y: 0 },
     fields: [
       { key: 'width', label: 'Width', min: LEAST }, { key: 'depth', label: 'Depth', min: LEAST },
       { key: 'height', label: 'Height', min: LEAST }, { key: 'x', label: 'Middle, X' }, { key: 'y', label: 'Middle, Y' },
@@ -62,7 +65,7 @@ export function cylinderTool(place) {
   return besideOthers({
     title: 'New cylinder',
     fit: true,
-    values: { diameter: 20, height: 20, x: place(20), y: 0 },
+    values: { diameter: sized(20), height: sized(20), x: place(sized(20)), y: 0 },
     fields: [
       { key: 'diameter', label: 'Diameter', min: LEAST }, { key: 'height', label: 'Height', min: LEAST },
       { key: 'x', label: 'Middle, X' }, { key: 'y', label: 'Middle, Y' },
@@ -132,7 +135,7 @@ export function pushTool(part, face, picture, mirror) {
         direction: face.normal,
         value: () => this.distance,
         onDrag: (mm) => (round
-          ? { diameter: Math.max(0.2, face.diameter + 2 * mm * (face.hole ? -1 : 1)) }
+          ? { diameter: Math.max(least(0.2), face.diameter + 2 * mm * (face.hole ? -1 : 1)) }
           : { distance: mm }),
       }];
     },
@@ -182,7 +185,7 @@ export function extrudeTool(frame, part, shapes) {
   return {
     title: onPart ? 'Add or cut' : 'Height',
     note: onPart ? 'Drag the arrow out to add material, or in to cut.' : 'Drag the arrow, or type a height.',
-    values: { mode: 'add', distance: 10 },
+    values: { mode: 'add', distance: sized(10) },
     choices: onPart ? [{ key: 'mode', label: 'What to do', options: [['add', 'Add'], ['cut', 'Cut'], ['through', 'Cut through']] }] : [],
     get fields() {
       if (this.values.mode === 'through') return [];
@@ -221,7 +224,7 @@ export function revolveTool(frame, part, shapes) {
     fields: [{ key: 'angle', label: 'Angle', unit: 'degrees', step: 15 }, { key: 'at', label: 'Line at' }],
     get line() {
       const { along, at } = this.values;
-      return [-150, 150].map((v) => fromFrame(frame, along === 'up' ? [at, v] : [v, at]));
+      return [-sized(150), sized(150)].map((v) => fromFrame(frame, along === 'up' ? [at, v] : [v, at]));
     },
     step() {
       const { along, at, angle, mode } = this.values;
@@ -233,7 +236,7 @@ export function revolveTool(frame, part, shapes) {
 /** A pipe, or another shape, that follows a path. */
 export function pathTool(frame, part, points) {
   const onPart = part !== null;
-  const number = (key, label, min = 0.1) => ({ key, label, min });
+  const number = (key, label, min = least(0.1)) => ({ key, label, min });
   const FIELDS = {
     circle: [number('diameter', 'Diameter'), number('wall', 'Wall, 0 is solid', 0)],
     rectangle: [number('width', 'Width'), number('height', 'Height')],
@@ -244,7 +247,7 @@ export function pathTool(frame, part, points) {
     title: 'Follow the path',
     fit: true,
     note: 'The bend is measured to the middle of the pipe. 0 makes sharp corners.',
-    values: { kind: 'circle', diameter: 8, wall: 0, width: 10, height: 4, sides: 6, size: 8, bend: 8, mode: 'add' },
+    values: { kind: 'circle', diameter: sized(8), wall: 0, width: sized(10), height: sized(4), sides: 6, size: sized(8), bend: sized(8), mode: 'add' },
     choices: [
       ...(onPart ? [{ key: 'mode', label: 'What to do', options: [['add', 'Add'], ['cut', 'Cut']] }] : []),
       { key: 'kind', label: 'What follows the path', options: [['circle', 'Pipe'], ['rectangle', 'Bar'], ['slot', 'Slot'], ['polygon', 'Polygon']] },
@@ -275,7 +278,7 @@ export function loftTool(frame, part, shapes) {
     title: 'Blend',
     fit: true,
     note: 'Set how high each shape stands above the first one. Or drag the arrow.',
-    values: { height1: 20, height2: 40, sides: 'straight', mode: 'add' },
+    values: { height1: sized(20), height2: sized(40), sides: 'straight', mode: 'add' },
     choices: [
       ...(onPart ? [{ key: 'mode', label: 'What to do', options: [['add', 'Add'], ['cut', 'Cut']] }] : []),
       // Between two shapes there is nothing to smooth.
@@ -288,7 +291,7 @@ export function loftTool(frame, part, shapes) {
         at: () => add(spot, frame.normal, way() * this.values[last]),
         direction: frame.normal,
         value: () => way() * this.values[last],
-        onDrag: (mm) => ({ [last]: Math.max(0.1, way() * mm) }),
+        onDrag: (mm) => ({ [last]: Math.max(least(0.1), way() * mm) }),
       }];
     },
     sizes() { return [sizeOf(this.values, last, 'Height', { min: LEAST, arrow: 0 })]; },
@@ -325,7 +328,7 @@ export function insetTool(part, face, info) {
     note: 'Follows the outline of the face, a little smaller all around.',
     hidesChoice: true,
     limit: 'inset',
-    values: { kind: 'pocket', inset: 3, depth: 3 },
+    values: { kind: 'pocket', inset: sized(3), depth: sized(3) },
     choices: [{ key: 'kind', label: 'What to make', options: [['pocket', 'Push in'], ['raise', 'Raise'], ['rim', 'Only a rim']] }],
     get fields() {
       return [{ key: 'inset', label: 'Width of the edge', min: LEAST }, { key: 'depth', label: this.values.kind === 'pocket' ? 'Depth' : 'Height', min: LEAST }];
@@ -335,7 +338,7 @@ export function insetTool(part, face, info) {
       return [{
         at: () => add(info.centre, info.normal, way() * this.values.depth), direction: info.normal,
         value: () => way() * this.values.depth,
-        onDrag: (mm) => ({ depth: Math.max(0.1, way() * mm) }),
+        onDrag: (mm) => ({ depth: Math.max(least(0.1), way() * mm) }),
       }];
     },
     sizes() { return [sizeOf(this.values, 'depth', this.fields[1].label, { min: LEAST, arrow: 0 })]; },
@@ -349,7 +352,7 @@ export function shellTool(part, face) {
     note: 'The chosen face becomes the opening. The outside keeps its size.',
     hidesChoice: true, // or the orange face would cover the opening
     limit: 'thickness',
-    values: { thickness: 2 },
+    values: { thickness: sized(2) },
     fields: [{ key: 'thickness', label: 'Wall thickness', min: LEAST }],
     step() { return { type: 'shell', part, face, ...this.values }; },
   };
@@ -365,7 +368,7 @@ export function moveTool(parts, box, copy, others = [], offered = false, toothed
     parts,
     catches: { box, others: copy ? [...others, box] : others, toothed },
     note: 'Drag the dot or an arrow, or type how far. It catches where parts line up.',
-    values: { x: copy ? Math.ceil(box.max[0] - box.min[0]) + 10 : 0, y: 0, z: 0 },
+    values: { x: copy ? tidySum(upTo(box.max[0] - box.min[0]), sized(10)) : 0, y: 0, z: 0 },
     fields: ['x', 'y', 'z'].map((key) => ({ key, label: `${key.toUpperCase()}` })),
     arrows() {
       return ['x', 'y', 'z'].map((key, i) => ({
@@ -452,7 +455,7 @@ export function combineTool(type, part) {
 /** Copies of whole parts in a row, a grid or a circle. magnets: some of them are. around: [x, y, z], where a circle has its middle. */
 export function patternTool(parts, box, { magnets = false, around = [0, 0, 0] } = {}) {
   const [x0, y0, z0] = around.map((v) => Number(v.toFixed(2)));
-  const wide = [0, 1, 2].map((i) => Math.ceil(box.max[i] - box.min[i]) + 5);
+  const wide = [0, 1, 2].map((i) => tidySum(upTo(box.max[i] - box.min[i]), sized(5)));
   const others = (axis) => ['x', 'y', 'z'].filter((a) => a !== axis);
   const number = (key, label) => ({ key, label, min: 1, unit: '', step: 1 });
   return {
@@ -489,7 +492,7 @@ export function patternTool(parts, box, { magnets = false, around = [0, 0, 0] } 
     get line() {
       const { kind, axis, x, y, z } = this.values;
       if (kind !== 'circle') return null;
-      return [-150, 150].map((v) => ['x', 'y', 'z'].map((a, i) => (a === axis ? v : [x, y, z][i])));
+      return [-sized(150), sized(150)].map((v) => ['x', 'y', 'z'].map((a, i) => (a === axis ? v : [x, y, z][i])));
     },
     step() {
       const { kind, axis, count, apart, countX, countY, apartX, apartY, x, y, z, turns } = this.values;

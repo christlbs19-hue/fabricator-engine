@@ -16,6 +16,7 @@ import { hasPicture, looksLike, partOf } from '../library/catalogue.js';
 import { springMesh } from '../library/springLook.js';
 import { loadLook, lookGroup, lookNow } from '../library/look.js';
 import { flatFrame } from './vec.js';
+import { least, rangeNow, sized } from './range.js';
 
 const ACCENT = 0xf0913a;
 const EDGE_REACH = { touch: 18, pen: 10, mouse: 8 }; // px: fingers are less exact than a mouse
@@ -27,10 +28,14 @@ const TINY = 70; // pixels: something smaller is hard to see and to tap
 const FILLED = 0.66; // how much of the picture "See everything" fills: sizes and arrows need room too
 const GLIDE = 260; // ms from one view to the next, so that you keep your bearings
 
+const LOST = 0.15; // something new, this small beside everything else, can't be seen
 const around = (boxes) => ({
   min: [0, 1, 2].map((i) => Math.min(...boxes.map((b) => b.min[i]))),
   max: [0, 1, 2].map((i) => Math.max(...boxes.map((b) => b.max[i]))),
 });
+
+/** What to look at when there is nothing yet. */
+const emptyRoom = () => ({ min: [-40, -40, 0].map(sized), max: [40, 40, 30].map(sized) });
 
 export class ModelScene {
   constructor(canvas) {
@@ -42,13 +47,13 @@ export class ModelScene {
     this.grid = new Floor({ square: 10, reach: 260 }); // One square is 10 mm.
     this.scene.add(this.grid);
 
-    this.camera = new FlatCamera(35, 1, 0.1, 30000);
+    this.camera = new FlatCamera(35, 1, 0.1, 100000);
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
     this.camera.target = this.controls.target;
     this.alwaysFlat = false; // or only from the front, from above and while drawing
     this.controls.minDistance = 0.2;
-    this.controls.maxDistance = 20000;
+    this.controls.maxDistance = 60000;
     steadyView({ camera: this.camera, controls: this.controls, canvas, under: (event) => this.pointUnder(event), pivot: () => this.pivot?.(), onTurn: () => this.seeDepth() });
     this.controls.addEventListener('change', () => this.redraw());
     new ResizeObserver(() => this.fitToCanvas()).observe(canvas);
@@ -90,7 +95,7 @@ export class ModelScene {
     this.guideMaterial = new LineMaterial({ color: 0x5aa2ff, linewidth: 3, depthTest: false, transparent: true });
     this.scene.add(this.highlight, this.previews, this.extras, this.mirror, this.line, this.touched);
     this.beforeDraw = []; // things to do before every picture
-    this.look('corner', { min: [-40, -40, 0], max: [40, 40, 30] });
+    this.look('corner', emptyRoom());
   }
 
   redraw() {
@@ -106,7 +111,7 @@ export class ModelScene {
     this.camera.updateMatrixWorld(); // or labels would stand where things were one picture ago
     for (const prepare of this.beforeDraw) prepare();
     this.aim();
-    seeClose(this.camera, this.controls.target);
+    seeClose(this.camera, this.controls.target, Math.max(1, this.camera.position.distanceTo(this.controls.target) / 1000));
     this.drawContours();
     this.sun.shadow.intensity = 1 - this.camera.flat; // a shadow says how high something is, and covers lines
     this.camera.draw(this.renderer, this.scene);
@@ -138,13 +143,14 @@ export class ModelScene {
   /** Sun and floor go with the size of what you make. */
   aim() {
     const boxes = [...[...this.parts.values()].map((p) => p.picture), ...this.previews.children.map((g) => g.box)];
-    const { min, max } = boxes.length ? around(boxes) : { min: [-40, -40, 0], max: [40, 40, 30] };
-    const radius = Math.max(5, Math.hypot(...max.map((v, i) => v - min[i])) / 2 + Math.max(0, max[2]) * 0.6);
+    const { min, max } = boxes.length ? around(boxes) : emptyRoom();
+    const radius = Math.max(least(5), Math.hypot(...max.map((v, i) => v - min[i])) / 2 + Math.max(0, max[2]) * 0.6);
     const middle = new THREE.Vector3(...max.map((v, i) => (v + min[i]) / 2));
     aimSun(this.sun, middle, SUN, radius);
     this.sun.shadow.normalBias = radius * 0.004; // or round walls would shade themselves in stripes
-    const reach = Math.max(260, 3 * (radius + middle.length()));
+    const reach = Math.max(sized(260), 3 * (radius + middle.length()));
     this.grid.setReach(reach);
+    this.grid.look.uniforms.square.value = rangeNow().square;
     this.camera.reach = 2 * reach;
   }
 
@@ -326,7 +332,7 @@ export class ModelScene {
       const normal = new THREE.Vector3(...plane.normal);
       middle.addScaledVector(normal, -middle.clone().sub(new THREE.Vector3(...plane.origin)).dot(normal));
       const { x, y } = flatFrame(plane.origin, plane.normal);
-      const size = (d) => d.reduce((sum, v, i) => sum + Math.abs(v) * (max[i] - min[i]), 0) + 16;
+      const size = (d) => d.reduce((sum, v, i) => sum + Math.abs(v) * (max[i] - min[i]), 0) + sized(16);
       const shape = new THREE.PlaneGeometry(size(x), size(y));
       const sheet = new THREE.Group();
       sheet.add(new THREE.Mesh(shape, this.mirrorMaterial), new THREE.LineSegments(new THREE.EdgesGeometry(shape), this.mirrorEdge));
@@ -475,7 +481,7 @@ export class ModelScene {
 
   bounds(ids = [...this.parts.keys()].filter((id) => this.shows(id))) {
     const boxes = ids.map((id) => this.parts.get(id)?.picture).filter(Boolean);
-    if (!boxes.length) return { min: [-40, -40, 0], max: [40, 40, 30] };
+    if (!boxes.length) return emptyRoom();
     return around(boxes);
   }
 
@@ -574,9 +580,18 @@ export class ModelScene {
   /**
    * If something new lies outside the picture, step back in the same direction. If all there is looks tiny,
    * come closer: a spring of 3 mm would hide behind its own arrows. onlyTiny: leave it if it is outside.
+   * alone: come close to the new thing itself if it is much smaller than the rest.
    */
-  keepInView(pictures, onlyTiny = false) {
-    const box = around([...pictures, ...[...this.parts.values()].map((p) => p.picture)]);
+  keepInView(pictures, onlyTiny = false, alone = false) {
+    let box = around([...pictures, ...[...this.parts.values()].map((p) => p.picture)]);
+    const size = ({ min, max }) => Math.hypot(...max.map((v, i) => v - min[i]));
+    if (alone && pictures.length && size(around(pictures)) < LOST * size(box)) { // next to the rest it would be a dot: look at it alone
+      const { min, max } = around(pictures);
+      const more = size({ min, max });
+      box = { min: min.map((v) => v - more), max: max.map((v) => v + more) };
+      const [low, high] = [new THREE.Vector3(...box.min), new THREE.Vector3(...box.max)];
+      return void this.lookAlong(this.camera.position.clone().sub(this.controls.target).normalize(), low.clone().add(high).multiplyScalar(0.5), high.sub(low).multiplyScalar(0.5));
+    }
     const { clientWidth: w, clientHeight: h } = this.canvas;
     const corners = ({ min, max }) => [0, 1, 2, 3, 4, 5, 6, 7].map((n) => this.toScreen([n & 1 ? min[0] : max[0], n & 2 ? min[1] : max[1], n & 4 ? min[2] : max[2]]));
     const outside = pictures.some((one) => corners(one).some((p) => p.behind || p.x < 0 || p.x > w || p.y < 0 || p.y > h));

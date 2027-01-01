@@ -7,6 +7,7 @@ import '../style.css';
 import { materialOf } from '../parts/materials.js';
 import { attachTool } from './attachTool.js';
 import { lidTool, openingAt } from './lid.js';
+import { Ranges, RANGES, sized, upTo, weightText, workIn } from './range.js';
 import { magnetTool, wayToCoil } from './magnetTool.js';
 import { PARTS, partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
 import { spotOf, wayOf } from '../library/place.js';
@@ -68,7 +69,8 @@ const HINTS = {
 putIcons();
 const scene = new ModelScene(el('view'));
 const link = new ModelLink();
-let snap = 1;            // mm
+let snap = 1;            // mm, see showRange()
+let ranges = new Ranges(localStorage.getItem('fabricator-range')); // what you worked in last time
 let pick = 'faces';      // or 'parts', while several whole parts are being chosen
 let choice = null;       // see ModelScene.showChoice
 let tool = null;         // the open tool, see tools.js
@@ -250,7 +252,7 @@ function showGuides() {
   }
   scene.showMirror(tool?.plane !== undefined || tool?.useFace ? tool.plane : mirrorNow());
   const { frame, plan } = drawingOn ?? {};
-  const upright = plan === 'spin' && [-150, 150].map((v) => add(frame.origin, frame.y, v));
+  const upright = plan === 'spin' && [-sized(150), sized(150)].map((v) => add(frame.origin, frame.y, v));
   scene.showLine(tool?.line ?? upright ?? null);
 }
 
@@ -276,7 +278,7 @@ async function tryTool() {
     scene.showPreview(result);
     setReady(true);
     if (atOnce) showNumbers(result.pictures);
-    scene.keepInView(result.pictures, !tool.fit);
+    scene.keepInView(result.pictures, !tool.fit, Boolean(tool.fit && tool.again));
     tool.fit = false; // only once: later it would pull the picture away from your finger
     fail(null);
   } catch (error) {
@@ -484,7 +486,8 @@ async function change(what, extra, onError = say) {
   document.body.classList.add('working');
   try {
     const undone = lastStep;
-    receive(await link.ask(what, extra));
+    const [before, range] = [new Set(allParts()), ranges.of(chosenIds())];
+    receive(await link.ask(what, extra), () => ranges.keep(before, allParts(), range));
     say(null);
     if (what === 'undo') firstSteps.did('undo');
     if (what === 'undo') flash(`Undone: ${undone?.name}`);
@@ -501,9 +504,11 @@ async function change(what, extra, onError = say) {
   }
 }
 
-function receive({ parts, select, undo, redo }) {
+/** ready(): the parts are there, but nothing is chosen yet. */
+function receive({ parts, select, undo, redo }, ready) {
   const wasOpen = isOpen();
   scene.setParts(parts);
+  ready?.();
   if (wasOpen && !isOpen()) scene.focusOn(null); // the opened actuator is closed again: show everything
   if (scene.focus && select?.parts) scene.focusOn([...new Set([...scene.focus, ...select.parts])]); // or new parts would be invisible
   lastStep = undo || null;
@@ -528,7 +533,7 @@ function stillThere(what) {
 let picturing = 0; // a small picture for the start page, when you pause for a moment
 async function save() {
   try {
-    const text = await link.ask('save');
+    const text = await link.ask('save', { ranges: ranges.toJSON(allParts()) });
     if (!belongs()) return; // another tab opened another machine: this page loads again
     await saveModel(text);
     await saveRecord(recordOf([...scene.parts].map(([id, { name, of, holds, picture: p }]) => ({ ...p, id, name, of, holds }))));
@@ -548,6 +553,7 @@ function choose(next, point = null) {
   el('other-choice').hidden = true;
   choice = next?.parts ? { parts: wholes(scene.parts, next.parts) } : next;
   if (!choice) pick = 'faces';
+  showRange();
   scene.showChoice(choice);
   const face = chosenFace();
   if (face) firstSteps.did('face');
@@ -796,6 +802,7 @@ const pad = new SketchPad(scene, { snap: () => snap, onChange: showDrawing });
  * plan: what the drawing is for: 'any', 'spin', 'path' or 'blend'.
  * layers: the shapes of a blend that are drawn already.
  */
+/** size: how much of the place you see, written for centimetres if it is a new part. */
 function startDrawing(frame, part, size, plan = 'any', layers = []) {
   openTool(null);
   scene.showChoice(null);
@@ -906,7 +913,7 @@ function describeChoice() {
 
 function showWeight(pictures) {
   const grams = (p) => (p.real ? weightOf(partOf(p.real)) : (p.volume ?? 0) * 1e-6 * materialOf(p).density);
-  el('mass').textContent = `${pictures.reduce((sum, p) => sum + grams(p), 0).toFixed(1)} g`;
+  el('mass').textContent = weightText(pictures.reduce((sum, p) => sum + grams(p), 0));
   el('mass-name').textContent = pictures.some((p) => p.real || p.magnet) ? 'Weight' : 'In PLA';
 }
 
@@ -1083,6 +1090,43 @@ function putPart(id, spot) {
 
 /** Room for a new part next to what is there. */
 const place = (size) => (scene.parts.size ? Math.ceil(scene.bounds().max[0]) + 10 + size / 2 : 0);
+/** The same for shapes of your own: closer if they are tiny, further away if they are huge. */
+const placeOwn = (size) => (scene.parts.size ? Math.round((upTo(scene.bounds().max[0]) + sized(10) + size / 2) * 1000) / 1000 : 0);
+
+/** A tool for something new. If you take another range before you touched it, it starts again in that one. */
+function again(make) {
+  openTool(make());
+  tool.again = make;
+}
+
+/** Your own parts that are chosen: they have a range of their own. */
+const chosenIds = () => (choice?.parts ?? (choice ? [choice.part] : [])).filter((id) => scene.parts.has(id) && !scene.isReal(id));
+
+/** The range of what you work on now: its steps, the floor, and the words in the panel. */
+function showRange() {
+  const ids = chosenIds();
+  const key = ranges.of(ids);
+  workIn(key);
+  snap = ranges.steps[key];
+  for (const input of el('range').querySelectorAll('input')) input.checked = input.value === key;
+  el('range-note').textContent = ids.length ? `For ${ids.length > 1 ? 'these parts' : `“${scene.parts.get(ids[0]).name}”`}. Choose nothing to set it for new things.` : 'How large new things start. You can still type any size.';
+  if (el('snap').dataset.range !== key) {
+    el('snap').dataset.range = key;
+    el('snap').replaceChildren();
+    setupChoice('snap', RANGES[key].steps, snap, (step) => { snap = ranges.steps[key] = step; });
+  }
+  scene.redraw();
+}
+
+function changeRange(key) {
+  const ids = chosenIds();
+  ranges.set(key, ids);
+  if (!ids.length) localStorage.setItem('fabricator-range', key);
+  showRange();
+  if (tool?.again && !tool.used) again(tool.again);
+  if (!scene.parts.size && !tool) scene.look('corner');
+  save();
+}
 
 /** Buttons first finish what is open, so nothing gets lost. */
 const button = (id, action) => el(id).addEventListener('click', async () => {
@@ -1148,17 +1192,17 @@ function setupButtons() {
     showPanel();
   });
 
-  button('add-box', () => { choose(null); openTool(tools.boxTool(place)); });
-  button('add-cylinder', () => { choose(null); openTool(tools.cylinderTool(place)); });
-  button('add-drawing', () => { choose(null); startDrawing(GROUND, null, 60); });
+  button('add-box', () => { choose(null); again(() => tools.boxTool(placeOwn)); });
+  button('add-cylinder', () => { choose(null); again(() => tools.cylinderTool(placeOwn)); });
+  button('add-drawing', () => { choose(null); startDrawing(GROUND, null, sized(60)); });
   // Upright, seen from the front, so that a wheel lies flat on the ground.
-  button('add-spin', () => { choose(null); startDrawing(flatFrame([place(60), 0, 0], [0, -1, 0]), null, 70, 'spin'); });
+  button('add-spin', () => { choose(null); startDrawing(flatFrame([placeOwn(sized(60)), 0, 0], [0, -1, 0]), null, sized(70), 'spin'); });
   // Upright too, straight above what is there: a pipe often starts on a base.
   button('add-path', () => {
     const { min, max } = scene.bounds();
     const middle = scene.parts.size ? [0, 1].map((i) => (min[i] + max[i]) / 2) : [0, 0];
     choose(null);
-    startDrawing(flatFrame([...middle, 0], [0, -1, 0]), null, 90, 'path');
+    startDrawing(flatFrame([...middle, 0], [0, -1, 0]), null, sized(90), 'path');
   });
   button('add-real', () => {
     choose(null);
@@ -1234,7 +1278,7 @@ function setupButtons() {
     openTool(saveTool({ ids, parts: scene.parts, look: (some) => link.ask('look', { parts: some, joins: loadSettings().joins }), taken: [...takenNames(), ...[...scene.parts.values()].map((p) => p.of?.name)], tell: () => { if (tool?.saves) panel.show(tool); } }));
     scene.showChoices([{ parts: ids }]);
   });
-  button('add-blend', () => { choose(null); startDrawing(GROUND, null, 60, 'blend'); });
+  button('add-blend', () => { choose(null); startDrawing(GROUND, null, sized(60), 'blend'); });
   button('slope', () => { if (chosenFace()) openTool(tools.slopeTool(choice.part, choice.face)); });
   button('measure', () => { choose(null); openTool(measureTool()); });
   button('test-strength', () => {
@@ -1401,7 +1445,8 @@ function setupButtons() {
       change('commit', { step: { type: 'symmetric', parts: chosen, mirror } });
     },
   });
-  setupChoice('snap', [[0.1, '0.1 mm'], [1, '1 mm'], [5, '5 mm']], snap, (step) => { snap = step; });
+  setupChoice('range', Object.entries(RANGES).map(([key, { name }]) => [key, name]), ranges.general, changeRange);
+  showRange();
 
   const pivot = () => {
     if (localStorage.getItem('fabricator-around') !== 'all') {
@@ -1453,14 +1498,16 @@ async function start() {
   let opened = false;
   if (saved) {
     try {
-      receive(await link.ask('load', { text: saved }));
+      const found = await link.ask('load', { text: saved });
+      ranges.load(found.ranges ?? { general: 'cm' }); // from before there were ranges
+      receive(found);
       opened = true;
       await knowOthers().catch(console.error);
     } catch (error) {
       console.error(error);
     }
   }
-  if (!opened) receive(await link.ask('commit', { step: { type: 'box', width: 40, depth: 40, height: 20 } }));
+  if (!opened) receive(await link.ask('commit', { step: { type: 'box', width: sized(40), depth: sized(40), height: sized(20) } }));
   choose(null);
   if (!opened) firstSteps.begin();
   listenForTaps();

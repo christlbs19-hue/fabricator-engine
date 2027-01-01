@@ -5,6 +5,7 @@
 // have to put the component in before you close it. It is attached, so it goes along and stays on.
 
 import { LEAST } from '../library/warnings.js';
+import { least, sized } from './range.js';
 import { add, dot, flatFrame, fromFrame, sub, toFrame } from './vec.js';
 
 const AIR = 0.2;      // mm between the lip and the wall, so that a printed one goes in
@@ -69,7 +70,7 @@ export function lidTool(part, opening, others) {
   const wide = Math.min(loop.max[0] - loop.min[0], loop.max[1] - loop.min[1]);
   const top = highestIn(opening, others);
   const room = top === -Infinity ? Infinity : -top - AIR;
-  const most = tidy(Math.min(2, wide / 4));
+  const most = tidy(Math.min(Math.max(2, sized(2)), wide / 4));
   const lip = tidy(Math.min(most, room));
   const middle = fromFrame(loop.frame, [0, 1].map((i) => (loop.min[i] + loop.max[i]) / 2));
   const small = loop.area < 0.4 * face.size[0] * face.size[1];
@@ -78,7 +79,7 @@ export function lidTool(part, opening, others) {
     hidesChoice: true,
     values: {
       cover: small ? 'opening' : 'whole', fit: lip >= SHORTEST ? 'lip' : 'flat',
-      thickness: Math.max(0.8, Math.min(2, tidy(wide / 8))), edge: Math.max(1, Math.min(3, tidy(wide / 6))), lip: Math.max(SHORTEST, lip), air: AIR,
+      thickness: Math.max(0.8, Math.min(Math.max(2, sized(2)), tidy(wide / 8))), edge: Math.max(1, Math.min(Math.max(3, sized(3)), tidy(wide / 6))), lip: Math.max(SHORTEST, lip), air: AIR,
     },
     get note() {
       return `A lid of its own, attached to this part: what is inside stays there. ${this.values.fit === 'lip' ? 'Its lip reaches into the opening, so it can’t slide off.' : 'Flat, so glue or screw it on.'}`;
@@ -105,7 +106,7 @@ export function lidTool(part, opening, others) {
       return list;
     },
     arrows() {
-      return [{ at: () => add(middle, face.normal, this.values.thickness), direction: face.normal, value: () => this.values.thickness, onDrag: (mm) => ({ thickness: Math.max(0.1, mm) }) }];
+      return [{ at: () => add(middle, face.normal, this.values.thickness), direction: face.normal, value: () => this.values.thickness, onDrag: (mm) => ({ thickness: Math.max(least(0.1), mm) }) }];
     },
     sizes() { return [{ label: 'Thickness', value: () => this.values.thickness, set: (v) => ({ thickness: v }), min: LEAST, arrow: 0 }]; },
     step() {

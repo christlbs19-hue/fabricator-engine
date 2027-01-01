@@ -2,6 +2,7 @@
 // Same form as the tools in tools.js.
 
 import { SCREWS } from '../library/mechanics.js';
+import { least, sized } from './range.js';
 import { flatFrame, fromFrame, toFrame } from './vec.js';
 
 /** Where a screw with a flat, slanted head needs room: the diameter at the surface (ISO 7046). */
@@ -48,8 +49,8 @@ export function holesTool(part, face, picture, touched, snap, reach = 1) {
     limit: null,
     active: 0, // the hole whose distances are shown
     values: {
-      where: 'taps', size: '3', fit: 'free', head: 'none', through: true, diameter: 5, depth: 10,
-      inset: Math.max(1, Math.min(5, Math.floor(Math.min(w, h) / 2))),
+      where: 'taps', size: '3', fit: 'free', head: 'none', through: true, diameter: sized(5), depth: sized(10),
+      inset: Math.max(sized(1), Math.min(sized(5), tidy(Math.floor(tidy(Math.min(w, h) / 2 / sized(1))) * sized(1)))),
       spots: [settled(touched ? toFrame(frame, touched) : [0, 0], [], reach)],
     },
     get note() {
@@ -72,9 +73,9 @@ export function holesTool(part, face, picture, touched, snap, reach = 1) {
     get fields() {
       const { where, size, through } = this.values;
       return [
-        ...(size === 'own' ? [{ key: 'diameter', label: 'Diameter', min: 0.2, step: 0.5 }] : []),
-        ...(through ? [] : [{ key: 'depth', label: 'Depth', min: 0.1 }]),
-        ...(where === 'corners' ? [{ key: 'inset', label: 'From the sides', min: 0.1 }] : []),
+        ...(size === 'own' ? [{ key: 'diameter', label: 'Diameter', min: least(0.2), step: sized(0.5) }] : []),
+        ...(through ? [] : [{ key: 'depth', label: 'Depth', min: least(0.1) }]),
+        ...(where === 'corners' ? [{ key: 'inset', label: 'From the sides', min: least(0.1) }] : []),
       ];
     },
     get hole() {
@@ -124,7 +125,7 @@ export function holesTool(part, face, picture, touched, snap, reach = 1) {
       const { values } = this;
       if (values.where === 'corners') {
         return [{
-          label: 'From the sides', min: 0.1, value: () => values.inset, set: (inset) => ({ inset }),
+          label: 'From the sides', min: least(0.1), value: () => values.inset, set: (inset) => ({ inset }),
           lines: () => this.spots.flatMap((s) => [0, 1].map((i) => toSide(s, i))),
         }];
       }

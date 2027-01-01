@@ -8,14 +8,14 @@
 // That way it catches on whole sizes. rate: how much the size grows for each mm that a finger moves.
 
 import { boxLines, endFaces, SIDES } from './dimensions.js';
+import { least } from './range.js';
 import { turn } from './shapes.js';
 import { add, dot, fromFrame, length, sub, unit } from './vec.js';
 
-const LEAST = 0.2; // mm
 const KEYS = ['width', 'depth', 'height'];
 const across = (i, sign = 1) => [0, 1, 2].map((k) => (k === i ? sign : 0));
 const tidy = (v) => Math.round(v * 1e4) / 1e4;
-const atLeast = (v) => Math.max(LEAST, v);
+const atLeast = (v) => Math.max(least(0.2), v);
 
 // ---- New parts ---------------------------------------------------------------------------------
 
@@ -152,7 +152,7 @@ export function resizeTool(part, picture, mirror) {
     sideOf(i) { const { side } = this.values; return ends[i][side] || both(i) ? side : side === 'high' ? 'low' : 'high'; },
     sizes() {
       return SIDES.map(({ label }, i) => ({
-        label, min: LEAST, value: () => this.sizeNow(i), lines: () => boxLines(this.box(), i),
+        label, min: least(0.2), value: () => this.sizeNow(i), lines: () => boxLines(this.box(), i),
         // What can't be changed alone is there to read. Its number changes all of it.
         set: (v) => (how[i] ? this.sized(i, v, this.sideOf(i)) : this.told({ percent: (this.values.percent * v) / this.sizeNow(i) })),
       }));
@@ -204,6 +204,6 @@ export function resizeTool(part, picture, mirror) {
   const free = [0, 1, 2].filter((i) => how[i] === 'flat' && ends[i].low && ends[i].high && !both(i));
   return Object.assign(tool, {
     note: `Drag a white square: that side moves, and holes stay as they are. The yellow one on the corner makes everything bigger or smaller, holes too.${how.includes(null) ? ' Where there is no white square, this part has no straight side.' : ''}`,
-    fields: [...(free.length ? [{ key: 'side', label: 'When you type, this side moves', options: [['high', 'Right, back, top'], ['low', 'Left, front, bottom']] }] : []), ...KEYS.map((key, i) => ({ key, label: SIDES[i].label, min: LEAST })).filter((_, i) => how[i]), { key: 'percent', label: 'Everything', unit: '%', min: 1, step: 10 }],
+    fields: [...(free.length ? [{ key: 'side', label: 'When you type, this side moves', options: [['high', 'Right, back, top'], ['low', 'Left, front, bottom']] }] : []), ...KEYS.map((key, i) => ({ key, label: SIDES[i].label, min: least(0.2) })).filter((_, i) => how[i]), { key: 'percent', label: 'Everything', unit: '%', min: 1, step: 10 }],
   });
 }

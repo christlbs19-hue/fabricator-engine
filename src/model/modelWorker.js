@@ -48,7 +48,7 @@ const ANSWERS = {
   undo(m) { m.undo(); return news(m, null); },
   redo(m) { m.redo(); return news(m, null); },
   measure: (m, { a, b }) => m.measure(a, b),
-  save: (m) => m.save(),
+  save: (m, { ranges }) => m.save(ranges),
   learn(m, { own }) { learn(own); },
   /** "Make an actuator": built apart from the model. own: recipes it needs. */
   kit(m, { values, own }) {
@@ -73,7 +73,7 @@ const ANSWERS = {
     const made = makeActuator({ name, parts, shapes: m.pack(ids, middle), place: middle, joins, chosen, picture });
     return { ...made, place: middle };
   },
-  load(m, { text }) { m.load(text); m.past = []; return news(m, null); },
+  load(m, { text }) { m.load(text); m.past = []; return { ...news(m, null), ranges: JSON.parse(text).ranges }; },
   async open(m, { file }) { await m.openSTEP(file); return news(m, null); },
   stl: (m, { parts }) => m.exportSTL(parts),
   step: (m, { parts }) => m.exportSTEP(parts),

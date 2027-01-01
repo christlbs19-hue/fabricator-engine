@@ -43,11 +43,11 @@ export class MachineScene {
     this.scene = new THREE.Scene();
     this.sun = lightStudio(this.scene, this.renderer);
     this.checkSpeed = shadowIfFast(this.sun);
-    this.camera = new THREE.PerspectiveCamera(35, 1, 0.2, 30000);
+    this.camera = new THREE.PerspectiveCamera(35, 1, 0.2, 100000);
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.minDistance = 0.2;
-    this.controls.maxDistance = 8000;
+    this.controls.maxDistance = 60000;
     this.controls.maxPolarAngle = Math.PI * 0.6;
     this.view = steadyView({ camera: this.camera, controls: this.controls, canvas, under: (event) => this.pointUnder(event), pivot: () => (this.sim ? this.middle().toArray() : null) });
     this.world = new THREE.Group(); // leans over with the slope
@@ -517,7 +517,7 @@ export class MachineScene {
     }
     aimSun(this.sun, at, SUN.clone().applyQuaternion(this.world.quaternion), Math.max(40, 0.75 * this.size));
     this.controls.update();
-    seeClose(this.camera, this.controls.target);
+    seeClose(this.camera, this.controls.target, Math.max(1, this.camera.position.distanceTo(this.controls.target) / 1000));
     this.renderer.render(this.scene, this.camera);
     this.checkSpeed();
     this.dirty = false;

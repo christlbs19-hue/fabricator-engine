@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
+import { sized } from './range.js';
 import { bendPoint, bentPoints, outlineOf, repeated } from './shapes.js';
 import { fromFrame, toFrame } from './vec.js';
 
@@ -43,7 +44,7 @@ export class SketchPad {
 
     const [x, y, n] = [frame.x, frame.y, frame.normal].map((v) => new THREE.Vector3(...v));
     camera.up.copy(y);
-    this.scene.lookAlong(n, new THREE.Vector3(...frame.origin), Math.max(12, size * 0.6), true);
+    this.scene.lookAlong(n, new THREE.Vector3(...frame.origin), Math.max(sized(12), size * 0.6), true);
     // The ground's grid moves to the place we draw on.
     this.scene.dim(true);
     grid.layOn(frame.origin, new THREE.Matrix4().makeBasis(x, y, n));
@@ -240,7 +241,7 @@ export class SketchPad {
     if (this.tool === 'slot') {
       if (!far) return null;
       const tidy = (v) => Math.round(v * 1000) / 1000;
-      return { kind: 'slot', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, length: tidy(far + 4), width: 4,
+      return { kind: 'slot', x: (a[0] + b[0]) / 2, y: (a[1] + b[1]) / 2, length: tidy(far + sized(4)), width: sized(4),
         angle: tidy((Math.atan2(b[1] - a[1], b[0] - a[0]) * 180) / Math.PI) };
     }
     const [width, height] = [Math.abs(b[0] - a[0]), Math.abs(b[1] - a[1])];

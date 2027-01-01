@@ -3,6 +3,7 @@
 import { LEAST } from '../library/warnings.js';
 import { fillChoice } from '../ui/choice.js';
 import { numberField } from '../ui/numberField.js';
+import { sized, upTo } from './range.js';
 import { outlineOf } from './shapes.js';
 
 export const SHAPES = [['rectangle', 'Rectangle'], ['circle', 'Circle'], ['slot', 'Slot'], ['polygon', 'Polygon'], ['outline', 'Outline'], ['path', 'Path']];
@@ -35,7 +36,7 @@ const REPEAT_FIELDS = {
 
 function startRepeat(kind, shape) {
   const points = outlineOf(shape);
-  const [w, h] = [0, 1].map((i) => Math.ceil(Math.max(...points.map((p) => p[i])) - Math.min(...points.map((p) => p[i]))) + 5);
+  const [w, h] = [0, 1].map((i) => Math.round((upTo(Math.max(...points.map((p) => p[i])) - Math.min(...points.map((p) => p[i]))) + sized(5)) * 1000) / 1000);
   return {
     once: undefined,
     row: { kind, count: 3, apart: w, direction: 0 },

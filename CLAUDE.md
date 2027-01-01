@@ -401,6 +401,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   `src/model/combine.js`, never call `fuse`/`cut`/`intersect` directly on parts.
 - **Don't test a solid by overlapping it with an identical copy.** The engine can get that wrong
   for a good solid. Cut it into blocks and add those up instead.
+- **Size I work in** (`range.js`): mm, cm or m. Starting sizes in the tools are written for cm and go through `sized()`; the least
+  an arrow reaches through `least()`. New tools must do the same. Every own part keeps the range it was made in (`Ranges`, saved with
+  the model as `ranges`); chosen, it brings back its steps. Nothing is ever refused because of it. `tests/range.test.js`.
 - **Close it** (`lid.js`, `do_lid`): a lid for an opening with an unbroken rim in one flat face (tap the face, the rim or the bottom).
   Always a part of its own, attached (`holds`) to the part, so what is inside can be put in first. The lip is only as long as
   there is room above what is inside (`highestIn`, measured where things stand now). An opening that runs out over an edge, or lies
