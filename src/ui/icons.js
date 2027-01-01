@@ -46,6 +46,8 @@ export const ICONS = {
   repeat: '<path d="M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z"/>',
   bin: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/>',
   join: '<path d="M4 4h11v5h5v11H9v-5H4z"/>',
+  attach: '<circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.2 15.8l7.6-7.6"/>',
+  detach: '<circle cx="6" cy="18" r="3"/><circle cx="18" cy="6" r="3"/><path d="M8.2 15.8l2-2M13.8 10.2l2-2"/>',
   cut: '<path d="M4 4h11v5H9v6H4z"/><path d="M18 9h2v2M20 14v3M20 20h-3M14 20h-2" opacity="0.6"/>',
   overlap: '<path class="solid" d="M9 9h6v6H9z"/><path d="M4 4h11v11H4zM9 9h11v11H9z"/>',
   split: '<path d="M4 6h5v12H4zM15 6h5v12h-5zM12 3v18"/>',

@@ -47,7 +47,8 @@ export function carriersOf(parts, id, isReal) {
 /** Copies sit on the copy of what the first one sat on, or else on the same thing. copies: [[part, copy]] */
 export function hung(copies) {
   const now = new Map(copies.map(([part, copy]) => [part.id, copy.id]));
-  return copies.map(([part, copy]) => (part.on === undefined ? copy : { ...copy, on: now.get(part.on) ?? part.on }));
+  // What was attached to a part (see attach.js) is attached to the copy of it, but never to the first one too
+  return copies.map(([part, copy]) => ({ ...copy, ...(part.on !== undefined && { on: now.get(part.on) ?? part.on }), ...(part.holds && { holds: part.holds.filter((id) => now.has(id)).map((id) => now.get(id)) }) }));
 }
 
 /**

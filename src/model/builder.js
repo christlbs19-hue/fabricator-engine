@@ -46,5 +46,5 @@ export class Builder {
     return { point: spotOf(place, at), normal: wayOf(place, axis) };
   }
   room(parts, more = {}) { this.m.commit({ type: 'room', parts, space: 0.2, screws: 'through', wires: true, ...more }); }
-  record() { return recordOf(this.m.parts.map((p) => ({ id: p.id, name: p.name, ...this.m.describe(p) }))); }
+  record() { return recordOf(this.m.parts.map((p) => ({ id: p.id, name: p.name, holds: p.holds, ...this.m.describe(p) }))); }
 }

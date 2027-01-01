@@ -51,10 +51,10 @@ export function cleanActuator({ name, parts, joins, card, facts, picture, kit })
   const { moves } = card;
   return {
     name: words(name, 50) || 'My actuator',
-    parts: parts.map(({ key, name: called, real, place, shape, on, room, magnet }) => ({
+    parts: parts.map(({ key, name: called, real, place, shape, on, room, magnet, holds }) => ({
       key: whole(key), name: words(called) || 'Part',
       ...(real ? { real: words(real, 80), place: placeOf(place) } : { shape: need(typeof shape === 'string' && shape), ...(cleanMagnet(magnet) && { magnet: cleanMagnet(magnet) }) }),
-      ...(Number.isInteger(on) && { on }), ...(room && { room: { space: Math.min(5, Math.max(0, Number(room.space) || 0)), screws: ['through', 'bite', 'none'].includes(room.screws) ? room.screws : 'none', wires: Boolean(room.wires) } }),
+      ...(Number.isInteger(on) && { on }), ...(Array.isArray(holds) && holds.length && { holds: holds.filter(Number.isInteger).slice(0, MOST) }), ...(room && { room: { space: Math.min(5, Math.max(0, Number(room.space) || 0)), screws: ['through', 'bite', 'none'].includes(room.screws) ? room.screws : 'none', wires: Boolean(room.wires) } }),
     })),
     ...(joins && Object.keys(joins).length && { joins: Object.fromEntries(Object.entries(joins).slice(0, MOST).filter(([id, j]) => /^\d+( moves| twin)?\|\d+( moves| twin)?$/.test(id) && ['fixed', 'turns', 'slides', 'loose'].includes(j?.kind)).map(([id, { kind, along }]) => [id, { kind, ...(['out', 'long', 'x', 'y', 'z'].includes(along) && { along }) }])) }),
     card: {

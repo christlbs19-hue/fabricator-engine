@@ -17,7 +17,7 @@ const straightWay = (v) => ways.find((w) => dot(v, w) > 0.999) ?? null;
 
 /** What the functions here want to know about parts of a Modeler, in the order of the ids: its shapes and keys are counted in that order too. */
 export const listOf = (m, ids = m.parts.map((p) => p.id)) => ids.map((id) => m.part(id))
-  .map((p) => ({ ...m.describe(p), id: p.id, name: p.name, on: p.on, room: p.room, was: p.was ?? p.of }));
+  .map((p) => ({ ...m.describe(p), id: p.id, name: p.name, on: p.on, holds: p.holds, room: p.room, was: p.was ?? p.of }));
 
 /** parts: [{ id, name, on, room, was, …picture }]. joins: of the Machine page. Gives what analyse() gives, and what can be the output. */
 export function lookInside(parts, joins = {}) {
@@ -165,7 +165,7 @@ export function makeActuator({ name, parts, shapes, place, joins, chosen = 0, pi
     name, picture, kit, facts: [...factsAbout(found, chosen), ...more], card: cardOf(found, chosen, place, found.mass),
     joins: Object.fromEntries(Object.entries(found.joins).map(([id, join]) => [toKeys(id), join])),
     parts: parts.map((p, i) => ({
-      key: keys[i], name: p.name, on: keyOf.get(p.on), room: p.room || undefined,
+      key: keys[i], name: p.name, on: keyOf.get(p.on), room: p.room || undefined, holds: p.holds?.filter((id) => keyOf.has(id)).map((id) => keyOf.get(id)),
       ...(p.real ? { real: p.real, place: carried(p.place, movement(place, HERE)) } : { shape: shapes[i], ...(p.magnet && { magnet: { ...p.magnet, way: wayIn(place, p.magnet.way) } }) }),
     })),
   });

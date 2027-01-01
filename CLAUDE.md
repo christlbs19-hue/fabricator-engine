@@ -124,6 +124,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **The view turns around what you chose** (`turnAroundPivot` in `modelScene.js`): the controls
   turn, then camera and target are shifted so that the pivot stays where it was on the screen.
   Making it the new target would make the picture jump.
+- **Attach** (`attach.js`, `attachTool.js`): `part.holds` lists what a part is attached to, and the
+  Machine page fixes those together before anything else. If they don't touch, a rod is made, and
+  a slot in what is in its way, as long as `assemble()` says the core slides. Without a rod it
+  still holds, but the Joints tab says that nothing connects them in reality.
 - **Live mirror repeats the action on the other side**, it doesn't copy half of the part, so you
   can draw on both sides at once. It refuses parts whose sides differ (`symmetry.js`).
 - **A repeat belongs to a drawn shape** (`shape.repeat`), so it can still be changed while drawing.

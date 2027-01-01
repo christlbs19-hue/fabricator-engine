@@ -14,10 +14,10 @@ const SHOWN = {
   round: ['real-here', 'against', 'fill', 'whole-part'],
   curved: ['whole-part'],
   edge: ['resize', 'fill', 'alike', 'every-edge', 'whole-part'],
-  part: ['change-size', 'rotate', 'copy', 'make-magnet', 'flip-poles', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength', 'save-actuator'],
-  real: ['swap-iron', 'flip-poles', 'fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus', 'save-actuator'],
-  group: ['remake', 'open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'focus'], // a saved actuator
-  parts: ['join', 'cut', 'overlap', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room', 'make-magnet', 'focus', 'save-actuator'],
+  part: ['change-size', 'rotate', 'copy', 'make-magnet', 'flip-poles', 'attach', 'detach', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength', 'save-actuator'],
+  real: ['swap-iron', 'flip-poles', 'attach', 'detach', 'fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus', 'save-actuator'],
+  group: ['attach', 'detach', 'remake', 'open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'focus'], // a saved actuator
+  parts: ['join', 'cut', 'overlap', 'attach', 'detach', 'copy', 'rotate', 'delete', 'mirror', 'repeat', 'make-room', 'make-magnet', 'focus', 'save-actuator'],
   tool: ['done', 'cancel'],
   tap: ['cancel'], // it only waits for a tap
   look: ['done'],
@@ -27,6 +27,7 @@ const SHOWN = {
 export class Bar {
   constructor() {
     this.row = el('bar');
+    this.also = []; // ids that make no sense for what is chosen, whatever it is
     this.row.addEventListener('scroll', () => this.fade(), { passive: true });
     // A mouse wheel turns up and down, but this row goes sideways.
     this.row.addEventListener('wheel', (e) => {
@@ -41,7 +42,7 @@ export class Bar {
   /** what: a key of SHOWN, or null for no bar. without: ids that make no sense right now. */
   show(what, without = []) {
     this.row.hidden = !what;
-    const ids = (SHOWN[what] ?? []).filter((id) => !without.includes(id));
+    const ids = (SHOWN[what] ?? []).filter((id) => !without.includes(id) && !this.also.includes(id));
     for (const button of this.row.children) button.hidden = !ids.includes(button.id);
     ids.forEach((id, n) => { el(id).style.order = n; });
     if (what !== this.what) this.row.scrollLeft = 0;

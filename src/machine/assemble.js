@@ -70,11 +70,14 @@ function findContacts(pieces, chosen) {
       const touch = teeth(a) && teeth(b) ? teethNear(a, b) : a.card?.spring ? atSpringEnd(a, b) : b.card?.spring ? atSpringEnd(b, a) : touching(a, b);
       // A joint counts how far its b goes, so if it is a that rides, everything is the other way round
       const ride = turnedRound(rides(a, b)) ?? rides(b, a) ?? turnedRound(glide(a, b)) ?? glide(b, a);
-      if (!touch && !pin && !ride) continue;
+      const tied = heldBy(a, b) || heldBy(b, a);
+      if (!touch && !pin && !ride && !tied) continue;
+      const met = touch ?? (tied && !pin ? apart(a, b) : null);
       const id = `${a.key}|${b.key}`;
-      const contact = { id, a, b, pin, ...(touch ?? { area: 0, points: [], areas: [], deep: 0 }), ...shapeOf(touch, pin) };
+      const contact = { id, a, b, pin, ...(met ?? { area: 0, points: [], areas: [], deep: 0 }), ...shapeOf(met, pin) };
       if (pin || fastens(a) || fastens(b) || (teeth(a) && teeth(b))) contact.deep = 0; // meant to be in each other
       const auto = guess(contact, ride);
+      if (tied) Object.assign(auto, { kind: 'fixed', rank: 1, tied: true, glides: undefined, range: undefined, why: touch || pin ? 'You attached them on the Model page.' : 'You attached them on the Model page, but nothing connects them there. In reality something has to.' });
       contacts.push({ ...contact, ...auto, auto: auto.kind, ...(chosen[id] && { ...picked(contact, chosen[id]), rank: 1 }) });
     }
   });
@@ -87,6 +90,18 @@ function findContacts(pieces, chosen) {
     if (on(c.a).some((p) => p !== c.b && on(c.b).includes(p))) Object.assign(c, { kind: 'loose', auto: 'loose', why: 'They share a loose shaft.' });
   }
   return contacts;
+}
+
+/**
+ * "Attach" on the Model page: b is held by a. Of a motor it is the shaft that something is attached to, and
+ * the body that is attached to something.
+ */
+const heldBy = (a, b) => Boolean(b.part.holds?.includes(a.part.id)) && b.half === 'still' && a.half === (a.card?.motor ? 'moves' : 'still');
+
+/** Attached without touching: the force goes through the middle between them. */
+function apart(a, b) {
+  const [p, q] = [[a, b], [b, a]].map(([one, two]) => one.box.min.map((v, i) => Math.min(one.box.max[i], Math.max(v, (two.box.min[i] + two.box.max[i]) / 2))));
+  return { area: 1, points: [p.map((v, i) => (v + q[i]) / 2)], areas: [1], deep: 0 };
 }
 
 const turnedRound = (ride) => ride && { ...ride, range: [-ride.range[1], -ride.range[0]] };

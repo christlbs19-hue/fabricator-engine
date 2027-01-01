@@ -21,6 +21,7 @@ function news(modeler, select) {
     on: part.on, // see riders.js
     of: part.of, // the saved actuator that it belongs to, see modeler.js
     was: part.was,
+    holds: part.holds, // see attach.js
     room: Boolean(part.of ? part.of.room : part.room), // was room cut for it?
     picture: onScreen.get(part.id) === part.shape ? null : modeler.describe(part),
   }));

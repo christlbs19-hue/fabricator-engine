@@ -175,15 +175,15 @@ export class ModelScene {
   /** The list from the worker. picture: null means "the same as before". */
   setParts(list) {
     const next = new Map();
-    for (const { id, name, on, room, of, was, picture } of list) {
+    for (const { id, name, on, room, of, was, holds, picture } of list) {
       const old = this.parts.get(id);
       if (!picture && old) {
-        next.set(id, { ...old, name, on, room, of, was });
+        next.set(id, { ...old, name, on, room, of, was, holds });
         continue;
       }
       const group = this.build(picture);
       this.scene.add(group);
-      next.set(id, { name, on, room, of, was, picture, group });
+      next.set(id, { name, on, room, of, was, holds, picture, group });
     }
     for (const [id, { group }] of this.parts) if (next.get(id)?.group !== group) this.remove(group);
     this.parts = next;

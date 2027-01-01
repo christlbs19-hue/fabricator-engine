@@ -10,12 +10,13 @@ export const recordOf = (pictures) => ({
   version: 1,
   saved: Date.now(),
   own: specsOf(pictures.map((p) => p.real)), // the recipes of your own motors
-  parts: pictures.map(({ id, name: called, of, real, place, volume, min, max, vertices, triangles, normals, lines, faces, magnet }) => {
+  parts: pictures.map(({ id, name: called, of, real, place, volume, min, max, vertices, triangles, normals, lines, faces, magnet, holds }) => {
     const name = of ? `${of.name} · ${called}` : called;
+    const also = holds?.length && { holds }; // attached to these parts, see model/attach.js
     const inside = of && { of: { copy: of.copy, key: of.key, ...(of.joins && { joins: of.joins }) } };
     return real
-    ? { id, name, real, place, ...inside }
-    : { id, name, ...inside, volume, min, max, vertices, triangles, normals, lines, faces: faces.map(({ rims, ...f }) => f), ...(magnet && { magnet }) };
+    ? { id, name, real, place, ...inside, ...also }
+    : { id, name, ...inside, ...also, volume, min, max, vertices, triangles, normals, lines, faces: faces.map(({ rims, ...f }) => f), ...(magnet && { magnet }) };
   }),
 });
 

@@ -12,6 +12,7 @@
 // WHY clone() so often: Replicad destroys a shape when it moves or groups it, and Undo
 // needs the old one.
 
+import { attach } from './attach.js';
 import { cut, isSound, join, joinHalves, overlap, withoutSeams } from './combine.js';
 import { largestThatFits } from './largest.js';
 import { describe, describeAt, describeFace, describeOnce, faceColors } from './describe.js';
@@ -968,7 +969,7 @@ export class Modeler {
     for (const { key } of card.made) if (!ids.has(key)) ids.set(key, this.nextId++);
     return card.made.map((p, i) => {
       const of = { act: card.id, name: called, copy, key: p.key, place, ...(room && { room }), ...(!i && card.joins && { joins: card.joins }) };
-      const mine = { id: ids.get(p.key), name: p.name, on: ids.get(p.on) ?? on, room: p.room, of };
+      const mine = { id: ids.get(p.key), name: p.name, on: ids.get(p.on) ?? on, room: p.room, of, ...(p.holds && { holds: p.holds.filter((k) => ids.has(k)).map((k) => ids.get(k)) }) };
       if (!p.real) return { ...mine, shape: atPlace(this.masterOf(card.id, p).clone(), place), ...magnetWay(p, (way) => wayOf(place, way)) };
       const where = carried(p.place, place);
       return { ...mine, real: p.real, place: where, shape: fitShape(this.cad, partOf(p.real), where) };
@@ -1058,9 +1059,10 @@ export class Modeler {
   }
 
   /** Its parts can be changed one by one again. */
-  do_loosen({ copy }) {
-    const parts = this.parts.map((p) => { if (p.of?.copy !== copy) return p; const { of, ...rest } = p; return { ...rest, was: of }; });
-    return { parts, select: null };
+  do_loosen({ copy }) { return { parts: this.loose(copy), select: null }; }
+
+  loose(copy, parts = this.parts) {
+    return parts.map((p) => { if (p.of?.copy !== copy) return p; const { of, ...rest } = p; return { ...rest, was: of }; });
   }
 
   /** Put a real part somewhere else. real: only if its size changes too. */
@@ -1157,7 +1159,10 @@ export class Modeler {
 
   /** All parts but these, which became one with another. What sat on them sits on that one now. */
   without(gone, whole, parts = this.parts) {
-    return parts.filter((p) => !gone.includes(p)).map((p) => (p !== whole && gone.some((g) => g.id === p.on) ? { ...p, on: whole.id } : p));
+    const ids = gone.map((g) => g.id);
+    const stays = (id) => (ids.includes(id) ? whole.id : id);
+    return parts.filter((p) => !gone.includes(p)).map((p) => ((p !== whole && ids.includes(p.on)) || p.holds?.some((id) => ids.includes(id))
+      ? { ...p, ...(p !== whole && { on: stays(p.on) }), ...(p.holds && { holds: [...new Set(p.holds.map(stays))].filter((id) => id !== p.id) }) } : p));
   }
 
   /** The first part stays; the others are cut out of it and disappear, unless keep. Real ones stay: you still need them. */
@@ -1181,6 +1186,9 @@ export class Modeler {
   }
 
   /** These become magnets or iron, or plastic again if magnet is null: see library/ownMagnet.js. */
+  /** See attach.js. */
+  do_attach(step) { return attach(this, step); }
+
   do_magnet({ parts: ids, magnet }) {
     for (const id of ids) this.own(id);
     const now = cleanMagnet(magnet);
@@ -1214,6 +1222,11 @@ export class Modeler {
       return edge === undefined ? shape : shape.edges.find((e) => e.hashCode === edge);
     });
     if (!one || !two) throw new ModelError('That is gone. Choose again.');
+    return this.between(one, two);
+  }
+
+  /** The shortest way between two shapes: { distance, from, to }. */
+  between(one, two) {
     const finder = new (this.cad.getOC()).BRepExtrema_DistShapeShape();
     finder.LoadS1(one.wrapped);
     finder.LoadS2(two.wrapped);
@@ -1232,7 +1245,7 @@ export class Modeler {
     return JSON.stringify({
       version: 2,
       own: specsOf(this.parts.map((p) => p.real)), // recipes of your own motors
-      parts: this.parts.map(({ id, name, on, shape, real, place, room, of, was, magnet }) => (real ? { id, name, on, real, place, room, of, was } : { id, name, on, shape: shape.serialize(), of, was, magnet })),
+      parts: this.parts.map(({ id, name, on, shape, real, place, room, of, was, magnet, holds }) => (real ? { id, name, on, real, place, room, of, was, holds } : { id, name, on, shape: shape.serialize(), of, was, magnet, holds })),
     });
   }
 
@@ -1241,10 +1254,10 @@ export class Modeler {
     const { version, parts, own } = JSON.parse(text);
     learn(own);
     if (version !== 1 && version !== 2) throw new ModelError('This model was saved by a newer version.');
-    const made = parts.map(({ id, name, on, shape, real, place, room, of, was, magnet }) => {
+    const made = parts.map(({ id, name, on, shape, real, place, room, of, was, magnet, holds }) => {
       const part = real ? this.realPart(real, place) : this.newPart(this.cad.deserializeShape(shape), 'Part');
       this.shapes.add(part.shape);
-      return { ...part, name, id: id ?? part.id, on, room, ...(of && { of }), ...(was && { was }), ...(!real && cleanMagnet(magnet) && { magnet: cleanMagnet(magnet) }) };
+      return { ...part, name, id: id ?? part.id, on, room, ...(Array.isArray(holds) && { holds: holds.filter(Number.isInteger) }), ...(of && { of }), ...(was && { was }), ...(!real && cleanMagnet(magnet) && { magnet: cleanMagnet(magnet) }) };
     });
     this.nextId = Math.max(this.nextId, ...made.map((p) => Math.max(p.id, p.of?.copy ?? 0, p.was?.copy ?? 0) + 1));
     this.replace(made, { type: 'open' });

@@ -205,9 +205,13 @@ export function setFree(contacts) {
     if (!glides || kind !== 'slides') continue;
     const [piece, guide] = glides.mesh ? (glides === a ? [a, b] : [b, a]) : a.card?.round && !a.card.coil && !(b.card?.magnet || b.card?.iron) ? [a, b] : [b, a];
     const holds = (other) => contacts.some((c) => c.kind === 'fixed' && [c.a, c.b].includes(guide) && [c.a, c.b].includes(other));
+    // What is attached to it goes along, and isn't glued to them either
+    const along = new Set([piece]);
+    for (const one of along) for (const c of contacts) if (c.tied && [c.a, c.b].includes(one)) along.add(c.a === one ? c.b : c.a);
     for (const c of contacts) {
-      if (c.kind !== 'fixed' || c.rank !== 4 || ![c.a, c.b].includes(piece)) continue;
-      const other = c.a === piece ? c.b : c.a;
+      const mine = [c.a, c.b].filter((p) => along.has(p));
+      if (c.kind !== 'fixed' || mine.length !== 1 || !(c.rank === 4 || (c.rank === 2 && c.pin && mine[0] !== piece))) continue;
+      const other = c.a === mine[0] ? c.b : c.a;
       if (isMagnetic(other) || holds(other)) Object.assign(c, { kind: 'loose', auto: 'loose', bumps: true, why: 'It only lies against it.' });
     }
   }

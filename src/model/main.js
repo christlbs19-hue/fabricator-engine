@@ -5,6 +5,7 @@
 
 import '../style.css';
 import { materialOf } from '../parts/materials.js';
+import { attachTool } from './attachTool.js';
 import { magnetTool } from './magnetTool.js';
 import { PARTS, partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
 import { spotOf, wayOf } from '../library/place.js';
@@ -508,7 +509,7 @@ async function save() {
     const text = await link.ask('save');
     if (!belongs()) return; // another tab opened another machine: this page loads again
     await saveModel(text);
-    await saveRecord(recordOf([...scene.parts].map(([id, { name, of, picture: p }]) => ({ ...p, id, name, of }))));
+    await saveRecord(recordOf([...scene.parts].map(([id, { name, of, holds, picture: p }]) => ({ ...p, id, name, of, holds }))));
     clearTimeout(picturing);
     picturing = setTimeout(() => keepPicture(scene.drawNow()), 1500);
   } catch (error) {
@@ -595,6 +596,11 @@ function startAgainst(part, face, point = null) {
   flash('Now tap where it goes.', true);
 }
 
+/** What an open "Attach" is about, in colour. */
+function showAttached() {
+  scene.showChoices([{ parts: [...tool.items, tool.values.to].filter((id) => id !== null) }]);
+}
+
 /** Putting a real part on something: the tap says where. */
 function placeTap(spot) {
   if (tool.along?.includes(spot?.part)) return flash('That sits on the part you are moving. Tap something else, or move the other part instead.');
@@ -642,6 +648,16 @@ async function tap(spot, pointerType, more = false) {
     panel.show(tool);
     setReady(!tool.wrong);
     return;
+  }
+  if (tool?.wantsPart) {
+    const hit = scene.hit(spot, pointerType, true);
+    if (!hit) return settle();
+    tool.take(hit.part);
+    tool.used = true;
+    flash(null);
+    showAttached();
+    panel.show(tool);
+    return tryTool();
   }
   if (tool?.useSpot) return placeTap(scene.spotAt(spot, pointerType));
   if (tool?.wantsSide) return sideTap(scene.hit(spot, pointerType, true));
@@ -723,7 +739,7 @@ function listenForTaps() {
   });
   // Show what a tap would choose, already while the finger is down or the mouse is over it.
   const showTouched = (spot, pointerType) => {
-    const parts = pick === 'parts' || Boolean(tool?.withPart) || tool?.values.what === 'parts';
+    const parts = pick === 'parts' || Boolean(tool?.withPart || tool?.wantsPart) || tool?.values.what === 'parts';
     const hit = spot && !working && !drawingOn ? scene.hit(spot, pointerType, parts || Boolean(tool?.saves) || Boolean(tool?.useFace || tool?.wantsSide)) : null;
     scene.showTouched(hit, (parts || tool?.saves || scene.isWhole(hit?.part)) && !strength.active && !tool?.useSpot);
   };
@@ -894,7 +910,7 @@ function showPanel() {
   const drawing = drawingOn !== null;
   el('drawing').hidden = !drawing;
   const testing = strength.active;
-  firstSteps.hide(drawing || testing || realPanel.open || Boolean(tool?.useSpot || tool?.useTap || tool?.withPart || tool?.wantsSide));
+  firstSteps.hide(drawing || testing || realPanel.open || Boolean(tool?.useSpot || tool?.useTap || tool?.withPart || tool?.wantsPart || tool?.wantsSide));
   el('history').hidden = drawing || testing;
   el('usual').hidden = drawing || testing || realPanel.open;
   const real = busy() ? null : realOnes();
@@ -944,15 +960,17 @@ function showBar() {
       ...(cards.some((c) => c.moves || c.coil) ? [] : ['to-machine']), ...(electronicsFor(realIds()) ? [] : ['add-electronics'])]);
   }
   const { parts } = choice;
+  const held = parts.some((id) => scene.parts.get(id).holds?.some((other) => !parts.includes(other)));
+  bar.also = held ? [] : ['detach'];
   const of = chosenActuator();
   if (of) {
     const spec = specOf(of.act);
     const numbers = Boolean(spec?.kit);
     el('open-actuator').querySelector('span').textContent = numbers ? 'Open it' : 'Change it';
-    return bar.show('group', [...(numbers ? [] : ['remake']), ...(alone || parts.length === scene.parts.size ? ['focus', 'several', 'make-room', 'put-on'] : []), ...(spec ? [] : ['put-on', 'make-room']), ...(tapped ? [] : ['real-here']), ...(outputOf(parts) === null ? ['fits'] : [])]);
+    return bar.show('group', [...(numbers ? [] : ['remake']), ...(alone || parts.length === scene.parts.size ? ['focus', 'several', 'make-room', 'put-on', 'attach'] : []), ...(spec ? [] : ['put-on', 'make-room']), ...(tapped ? [] : ['real-here']), ...(outputOf(parts) === null ? ['fits'] : [])]);
   }
   if (parts.length > 1) return bar.show('parts', [...(realOnes() ? ['join', 'cut', 'overlap'] : ['make-room']), ...(parts.some((id) => scene.isWhole(id)) ? ['make-magnet'] : [])]);
-  const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on'] : scene.focus === null ? [] : ['focus'];
+  const without = alone ? ['cut', 'join', 'overlap', 'against', 'several', 'focus', 'make-room', 'put-on', 'attach'] : scene.focus === null ? [] : ['focus'];
   const { real } = picture(parts[0]);
   const { swap, flip } = real ? otherKinds(partOf(real)) : {};
   if (swap) el('swap-iron').querySelector('span').textContent = swap.name;
@@ -1262,6 +1280,13 @@ function setupButtons() {
     if (ids.some((id) => scene.isWhole(id))) flash('Only your own shapes can become magnets. The library has round magnets: “Real part”, “Magnets and coils”.');
     else openTool(magnetTool([...ids], ids.map(picture)));
   });
+  button('attach', () => {
+    if (!choice) return;
+    openTool(attachTool(scene.parts, [...choice.parts]));
+    showAttached();
+    if (!tool.step()) flash(tool.note, true);
+  });
+  button('detach', () => change('commit', { step: { type: 'attach', parts: parts(), to: null } }));
   button('rotate', () => openTool(together(tools.rotateTool(parts(), box()))));
   button('mirror', () => {
     const host = bottomOf(scene.parts, choice.parts[0]);
@@ -1357,7 +1382,7 @@ function setupButtons() {
     return scene.parts.size ? middleOf(scene.bounds()) : null;
   };
   scene.pivot = pivot;
-  setupChoice('around', [['chosen', 'What I chose'], ['all', 'Everything']], localStorage.getItem('fabricator-around') ?? 'chosen', (what) => localStorage.setItem('fabricator-around', what));
+  setupChoice('around', [['chosen', 'Selection'], ['all', 'Everything']], localStorage.getItem('fabricator-around') ?? 'chosen', (what) => localStorage.setItem('fabricator-around', what));
   setupChoice('ask', [['0', 'No'], ['1', 'Yes']], atOnce ? '0' : '1', (ask) => {
     localStorage.setItem('fabricator-ask', ask);
     atOnce = ask === '0';
