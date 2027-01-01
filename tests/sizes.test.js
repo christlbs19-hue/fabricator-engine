@@ -205,7 +205,7 @@ test('size: too small says what fits, and a part without straight sides can stil
   const width = slanted.sizeNow(0);
   const after = resize(m, (t) => Object.assign(t.values, t.sizes()[0].set(2 * width)));
   near(after.max[2], 40, 'all of it');
-  assert.throws(() => m.preview({ type: 'size', part: 1, scale: 1000, foot: [0, 0, 0] }), /between/);
+  assert.throws(() => m.preview({ type: 'size', part: 1, scale: 1000, foot: [0, 0, 0] }), /0\.01 mm/);
 });
 
 test('size: squares on new parts and on drawings stay under the finger', () => {

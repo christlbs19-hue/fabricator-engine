@@ -319,7 +319,7 @@ export class Modeler {
     } else if (info.kind === 'round') {
       const before = info.diameter / 2;
       const after = info.hole ? before - distance : before + distance;
-      if (after < 0.1) throw new ModelError('That would be smaller than 0.2 mm.');
+      if (after < 0.005) throw new ModelError('Nothing would be left: that is smaller than 0.01 mm.');
       const rod = (r) => this.cad.makeCylinder(r, info.height, info.base, info.axis);
       tool = rod(Math.max(before, after)).cut(rod(Math.min(before, after)));
       adds = (after > before) !== info.hole;
@@ -751,7 +751,7 @@ export class Modeler {
 
   /** Hollow out a part: the chosen face becomes the opening, the outside stays as it is. */
   do_shell({ part: id, face: faceId, thickness, mirror }) {
-    if (!(thickness >= 0.2)) throw new ModelError('Walls must be at least 0.2 mm.');
+    if (!(thickness >= 0.01)) throw new ModelError('Walls must be at least 0.01 mm.');
     const part = this.own(id);
     const { face } = this.faceOf(part, faceId);
     if (!mirror) return { parts: this.swap(part, this.hollow(part, [face], thickness)) };
@@ -1352,7 +1352,8 @@ function runsAlong(face, axis) {
 }
 
 function positive(...sizes) {
-  if (!sizes.every((s) => s >= 0.1 && s <= 5000)) throw new ModelError('Sizes must be between 0.1 and 5000 mm.');
+  // Far below this the CAD engine takes two edges for one. What is only hard to print gets a warning, see warnings.js
+  if (!sizes.every((s) => s >= 0.01 && s <= 10000)) throw new ModelError('This can’t be drawn: sizes go from 0.01 mm to 10 metres.');
 }
 
 /** A flat drawing of one shape, see shapes.js. */
@@ -1363,7 +1364,7 @@ function drawing(cad, shape) {
   }
   if (shape.kind === 'slot') {
     positive(shape.width);
-    if (!(shape.length - shape.width >= 0.1)) throw new ModelError('A slot must be longer than it is wide.');
+    if (!(shape.length - shape.width >= 0.01)) throw new ModelError('A slot must be longer than it is wide.');
     const [left, right] = slotEnds(shape);
     const along = sub([...right, 0], [...left, 0]).map((v) => v / (shape.length - shape.width));
     const r = shape.width / 2;

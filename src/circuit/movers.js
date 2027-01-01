@@ -2,14 +2,14 @@
 // same numbers, so that a circuit and a machine always agree.
 
 import { partOf } from '../library/catalogue.js';
-import { WIRES, windingOf } from '../library/magnetics.js';
+import { coated, windingOf } from '../library/magnetics.js';
 import { MOTORS } from '../library/motors.js';
 import { whenOwn } from '../library/own.js';
 import { Magnetic, Magnets } from '../machine/magnets.js';
 import { constantsOf, strongest } from '../machine/motors.js';
 import * as M from './models.js';
 import * as B from './moduleModels.js';
-import { choice, hot, slider } from './partHelp.js';
+import { choice, hot, number, slider } from './partHelp.js';
 import { SYMBOLS, box } from './symbols.js';
 import { write } from './values.js';
 
@@ -36,18 +36,20 @@ function modelOf(kind) {
 }
 
 const known = new Map();
-/** "coil-4x6x200x0.1x0" of the library as values of this part. */
+/** "coil-4x6x200x0.1x0" of the library as values of this part. deep: 0 for a round hole, else hole is its width. */
 export function coilValues(id) {
   const { coil: spec } = partOf(id);
-  return { hole: spec.hole, length: spec.length, turns: spec.turns, wire: String(spec.wire), core: spec.core ? '1' : '0' };
+  return { hole: spec.hole, deep: spec.deep ?? 0, corner: spec.corner ?? 0, length: spec.length, turns: spec.turns, wire: Number(spec.wire), core: spec.core ? '1' : '0' };
 }
 /** What a coil is for a circuit: its size as in the library → { ohms, henry, most }. */
-export function coilNumbers({ hole, length, turns, wire, core }) {
-  const key = `${hole},${length},${turns},${wire},${core}`;
+export function coilNumbers({ hole, deep = 0, corner = 0, length, turns, wire, core }) {
+  turns = Math.max(1, Math.round(turns));
+  const key = `${hole},${deep},${corner},${length},${turns},${wire},${core}`;
   if (!known.has(key)) {
-    const spec = windingOf({ hole, length, turns, wire: Number(wire) }) ?? windingOf({ hole, length: Math.max(length, 1), turns, wire: 0.05 });
+    const loop = Number(deep) ? { deep: Number(deep), corner: Math.min(Number(corner), hole / 2, deep / 2) } : {};
+    const spec = windingOf({ hole, length, turns, wire: Number(wire), ...loop }) ?? windingOf({ hole, length: coated(Number(wire)) * 1.01, turns, wire: Number(wire), ...loop });
     const coil = new Magnetic({ kind: 'coil', ...spec });
-    const iron = Number(core) ? new Magnetic({ kind: 'iron', d: hole, length, hole: 0 }) : null;
+    const iron = Number(core) ? new Magnetic({ kind: 'iron', d: loop.deep ? Math.sqrt((4 / Math.PI) * (hole * loop.deep - (4 - Math.PI) * loop.corner ** 2)) : hole, length: spec.length, hole: 0 }) : null;
     const fields = new Magnets(iron ? [coil, iron] : [coil], { cores: iron ? [[coil, iron]] : [] });
     fields.look();
     if (known.size > 200) known.clear(); // a slider makes many
@@ -120,10 +122,10 @@ export const MOVERS = {
   coil: {
     named: true, name: 'Electromagnet', group: 'Light, motion', words: 'coil winding magnet own electromagnet voice actuator', letter: 'L', symbol: SYMBOLS.inductor, pins: ['1', '2'],
     about: 'A coil that you wind yourself. Swap its wires and its poles swap. On an H-bridge a program can do that. With a machine, its size comes from there.',
-    fields: [slider('turns', 'Turns', '', 20, 1000, 10), choice('wire', 'Wire', WIRES.map((w) => [String(w), `${w} mm`])), slider('hole', 'Hole', ' mm', 1, 20, 0.2), slider('length', 'Length', ' mm', 2, 40, 0.5), choice('core', 'Inside', [['0', 'nothing'], ['1', 'an iron core']])],
-    values: { turns: 200, wire: '0.1', hole: 4, length: 6, core: '0' },
+    fields: [number('turns', 'Turns', '', 1, 100000, 10), number('wire', 'Wire', 'mm', 0.01, 100, 0.01), number('hole', 'Hole', 'mm', 0.01, 2000, 0.5), number('deep', 'Hole, other way (0: round)', 'mm', 0, 2000, 0.5), number('corner', 'Round corners', 'mm', 0, 2000, 0.5), number('length', 'Length', 'mm', 0.01, 2000, 0.5), choice('core', 'Inside', [['0', 'nothing'], ['1', 'an iron core']])],
+    values: { turns: 200, wire: 0.1, hole: 4, deep: 0, corner: 0, length: 6, core: '0' },
     model: (p) => B.winding(() => coilNumbers(p)),
-    label: (p) => `${p.turns} turns`, order: (p) => `Copper wire ${p.wire} mm, ${p.turns} turns, hole ${p.hole} mm, ${p.length} mm long${p.core === '1' ? ', iron core' : ''}`,
+    label: (p) => `${p.turns} turns`, order: (p) => `Copper wire ${p.wire} mm, ${p.turns} turns, hole ${p.hole}${p.deep ? ` × ${p.deep}` : ''} mm, ${p.length} mm long${p.core === '1' ? ', iron core' : ''}`,
     facts: (m) => [['Resistance', write(coilNumbers(m.values).ohms, 'Ω')], ['For long, at most', write(coilNumbers(m.values).most, 'A')]],
     check: (m) => { const { ohms, most } = coilNumbers(m.values); return hot(m.watts, 1.1 * ohms * most * most, 'this coil'); },
     foot: 'terminal2', pads: [1, 2],

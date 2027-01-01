@@ -6,7 +6,7 @@
 
 import { add, cross, dot, length, sub, unit } from '../model/vec.js';
 import { spotIn, spotOf } from '../library/place.js';
-import { distanceTo } from '../library/solids.js';
+import { distanceTo, limitsOf } from '../library/solids.js';
 import { holesOf, pinsOf } from './pieces.js';
 
 export const NEAR = 0.25;   // mm: closer than this counts as touching. "Make room" leaves 0.2 mm
@@ -108,6 +108,21 @@ function onSolid(solid, apart, near, wanted) {
   }
   // An outline: its walls, and a fan from the middle for top and bottom
   const { outline, length: high } = solid;
+  if (solid.hole) { // its walls, outside and in the hole, and both ends
+    for (const loop of [outline, solid.hole]) loop.forEach((p, i) => {
+      const q = loop[(i + 1) % loop.length];
+      const far = Math.hypot(q[0] - p[0], q[1] - p[1]);
+      if (far > 1e-9) patch([p[0], p[1], solid.from], [(q[0] - p[0]) / far, (q[1] - p[1]) / far, 0], [0, 0, 1], far, high);
+    });
+    const { min, max } = limitsOf(solid);
+    const [nx, ny] = [0, 1].map((i) => Math.ceil((max[i] - min[i]) / Math.min(apart, 0.5 * (max[0] - Math.max(...solid.hole.map((p) => p[0]))))));
+    const [dx, dy] = [(max[0] - min[0]) / nx, (max[1] - min[1]) / ny];
+    for (let i = 0; i < nx; i++) for (let k = 0; k < ny; k++) for (const z of [solid.from, solid.from + high]) {
+      const p = [min[0] + (i + 0.5) * dx, min[1] + (k + 0.5) * dy, z];
+      if (near(p) && distanceTo(solid, p) < 1e-9) wanted(p, dx * dy);
+    }
+    return;
+  }
   outline.forEach((p, i) => {
     const q = outline[(i + 1) % outline.length];
     const [dx, dy] = [q[0] - p[0], q[1] - p[1]];
@@ -265,7 +280,7 @@ export function pinInHole(a, b) {
       if (space < -0.6 || space > 1.2 || out > Math.max(0.15, space / 2 + 0.05)) continue;
       const ends = [hole.from, hole.to].map((t) => dot(between, pin.axis) + t * along);
       const [from, to] = [Math.max(pin.from, Math.min(...ends)), Math.min(pin.to, Math.max(...ends))];
-      if (to - from < 0.5) continue;
+      if (to - from < Math.min(0.5, 0.3 * (pin.to - pin.from))) continue; // tiny things hold on to less
       if (!best || to - from > best.length) best = { axis: pin.axis, at: add(pin.at, pin.axis, (from + to) / 2), space, d: pin.d, length: to - from };
     }
   }

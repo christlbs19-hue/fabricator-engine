@@ -61,7 +61,7 @@ async function currentRecord() {
   const link = new ModelLink();
   const { parts } = await link.ask('load', { text });
   link.worker.terminate();
-  const made = recordOf(parts.map(({ id, name, picture }) => ({ ...picture, id, name })));
+  const made = recordOf(parts.map(({ id, name, of, holds, picture }) => ({ ...picture, id, name, of, holds })));
   await saveRecord(made).catch(() => {});
   return made;
 }

@@ -124,6 +124,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **The view turns around what you chose** (`turnAroundPivot` in `modelScene.js`): the controls
   turn, then camera and target are shifted so that the pivot stays where it was on the screen.
   Making it the new target would make the picture jump.
+- **Sizes are free** (`library/warnings.js`): what is hard to make gives a warning, never a refusal. Refuse only what can't exist or
+  be calculated, and say why (`whyNot`). Don't add narrow min/max to fields; a size of a shape has `min: LEAST`. Magnets under 1 mm
+  sink into their stops by up to 0.1 mm on the Machine page, and say so.
 - **Attach** (`attach.js`, `attachTool.js`): `part.holds` lists what a part is attached to, and the
   Machine page fixes those together before anything else. If they don't touch, a rod is made, and
   a slot in what is in its way, as long as `assemble()` says the core slides. Without a rod it
@@ -224,6 +227,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   formula. Iron gets rings of charge on its surface, so that no field is left inside. Compared with a separate calculation: within 5%.
   Machines with magnets run in steps of 0.1 ms. The flux of a coil is what is kept from step to step, so energy adds up (a test checks it).
 - **Two on one axis** look up what they do to each other in a table that fills itself. Parts that touch count as 0.05 mm apart.
+- **Coils that aren't round** (`coilbox-WIDTHxDEPTHxCORNERxLENGTHxTURNSxWIRExCORE`, `loopField.js`): the same two charged ends, as a
+  polygon with an exact formula for each side; round corners are 3 straight sides of equal area. A test checks it against Biot and
+  Savart. They have `card.coil` but no `card.round`, and need to know where their width goes (`long`). Their iron core counts as a
+  round rod with as much iron.
 - **Coils in a circuit:** the circuit gives a coil its current, the machine gives back the voltage that moving magnets make in it.
   Every coil gets an H-bridge of its own, so one circuit serves iron and magnets; only the program differs. With coils the circuit is
   calculated in finer steps, so PWM of 20,000 per second is real there. On the Circuit page it is shown slower, and only the mean heats.

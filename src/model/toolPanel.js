@@ -1,6 +1,7 @@
 // toolPanel.js — shows the open tool: its choices, its numbers, and Done / Cancel.
 
 import { fillChoice } from '../ui/choice.js';
+import { LEAST, thinWarning } from '../library/warnings.js';
 import { numberField } from '../ui/numberField.js';
 
 const el = (id) => document.getElementById(id);
@@ -8,7 +9,7 @@ const el = (id) => document.getElementById(id);
 export class ToolPanel {
   /** onChange(key, value), snap(): the step for the − and + buttons */
   constructor({ onChange, snap }) {
-    this.onChange = onChange;
+    this.onChange = (key, value) => { onChange(key, value); this.warn(this.tool); };
     this.snap = snap;
     this.fields = new Map();
     this.fits = null; // the value the "Use …" button fills in
@@ -29,6 +30,7 @@ export class ToolPanel {
     el('tool-note').textContent = tool.note ?? '';
     el('tool-note').hidden = !tool.note;
     this.showResult(tool);
+    this.warn(tool);
     const inputs = [];
     const choice = ({ key, label, options }) => {
       const group = document.createElement('div');
@@ -66,6 +68,16 @@ export class ToolPanel {
   /** After an arrow moved: new numbers, without building everything again. but: the field someone is typing in. */
   refresh(tool, but = null) {
     for (const [key, field] of this.fields) if (key !== but) field.set(tool.values[key]);
+    this.warn(tool);
+  }
+
+  /** What is hard to make like this, or why it can't be made. It never stops you. */
+  warn(tool) {
+    const box = el('tool-warning');
+    const sizes = (tool?.fields ?? []).filter((f) => f.min === LEAST && (f.unit ?? 'mm') === 'mm').map((f) => tool.values[f.key]);
+    const list = tool?.warnings ?? [thinWarning(sizes)].filter(Boolean);
+    box.replaceChildren(...list.map((text) => Object.assign(document.createElement('p'), { textContent: text })));
+    box.hidden = !list.length;
   }
 
   /** What a tool found out, for tools that only look. */

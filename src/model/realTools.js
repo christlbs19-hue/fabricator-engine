@@ -3,6 +3,7 @@
 
 import { partOf, SIZED_CHOICES, sizedKind } from '../library/catalogue.js';
 import { goalFrame, putOn } from '../library/place.js';
+import { whyNot } from '../library/warnings.js';
 import { add, dot, flatFrame, fromFrame, length, sub, toFrame } from './vec.js';
 import { wantsRoom } from '../library/fits.js';
 import { goalFor, otherSide } from './goals.js';
@@ -35,6 +36,9 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
     teeth: null, // the tapped spot, if it is put on the teeth of another gear
     spots: null, // { this, other }: the tapped side of a plate and its back
     get card() { return own ?? partOf(sized ? sized.write(...start.map((_, i) => this.values[`size${i}`])) : id); },
+    /** What is hard about these sizes, or why they can't be. */
+    get warnings() { return !sized ? [] : this.card ? this.card.warnings ?? [] : [whyNot(sizedKind(sized.write(...this.numbers)).kind, this.numbers)]; },
+    get numbers() { return start.map((_, i) => this.values[`size${i}`]); },
     get title() { return own ? 'Put against' : part === null ? sized?.name ?? this.card?.name : `Put on: ${partOf(id).name}`; },
     get note() {
       if (this.teeth) return 'Its teeth fit into those of the other one. Tap another side of that one to bring it there. It still needs a shaft.';

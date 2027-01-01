@@ -172,3 +172,32 @@ test('a moving magnet makes a current in a coil without a battery, and is braked
   assert.ok(most > 0.002, `only ${most} A`);
   assert.ok(Math.abs(lost - heat) < 0.1 * lost, `lost ${lost} J, heat ${heat} J`);
 });
+
+test('coils with a rectangular hole: a magnet moves between them, and through them', () => {
+  const sim = run(abc({ coil: 'coilbox-3.4x3.4x0.5x6x200x0.1x0' }));
+  const [s] = sim.magnets.sliders;
+  Object.assign(sim.settings.rhythm, { volts: 1.5, speed: 40 });
+  let [low, high] = [Infinity, -Infinity];
+  for (let t = 0; t < 0.15; t += 0.0005) { sim.advance(0.0005); const z = s.thing.at[2] * 1000; low = Math.min(low, z); high = Math.max(high, z); }
+  assert.ok(high - low > 2 && low > 10.7 && high < 15.3, `${low} … ${high}`);
+  // A wider hole than the magnet: nothing stops it there
+  const [[joint], [wide]] = ['coilbox-3.4x9x0.5x6x200x0.1x0', 'coilbox-9x5x0.5x6x200x0.1x0'].map((coil) => jointsOf(run(abc({ coil }))));
+  const far = ({ range }) => range[1] - range[0];
+  assert.ok(Math.abs(far(joint) - 4) < 0.01, `too narrow one way: ${joint.range}`);
+  assert.ok(!wide || far(wide) > 8, `through both: ${wide?.range}`);
+});
+
+test('a tenth of the size: still a machine, not glued', () => {
+  const b = new Builder();
+  b.plate(3, 2, 0.3);
+  b.real('coil-0.36x0.6x40x0.03x0', up(0.3));
+  b.round(0.8, 0.8, [0, 0, 0.9], undefined, [[0, 0, 0.44]]);
+  b.real('coil-0.36x0.6x40x0.03x0', down(2.3));
+  b.real('magnet-0.4x0.4x0x42x0', up(1.1));
+  const sim = run({ b });
+  Object.assign(sim.settings.rhythm, { volts: 0.3, speed: 40 });
+  const [s] = sim.magnets.sliders;
+  let [low, high] = [Infinity, -Infinity];
+  for (let t = 0; t < 0.1; t += 0.0005) { sim.advance(0.0005); const z = s.thing.at[2] * 1000; low = Math.min(low, z); high = Math.max(high, z); }
+  assert.ok(high - low > 0.3 && low > 1 && high < 1.6, `${low} … ${high}`);
+});

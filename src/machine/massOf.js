@@ -42,10 +42,15 @@ function massOfSolid(solid, mass) {
     const at = (i, j) => (i === j ? side : 0) + (along - side) * axis[i] * axis[j];
     return { mass, centre: solid.from.map((f, i) => f + (axis[i] * long) / 2), inertia: [at(0, 0), at(1, 1), at(2, 2), at(0, 1), at(0, 2), at(1, 2)] };
   }
+  if (solid.hole) { // the whole block without the one that is missing in it
+    const [all, less] = [areaOf(solid.outline), areaOf(solid.hole)];
+    const [a, b] = [solid.outline, solid.hole].map((outline, i) => massOfSolid({ ...solid, outline, hole: undefined, as: 'box' }, (mass * (i ? less : all)) / (all - less)));
+    return { mass, centre: a.centre, inertia: a.inertia.map((v, i) => v - b.inertia[i]) };
+  }
   // Something with an outline: like the round disc or block that fits around it. Close enough for a nut or gear.
   const [xs, ys] = [0, 1].map((i) => solid.outline.map((p) => p[i]));
   const size = [Math.max(...xs) - Math.min(...xs), Math.max(...ys) - Math.min(...ys), solid.length];
-  const round = Math.abs(size[0] - size[1]) < 0.3 * size[0];
+  const round = solid.as !== 'box' && Math.abs(size[0] - size[1]) < 0.3 * size[0];
   const [min, max] = [[Math.min(...xs), Math.min(...ys)], [Math.max(...xs), Math.max(...ys)]];
   const centre = [(min[0] + max[0]) / 2, (min[1] + max[1]) / 2, solid.from + solid.length / 2];
   if (!round) return { mass, centre, inertia: box3(mass, size) };

@@ -146,3 +146,14 @@ function backdrop() {
   picture.colorSpace = THREE.SRGBColorSpace;
   return picture;
 }
+
+/**
+ * Lets the camera see things right in front of it when it is close to something tiny. WHY not always: with a
+ * big range between the nearest and the farthest it can't tell two faces apart that lie close together.
+ */
+export function seeClose(camera, target) {
+  const near = Math.max(0.02, Math.min(1, camera.position.distanceTo(target) / 40));
+  if (Math.abs(near / camera.near - 1) < 0.2) return;
+  camera.near = near;
+  camera.updateProjectionMatrix();
+}

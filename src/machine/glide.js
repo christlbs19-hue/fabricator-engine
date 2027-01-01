@@ -51,7 +51,7 @@ export function glide(a, b) {
   const around = !round || inside ? null : pinInHole(b, a); // a ring on a rod
   const fit = inside ?? around;
   if (!fit) return groove(a, b);
-  if (fit.space < LOOSE) return null;
+  if (fit.space < Math.min(LOOSE, 0.1 * round.d) - 1e-6) return null; // a tiny one needs less air
   const { axis } = fit;
   const low = dot(sub(shape.at, fit.at), axis);
   const high = low + round.length * dot(shape.z, axis);
@@ -59,7 +59,8 @@ export function glide(a, b) {
   const line = nearest(inside ? holesOf(b) : pinsOf(b), fit);
   if (!line) return null;
   const blind = [-1, 1].map((way) => wallAt(b, a, axis, way));
-  if (inside && line[1] - line[0] < round.length + POCKET && (blind.some((d) => d < Infinity) || Math.abs(line[1] - line[0] - round.length) < POCKET)) return null;
+  const pocket = Math.min(POCKET, 0.25 * round.length);
+  if (inside && line[1] - line[0] < round.length + pocket && (blind.some((d) => d < Infinity) || Math.abs(line[1] - line[0] - round.length) < pocket)) return null;
   const keep = Math.min(KEEPS, round.length / 4, (line[1] - line[0]) / 4);
   const free = [line[0] + keep - mine[1], line[1] - keep - mine[0]]; // as far as it stays in the hole
   return { axis, at: fit.at, range: [Math.max(free[0], -blind[0]), Math.min(free[1], blind[1])], glides: a, why: 'It is a bit smaller than its hole, so it slides.' };
@@ -136,7 +137,7 @@ export function stopsAt(j, groups, rootOf) {
   const sign = j.b === mover ? 1 : -1;
   j.stops = [];
   for (const other of groups.get(rootOf(guide.key))) {
-    if (other === guide || other.card?.spring || !(other.mesh || other.card?.round)) continue;
+    if (other === guide || other.card?.spring || !(other.mesh || other.card?.round || other.card?.coil)) continue;
     const [down, up] = [-1, 1].map((way) => wallAt(other, mover, j.axis, way));
     if (down === Infinity && up === Infinity) continue;
     j.stops.push(other);
@@ -150,7 +151,7 @@ function wallAt(b, a, axis, way) {
   const { round, z, middle, ...shape } = shapeOf(a);
   if (!round || Math.abs(dot(z, axis)) < 0.5) return sideWall(b, a, axis, way);
   const hole = shape.hole / 2;
-  if (b.card?.round) return coilAt(b, middle, axis, way, round, hole);
+  if (b.card?.round || b.card?.coil) return coilAt(b, middle, axis, way, round, hole);
   if (!b.mesh) return Infinity;
   const u = unit(cross(axis, Math.abs(axis[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]));
   const v = cross(axis, u);
@@ -167,14 +168,24 @@ function wallAt(b, a, axis, way) {
 
 /** The same for a coil, or another magnet, on one line with it. */
 function coilAt(b, middle, axis, way, round, hole) {
-  const off = sub(spotOf(b.place, [0, 0, b.card.round.length / 2]), middle);
+  const { coil, magnet, iron } = b.card;
+  const { length: long } = b.card.round ?? coil;
+  const off = sub(spotOf(b.place, [0, 0, long / 2]), middle);
   const along = dot(off, axis) * way;
   const aside = Math.hypot(...add(off, axis, -along * way));
-  const { coil, magnet, iron } = b.card;
+  if (along < 0 || Math.abs(dot(b.place.z, axis)) < 0.999) return Infinity;
+  const stop = Math.max(0, along - long / 2 - round.length / 2);
+  if (coil?.wide) { // its hole isn't round: does it fit in there, or go past it?
+    const [x, y] = [b.place.x, b.place.y].map((side) => Math.abs(dot(off, side)) + round.d / 2);
+    const [u, v] = [coil.wide / 2, coil.deep / 2];
+    const inCorner = Math.hypot(Math.max(0, x - round.d / 2 - u + coil.corner), Math.max(0, y - round.d / 2 - v + coil.corner)) + round.d / 2 <= coil.corner || coil.corner < round.d / 2;
+    if (!coil.core && x <= u - LOOSE / 2 && y <= v - LOOSE / 2 && inCorner) return Infinity;
+    return x - round.d + LOOSE / 2 > u + coil.build || y - round.d + LOOSE / 2 > v + coil.build ? Infinity : stop;
+  }
   const open = coil ? (coil.core ? 0 : coil.hole / 2) : (magnet ?? iron).hole / 2;
-  if (along < 0 || Math.abs(dot(b.place.z, axis)) < 0.999 || aside + LOOSE / 2 > b.card.round.d / 2 + round.d / 2) return Infinity;
+  if (aside + LOOSE / 2 > b.card.round.d / 2 + round.d / 2) return Infinity;
   if (aside + round.d / 2 <= open - LOOSE / 2 || hole >= aside + b.card.round.d / 2 + LOOSE / 2) return Infinity; // one goes into the other
-  return Math.max(0, along - b.card.round.length / 2 - round.length / 2);
+  return stop;
 }
 
 /** How far along a line the first triangle is (Möller and Trumbore). */

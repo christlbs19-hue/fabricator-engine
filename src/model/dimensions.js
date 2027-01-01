@@ -6,6 +6,7 @@
 //                                  from the shape. The page takes the one that is easy to see.
 //   arrow: n                       or: it belongs to this arrow of the tool and has no line
 
+import { LEAST } from '../library/warnings.js';
 import { centreOf, turn } from './shapes.js';
 import { add, dot, flatFrame, fromFrame, sub, unit } from './vec.js';
 
@@ -97,7 +98,7 @@ export function drawingSizes(frame, shape) {
     });
   };
   const size = (key, label, lines, prefix) => ({
-    label, prefix, min: 0.1, lines, value: () => shape()[key], set: (v) => ({ [key]: v }),
+    label, prefix, min: LEAST, lines, value: () => shape()[key], set: (v) => ({ [key]: v }),
   });
   const get = (key) => (s) => s[key];
   return {

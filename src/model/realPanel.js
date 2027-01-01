@@ -141,7 +141,7 @@ export class RealPanel {
     el('real-facts').replaceChildren(...factsOf(card).flatMap(([name, value]) => [make('dt', { textContent: name }), make('dd', { textContent: value })]));
     const source = SOURCES[card.from];
     const maker = card.mine && card.from === 'own' ? '' : card.from === 'own' ? '3D shape: drawn for this project.' : `3D model: ${card.by}, ${source.name}, ${source.licence}. Made lighter${card.from === 'adafruit' ? '' : ' and coloured'} here.`;
-    el('real-unsure').textContent = [card.unsure, maker].filter(Boolean).join(' ');
+    el('real-unsure').textContent = [...(card.warnings ?? []), card.unsure, maker].filter(Boolean).join(' ');
     el('real-size').hidden = !sizedKind(id);
   }
 

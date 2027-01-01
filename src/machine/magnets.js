@@ -12,6 +12,8 @@
 // Left out: the field that iron makes when it is magnetised sideways (it does feel the force of that),
 // currents inside the iron and the magnets, and iron that stays a little magnetic.
 
+import { rounded } from '../library/outline.js';
+import { addEnd, Loop } from './loopField.js';
 import { endField, MU0, ringField, ringPotential } from './magnetField.js';
 
 const FULL = 1.6e6;     // A/m: iron can't be magnetised more than this (2 T, soft iron)
@@ -51,9 +53,26 @@ export function airInductance({ hole, outside, length, turns }) {
 }
 
 /**
+ * The same for a coil that isn't round: the flux of its own field through all of its turns, added up. loops and
+ * ends: see Magnetic.
+ */
+export function loopInductance({ loops, ends, length, spec: { turns } }) {
+  const DEPTHS = [[0.0694318442, 0.1739274226], [0.3300094782, 0.3260725774], [0.6699905218, 0.3260725774], [0.9305681558, 0.1739274226]];
+  const field = [0, 0, 0];
+  let flux = 0;
+  for (const { loop, share } of loops) for (const [x, y, part] of loop.spots()) for (const [q, s] of DEPTHS) {
+    field.fill(0);
+    for (const e of ends) addEnd(e.loop, x, y, (q - 0.5) * length - e.z, e.share, field);
+    flux += turns * share * loop.area * part * s * field[2];
+  }
+  return MU0 * flux;
+}
+
+/**
  * One thing that is magnetic.
  *   magnet: { kind: 'magnet', d, length, hole, tesla, flip }   coil: { kind: 'coil', ...windingOf() }
  *   iron: { kind: 'iron', d, length, hole }                    all lengths in mm, as on the cards
+ * A coil that isn't round has wide, deep and corner of its hole too, and across: where its width goes in the room.
  * at: its middle, axis: where its top looks. speed, turning: of its middle. All of the room, SI.
  * After update(): force (N) and torque (N·m, about its middle).
  */
@@ -65,7 +84,16 @@ export class Magnetic {
     const half = this.length / 2;
     this.ends = []; // { a, z, column, share }: see endField()
     const tube = (a, low, high, column, share) => this.ends.push({ a, z: low, column, share }, { a, z: high, column, share: -share });
-    if (kind === 'coil') {
+    if (kind === 'coil' && spec.wide) {
+      const thick = (spec.outside - spec.wide) / 2;
+      this.long = [1, 0, 0];
+      [this.radius, this.inner] = [Math.max(spec.outside, spec.deep + 2 * thick) / 2000, Math.min(spec.wide, spec.deep) / 2000];
+      this.loops = LAYERS.map(([where, share]) => ({ share, loop: new Loop(rounded(...[spec.wide, spec.deep].map((v) => (v + 2 * where * thick) / 1000), (spec.corner + where * thick) / 1000)) }));
+      for (const { share, loop } of this.loops) for (const way of [1, -1]) this.ends.push({ loop, z: -way * half, column: 0, share: (way * share * spec.turns) / this.length });
+      this.spots = this.loops.flatMap(({ loop, share }) => loop.spots().map(([x, y, part]) => [x, y, part * share * loop.area]));
+      this.strength = [0]; // A
+      this.faces = [-half, half];
+    } else if (kind === 'coil') {
       for (const [where, share] of LAYERS) tube(this.inner + where * (this.radius - this.inner), -half, half, 0, (share * spec.turns) / this.length);
       this.strength = [0]; // A
       this.faces = [-half, half];
@@ -119,9 +147,9 @@ export class Magnetic {
 
   /** Two directions across its axis. */
   across() {
-    const { axis } = this;
+    const { axis, long } = this;
     const seed = Math.abs(axis[0]) < 0.6 ? [1, 0, 0] : [0, 1, 0];
-    const e1 = cross(axis, seed);
+    const e1 = long ? cross(cross(axis, long), axis) : cross(axis, seed);
     const size = Math.hypot(...e1);
     for (let i = 0; i < 3; i++) e1[i] /= size;
     return [e1, cross(axis, e1)];
@@ -136,7 +164,7 @@ export class Magnets {
     this.iron = list.filter((m) => m.kind === 'iron');
     this.coils.forEach((c) => {
       const { spec } = c;
-      Object.assign(c, { ohms: spec.ohms, air: airInductance({ hole: spec.hole / 1000, outside: spec.outside / 1000, length: spec.length / 1000, turns: spec.turns }), amps: 0, volts: 0, flux: 0, linked: 0, added: 0, back: 0, driven: null, warms: null, heat: 0 });
+      Object.assign(c, { ohms: spec.ohms, air: c.loops ? loopInductance(c) : airInductance({ hole: spec.hole / 1000, outside: spec.outside / 1000, length: spec.length / 1000, turns: spec.turns }), amps: 0, volts: 0, flux: 0, linked: 0, added: 0, back: 0, driven: null, warms: null, heat: 0 });
     });
     const isCore = (a, b) => cores.some(([c, i]) => (c === a && i === b) || (c === b && i === a));
     this.pairs = [];
@@ -149,14 +177,23 @@ export class Magnets {
     }));
     this.point = new Float64Array(3 * Math.max(1, ...list.map((m) => m.columns)));
     this.two = [0, 0];
+    this.three = [0, 0, 0];
   }
 
   /** Field at (x, y, z) of each column of a source with strength 1, in A/m. Into this.point. */
-  fieldOf({ ends, rings, columns, at, axis }, x, y, z) {
+  fieldOf({ ends, rings, loops, e, columns, at, axis }, x, y, z) {
     const { point, two } = this;
     point.fill(0, 0, 3 * columns);
     const [dx, dy, dz] = [x - at[0], y - at[1], z - at[2]];
     const along = dx * axis[0] + dy * axis[1] + dz * axis[2];
+    if (loops) {
+      const [e1, e2] = e;
+      const to = this.three.fill(0);
+      const [u, v] = [dx * e1[0] + dy * e1[1] + dz * e1[2], dx * e2[0] + dy * e2[1] + dz * e2[2]];
+      for (const end of ends) addEnd(end.loop, u, v, along - end.z, end.share, to);
+      for (let i = 0; i < 3; i++) point[i] = to[0] * e1[i] + to[1] * e2[i] + to[2] * axis[i];
+      return point;
+    }
     const [rx, ry, rz] = [dx - along * axis[0], dy - along * axis[1], dz - along * axis[2]];
     const out = Math.sqrt(rx * rx + ry * ry + rz * rz);
     const one = out > 1e-12 ? 1 / out : 0;
@@ -204,7 +241,7 @@ export class Magnets {
     if (straight) return this.aroundStraight(source, iron);
     const { at, axis, rings, radius } = iron;
     const [e1, e2] = iron.e;
-    const turns = beside(source, iron) ? 14 : 6;
+    const turns = beside(source, iron) || source.loops ? 14 : 6;
     const columns = Array.from({ length: source.columns }, (_, k) => k);
     const lift = columns.map(() => new Float64Array(rings.length));
     const wide = columns.map(() => [0, 0]);
@@ -248,6 +285,10 @@ export class Magnets {
   /** The same if both lie on one axis: then once around is enough, and nothing pushes sideways. */
   aroundStraight(source, iron) {
     const { at, axis, rings } = iron;
+    if (source.loops) { // it isn't the same all around, but what it does sideways still cancels out
+      const { lift, push } = this.around(source, iron, false);
+      return { lift, along: push.map((list) => Float64Array.from(rings, (_, n) => dot(list[n], axis))) };
+    }
     const [e1] = iron.e;
     const { columns } = source;
     const lift = Array.from({ length: columns }, () => new Float64Array(rings.length));
@@ -295,7 +336,7 @@ export class Magnets {
     const inner = kind === 'coil' ? 0 : target.inner;
     const [e1, e2] = target.e;
     const rows = Array.from({ length: source.columns }, () => Array.from({ length: faces.length }, () => new Float64Array(6)));
-    const turns = straight ? 1 : beside(source, target) ? 14 : 6;
+    const turns = source.loops || (!straight && beside(source, target)) ? 14 : straight ? 1 : 6;
     // The end of a coil is charged most in its hole: every turn runs around that
     const rings = kind === 'coil' ? LAYERS.flatMap(([w, share]) => { const a = target.inner + w * (radius - target.inner); return RINGS.map(([q, s]) => [a * Math.sqrt(q), s * share * Math.PI * a * a]); })
       : RINGS.map(([q, s]) => [Math.sqrt(inner * inner + q * (radius * radius - inner * inner)), s * Math.PI * (radius * radius - inner * inner)]);
@@ -309,7 +350,8 @@ export class Magnets {
         to[3] += y * fz - z * fy; to[4] += z * fx - x * fz; to[5] += x * fy - y * fx;
       }
     };
-    faces.forEach((h, face) => rings.forEach(([r, area], n) => {
+    if (target.loops) faces.forEach((h, face) => target.spots.forEach(([c, d, area]) => add(h, c, d, area, face)));
+    else faces.forEach((h, face) => rings.forEach(([r, area], n) => {
       for (let t = 0; t < turns; t++) {
         const angle = (2 * Math.PI * (t + n / 3)) / turns;
         add(h, r * Math.cos(angle), r * Math.sin(angle), area / turns, face);
@@ -328,13 +370,13 @@ export class Magnets {
       if (pose && still) continue;
       if (this.round && pair.wheel) { this.fromRound(pair); continue; }
       const d = still ? [0, 1, 2].map((i) => target.at[i] - source.at[i]) : apart(source, target);
-      const now = [...d, ...source.axis, ...target.axis];
+      const now = [...d, ...source.axis, ...target.axis, ...(source.loops ? source.e[0] : []), ...(target.loops ? target.e[0] : [])];
       if (pose && now.every((v, i) => Math.abs(v - pose[i]) < SAME)) continue;
       pair.pose = now;
       const along = dot(d, source.axis);
       const out = Math.hypot(d[0] - along * source.axis[0], d[1] - along * source.axis[1], d[2] - along * source.axis[2]);
       const lean = Math.hypot(...cross(source.axis, target.axis));
-      const straight = out < 1e-6 && lean < 1e-6;
+      const straight = out < 1e-6 && lean < 1e-6 && !(source.loops && target.loops);
       if (straight && !still) { this.fromTable(pair, along, Math.sign(dot(source.axis, target.axis))); continue; }
       const { at } = target;
       target.at = source.at.map((v, i) => v + d[i]);
@@ -569,7 +611,8 @@ export class Magnets {
     }
     // All of them are round, so nothing can make them spin around their own axis. What is left of that is only
     // the rounding of our sums, and it would drive a false perpetual motion machine.
-    for (const { torque, axis } of this.list) {
+    for (const { torque, axis, loops } of this.list) {
+      if (loops) continue;
       const spin = dot(torque, axis);
       for (let i = 0; i < 3; i++) torque[i] -= spin * axis[i];
     }

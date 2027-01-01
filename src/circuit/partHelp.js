@@ -4,6 +4,8 @@ import { write } from './values.js';
 export const ohms = (key = 'ohms', label = 'Resistance') => ({ key, label, kind: 'value', unit: 'Ω', sold: true, min: 0.1, max: 1e8 });
 export const choice = (key, label, options) => ({ key, label, kind: 'choice', options });
 export const slider = (key, label, unit = '%', min = 0, max = 100, step = 1) => ({ key, label, kind: 'slider', unit, min, max, step });
+/** Any number, typed: for sizes that are free. */
+export const number = (key, label, unit, min, max, step) => ({ key, label, kind: 'number', unit, min, max, step });
 export const listOf = (o) => Object.entries(o).map(([k, v]) => [k, v.name]);
 
 /** Too warm? watts: what it makes now, rated: what it can take. */

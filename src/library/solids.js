@@ -7,7 +7,8 @@
 // All numbers in mm, in the part's own directions: the middle at x = y = 0, its underside at z = 0.
 //   box:   { kind: 'box', min, max }
 //   rod:   { kind: 'rod', from, axis, d, length, bore }     bore: a hole along its axis, or 0
-//   prism: { kind: 'prism', outline: [[x, y], …], from: z, length, bore }    stands along z
+//   prism: { kind: 'prism', outline: [[x, y], …], from: z, length, bore, hole }    stands along z. hole: outline of one that isn't round.
+//     smooth: the same as [[wide, deep, radius of the corners], the same for its hole], for the CAD engine
 //   ball:  { kind: 'ball', at, d }
 //   ring:  { kind: 'ring', outline: of the hole, d: outside, from: z, length }     round the z axis
 
@@ -18,7 +19,7 @@ export const box = (min, max, color) => ({ kind: 'box', min, max, color });
 export const block = ([x, y, z], [w, d, h], color) => box([x - w / 2, y - d / 2, z], [x + w / 2, y + d / 2, z + h], color);
 export const rod = (from, axis, d, length, { bore = 0, color } = {}) => ({ kind: 'rod', from, axis, d, length, bore, color });
 export const upright = (x, y, z, d, height, more) => rod([x, y, z], [0, 0, 1], d, height, more);
-export const prism = (outline, from, length, { bore = 0, color } = {}) => ({ kind: 'prism', outline, from, length, bore, color });
+export const prism = (outline, from, length, { bore = 0, hole, smooth, color } = {}) => ({ kind: 'prism', outline, from, length, bore, color, ...(hole && { hole }), ...(smooth && { smooth }) });
 
 export const ball = (at, d, color) => ({ kind: 'ball', at, d, color });
 export const ring = (outline, d, from, length, { color } = {}) => ({ kind: 'ring', outline, d, from, length, color });
@@ -34,7 +35,7 @@ export function volumeOf(solid) {
   if (solid.kind === 'ball') return (Math.PI * solid.d ** 3) / 6;
   if (solid.kind === 'ring') return ((Math.PI * solid.d ** 2) / 4 - areaOf(solid.outline)) * solid.length;
   const across = solid.kind === 'rod' ? (Math.PI * solid.d ** 2) / 4 : areaOf(solid.outline);
-  return (across - (Math.PI * solid.bore ** 2) / 4) * solid.length;
+  return (across - (solid.hole ? areaOf(solid.hole) : (Math.PI * solid.bore ** 2) / 4)) * solid.length;
 }
 
 /** The space it fills: { min, max }. */
@@ -93,6 +94,7 @@ export function distanceTo(solid, p) {
     const out = length(add(from, axis, -along));
     return Math.max(-along, along - solid.length, out - solid.d / 2, solid.bore ? solid.bore / 2 - out : -Infinity);
   }
+  if (solid.hole) return Math.max(solid.from - p[2], p[2] - solid.from - solid.length, toOutline(solid.outline, p), -toOutline(solid.hole, p));
   const out = Math.hypot(p[0], p[1]);
   // Far from the teeth nobody needs the exact number, and going round all of them takes long
   const [least, most] = reachOf(solid.outline);

@@ -4,7 +4,6 @@
 
 import { partOf } from '../library/catalogue.js';
 import { putOn } from '../library/place.js';
-import { WIRES } from '../library/magnetics.js';
 import { specOf } from '../library/own.js';
 import { GOOD_CIRCLE, magnetsFor } from './circleKit.js';
 import { GOOD_FLAT } from './flatKit.js';
@@ -65,39 +64,39 @@ export function kitTool({ motors, free, values = {}, change = null, taken, build
       const coils = kind === 'magnets' && [
         { key: 'middle', label: 'C, in the middle', options: [['magnet', 'A magnet'], ['iron', 'Iron']] },
         { key: 'out', label: 'What the shaking does', options: OUTPUTS },
-        number('d', 'C is wide', 'mm', 2, 20, 0.5),
-        number('gap', 'It can go, to each side', 'mm', 0.5, 6, 0.5),
-        number('turns', 'Turns of each coil', '', 20, 2000, 20),
-        { key: 'wire', label: 'Wire, in mm', options: WIRES.filter((w) => w >= 0.05 && w <= 0.4).map((w) => [w, String(w)]) },
+        number('d', 'C is wide', 'mm', 1, 200, 0.5),
+        number('gap', 'It can go, to each side', 'mm', 0.1, 100, 0.5),
+        number('turns', 'Turns of each coil', '', 1, 20000, 20),
+        number('wire', 'Wire', 'mm', 0.01, 5, 0.01),
         ...(middle === 'magnet' && out === 'none' ? [{ key: 'core', label: 'In the coils', options: [[false, 'Nothing'], [true, 'Iron cores']] }] : []),
         ...(['none', 'rod'].includes(out) ? [{ key: 'springs', label: 'Springs on both sides of C', options: [[false, 'No'], [true, 'Yes']] }] : []),
-        ...(springs ? [number('tempo', 'With them it swings, per second', '', 5, 300, 5)] : []),
+        ...(springs ? [number('tempo', 'With them it swings, per second', '', 1, 1000, 5)] : []),
       ];
       const flat = kind === 'flat' && [
-        number('d', 'C is wide', 'mm', 3, 12, 0.5),
-        number('gap', 'It can go, to each side', 'mm', 0.5, 3, 0.25),
-        number('turns', 'Turns of each coil', '', 20, 1000, 20),
-        { key: 'wire', label: 'Wire, in mm', options: WIRES.filter((w) => w >= 0.05 && w <= 0.2).map((w) => [w, String(w)]) },
+        number('d', 'C is wide', 'mm', 1, 100, 0.5),
+        number('gap', 'It can go, to each side', 'mm', 0.1, 50, 0.25),
+        number('turns', 'Turns of each coil', '', 1, 20000, 20),
+        number('wire', 'Wire', 'mm', 0.01, 5, 0.01),
       ];
       const circle = kind === 'circle' && [
         { key: 'coils', label: 'Coils', options: [3, 4, 6].map((n) => [n, String(n)]) },
         { key: 'magnets', label: 'Magnets: more is slower and stronger', options: magnetsFor(this.values.coils).map((n) => [n, String(n)]) },
-        number('d', 'Each magnet is wide', 'mm', 3, 20, 0.5),
-        number('turns', 'Turns of each coil', '', 20, 2000, 20),
-        { key: 'wire', label: 'Wire, in mm', options: WIRES.filter((w) => w >= 0.05 && w <= 0.4).map((w) => [w, String(w)]) },
+        number('d', 'Each magnet is wide', 'mm', 1, 200, 0.5),
+        number('turns', 'Turns of each coil', '', 1, 20000, 20),
+        number('wire', 'Wire', 'mm', 0.01, 5, 0.01),
       ];
       const gears = [
         ...(LIMITS[kind] ? [number('times', 'Times stronger, and slower', '', ...LIMITS[kind], kind === 'pair' ? 0.5 : 1)] : []),
         { key: 'disc', label: 'What comes out', options: [[true, 'A disc with holes'], [false, 'A shaft']] },
         ...(kind === 'planetary' ? [{ key: 'closed', label: 'Housing', options: [[true, 'Closed'], [false, 'Open, see the gears']] }] : []),
-        number('width', 'Gears are wide', 'mm', 4, 20),
-        number('size', 'Size of the teeth', 'mm', 1, 2, 0.25),
+        number('width', 'Gears are wide', 'mm', 1, 200),
+        number('size', 'Size of the teeth', 'mm', 0.3, 20, 0.25),
       ];
       return [
         ...(coils || flat || circle || [{ key: 'motor', label: 'Motor', options: motors }]),
         ...(coils || flat || circle ? [] : kind === 'screw' ? [
           { key: 'lead', label: 'One turn moves it', options: [[2, '2 mm: strong'], [4, '4 mm'], [8, '8 mm: fast']] },
-          number('travel', 'How far it can go', 'mm', 20, 300, 10),
+          number('travel', 'How far it can go', 'mm', 5, 2000, 10),
         ] : gears),
         { key: 'name', label: 'Name', text: true },
         ...(change ? [{ key: 'old', label: 'The old one', options: [['replace', change.count > 1 ? `Change all ${change.count}` : 'Change it'], ['keep', 'Keep it, add a new one']] }] : []),

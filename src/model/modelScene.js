@@ -8,7 +8,7 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { LineSegments2 } from 'three/examples/jsm/lines/LineSegments2.js';
 import { LineSegmentsGeometry } from 'three/examples/jsm/lines/LineSegmentsGeometry.js';
 import { LineMaterial } from 'three/examples/jsm/lines/LineMaterial.js';
-import { Floor, aimSun, lightStudio } from '../render/studio.js';
+import { Floor, aimSun, lightStudio, seeClose } from '../render/studio.js';
 import { hasPicture, looksLike, partOf } from '../library/catalogue.js';
 import { springMesh } from '../library/springLook.js';
 import { loadLook, lookGroup, lookNow } from '../library/look.js';
@@ -39,11 +39,11 @@ export class ModelScene {
     this.grid = new Floor({ square: 10, reach: 260 }); // One square is 10 mm.
     this.scene.add(this.grid);
 
-    this.camera = new THREE.PerspectiveCamera(35, 1, 0.5, 20000);
+    this.camera = new THREE.PerspectiveCamera(35, 1, 0.1, 30000);
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.minDistance = 5;
-    this.controls.maxDistance = 5000;
+    this.controls.minDistance = 1;
+    this.controls.maxDistance = 20000;
     this.controls.zoomToCursor = true; // the wheel goes to what is under the mouse
     this.controls.addEventListener('change', () => { this.turnAroundPivot(); this.redraw(); });
     this.controls.addEventListener('start', () => this.holdPivot());
@@ -101,6 +101,7 @@ export class ModelScene {
     this.camera.updateMatrixWorld(); // or labels would stand where things were one picture ago
     for (const prepare of this.beforeDraw) prepare();
     this.aim();
+    seeClose(this.camera, this.controls.target);
     this.renderer.render(this.scene, this.camera);
     return this.canvas;
   }

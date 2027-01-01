@@ -20,7 +20,7 @@ export function solidGeometry(solid) {
     return new THREE.BoxGeometry(...size).translate(...solid.min.map((v, i) => v + size[i] / 2));
   }
   if (solid.kind === 'ball') return new THREE.SphereGeometry(solid.d / 2, 32, 20).translate(...solid.at);
-  if (solid.kind === 'prism') return standing(solid.outline, solid.length, solid.bore).translate(0, 0, solid.from);
+  if (solid.kind === 'prism') return standing(solid.outline, solid.length, solid.bore, solid.hole).translate(0, 0, solid.from);
   if (solid.kind === 'ring') return standing(circle(solid.d, 96), solid.length, 0, solid.outline).translate(0, 0, solid.from);
   const turn = new THREE.Quaternion().setFromUnitVectors(Z, new THREE.Vector3(...unit(solid.axis)));
   return standing(circle(solid.d), solid.length, solid.bore).applyQuaternion(turn).translate(...solid.from);

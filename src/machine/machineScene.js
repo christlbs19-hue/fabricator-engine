@@ -3,10 +3,11 @@
 
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import { Floor, aimSun, lightStudio, shadowIfFast } from '../render/studio.js';
+import { Floor, aimSun, lightStudio, shadowIfFast, seeClose } from '../render/studio.js';
 import { faceColors } from '../render/faceColors.js';
 import { magnetColors } from '../library/ownMagnet.js';
 import { hasPicture, looksLike } from '../library/catalogue.js';
+import { rounded } from '../library/outline.js';
 import { loadLook, lookGroup } from '../library/look.js';
 import { beltPath } from './belts.js';
 import { linePoints } from './line.js';
@@ -41,10 +42,10 @@ export class MachineScene {
     this.scene = new THREE.Scene();
     this.sun = lightStudio(this.scene, this.renderer);
     this.checkSpeed = shadowIfFast(this.sun);
-    this.camera = new THREE.PerspectiveCamera(35, 1, 1, 30000);
+    this.camera = new THREE.PerspectiveCamera(35, 1, 0.2, 30000);
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.minDistance = 8;
+    this.controls.minDistance = 1.5;
     this.controls.maxDistance = 8000;
     this.controls.maxPolarAngle = Math.PI * 0.6;
     this.world = new THREE.Group(); // leans over with the slope
@@ -294,7 +295,7 @@ export class MachineScene {
     const { sim: { magnets }, arrows } = this;
     for (const { coil, piece } of magnets.coils) {
       const item = this.items.find((i) => i.piece === piece);
-      item.poles ??= this.newPoles(item, piece.card.round);
+      item.poles ??= this.newPoles(item, piece.card);
       const strong = Math.min(1, Math.abs(coil.amps) / (0.4 * coil.spec.mostAmps));
       item.poles.forEach((pole, top) => {
         pole.material.color.set((coil.amps > 0) === Boolean(top) ? NORTH : SOUTH);
@@ -339,9 +340,13 @@ export class MachineScene {
   }
 
   /** A sleeve around each end of a coil: red where its north side is now, blue where its south side is. */
-  newPoles(item, { d, length }) {
+  newPoles(item, { round, coil }) {
+    const length = coil.length;
     return [0, 1].map((top) => {
-      const shape = new THREE.CylinderGeometry(d / 2 + 0.03, d / 2 + 0.03, length / 2 - 0.05, 40, 1, true).rotateX(Math.PI / 2).translate(0, 0, length * (top ? 0.75 : 0.25));
+      const skin = Math.min(0.03, 0.01 * length); // just outside the copper
+      const high = length / 2 - 2 * skin;
+      const shape = round ? new THREE.CylinderGeometry(round.d / 2 + skin, round.d / 2 + skin, high, 40, 1, true).rotateX(Math.PI / 2).translate(0, 0, length * (top ? 0.75 : 0.25))
+        : solidGeometry({ kind: 'prism', outline: rounded(coil.outside + 2 * skin, coil.deep + 2 * coil.build + 2 * skin, coil.corner + coil.build + skin, 6), hole: rounded(coil.outside, coil.deep + 2 * coil.build, coil.corner + coil.build, 6), from: (top ? length / 2 : 0) + skin, length: high });
       const mesh = new THREE.Mesh(shape, new THREE.MeshStandardMaterial({ transparent: true, opacity: 0, roughness: 0.55 }));
       mesh.applyMatrix4(matrixOf(item.piece.place));
       item.holder.children[0].add(mesh);
@@ -509,6 +514,7 @@ export class MachineScene {
     }
     aimSun(this.sun, at, SUN.clone().applyQuaternion(this.world.quaternion), Math.max(40, 0.75 * this.size));
     this.controls.update();
+    seeClose(this.camera, this.controls.target);
     this.renderer.render(this.scene, this.camera);
     this.checkSpeed();
     this.dirty = false;

@@ -64,7 +64,7 @@ export function magnetSizes({ middle, d, turns, wire, gap, core, out, springs })
     const long = length + room;
     return { bar, long, length, coil, wide: card.round.d, room, piece: `iron-${d}x${long}x0`, spring, from: length / 2, cap: 1.6, bore, stop: length / 2 - gap, stopWide: hole - 0.4 };
   }
-  const hole = Number((rod ? bar * Math.SQRT2 + 0.8 : Math.max(1, 0.4 * d)).toFixed(1));
+  const hole = Number((rod ? bar * Math.SQRT2 + 0.8 : Math.max(0.2, 0.4 * d)).toFixed(1));
   const long = d;
   if (rod && core) throw new ModelError('With an iron core there is no way out for the rod. Take the core out, or choose “Only shaking”.');
   if (hole > d - 0.6) throw new ModelError('C is too small for a rod. Make it 4 mm or more.');

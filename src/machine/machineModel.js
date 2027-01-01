@@ -196,6 +196,7 @@ function shapesOf(piece, covers) {
   return piece.solids.flatMap((s) => {
     if (s.kind === 'ring') return blocksAround(piece.place, s, card.ring);
     if (s.kind !== 'prism') return put(s);
+    if (s.hole) return wallsOf(piece.place, s, card.coil);
     const { teeth, size } = card.gear ?? {};
     if (teeth) return put({ kind: 'rod', from: [0, 0, s.from], axis: [0, 0, 1], d: (teeth + 2) * size, length: s.length });
     return { kind: 'cover', points: s.outline.flatMap(([x, y]) => [s.from, s.from + s.length].map((z) => spotOf(piece.place, [x, y, z]))) };
@@ -205,6 +206,16 @@ function shapesOf(piece, covers) {
 /** A ring is hollow, and what turns in it must not bump into a cover: so it is made of blocks. */
 function blocksAround(place, { d, from, length }, { teeth, size }) {
   return blocksBetween(place, ((teeth + 2.5) * size) / 2, d / 2, from, length);
+}
+
+/** A coil that isn't round: its four sides and four corners, so that something can go through its hole. */
+function wallsOf(place, { from, length }, { wide, deep, corner, outside }) {
+  const thick = (outside - wide) / 2;
+  const [x, y] = [wide / 2, deep / 2];
+  const hull = (points) => ({ kind: 'cover', points: points.flatMap(([u, v]) => [from, from + length].map((z) => spotOf(place, [u, v, z]))) });
+  const straight = [[1, 0, x, y], [0, 1, y, x]].flatMap(([ox, oy, far, half]) => (half - corner < 1e-6 ? [] : [1, -1].map((s) => hull([far, far + thick].flatMap((out) => [half - corner, corner - half].map((side) => (ox ? [s * out, side] : [side, s * out])))))));
+  const corners = [[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([sx, sy]) => hull([0, 30, 60, 90].flatMap((w) => [corner, corner + thick].map((r) => [sx * (x - corner + r * Math.cos((w * Math.PI) / 180)), sy * (y - corner + r * Math.sin((w * Math.PI) / 180))]))));
+  return [...straight, ...corners];
 }
 
 function blocksBetween(place, inner, outer, from, length) {

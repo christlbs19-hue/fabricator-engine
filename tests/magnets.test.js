@@ -17,7 +17,7 @@ test('coils: resistance and weight are those of so much wire', () => {
   near(partOf('coil-4x6x200x0.1x0').mass, coil.wound * (Math.PI / 4) * 0.01 * 8.96e-3, 1e-9, 'weight');
   // The coat of enamelled wire, IEC 60317-0-1 grade 1: 0.5 mm is at most 0.544, 0.1 mm at most 0.117
   near(coated(0.5), 0.54, 0.01); near(coated(0.1), 0.117, 0.03);
-  for (const bad of ['coil-4x6x200.5x0.1x0', 'coil-4x6x200x0.1x2', 'coil-4x1x5x1.5x0', 'coil-4x6x200x0.1', 'magnet-4x4x4x42x0', 'magnet-4x4x0x43x0', 'iron-0.2x4x0']) assert.equal(partOf(bad), null, bad);
+  for (const bad of ['coil-4x6x200.5x0.1x0', 'coil-4x6x200x0.1x2', 'coil-4x1x5x1.5x0', 'coil-4x6x0x0.1x0', 'coilbox-4x4x1x0.1x5x0.1x0', 'coilbox-4x4x1x6x200x0.1', 'coil-4x6x200x0.1', 'magnet-4x4x4x42x0', 'magnet-4x4x0x43x0', 'magnet-4x4x4x42x0', 'iron-0.001x4x0']) assert.equal(partOf(bad), null, bad);
 });
 
 test('iron and magnet: one tap makes one out of the other, or turns the poles', () => {

@@ -47,7 +47,7 @@ test('teeth: a gear runs in a ring gear, and next to another gear, without touch
     const space = closest(gearOutline(planet, 1), turnB - 11, seen, other);
     assert.ok(space > -0.04 && space < 0.12, `next to it at ${way}: ${space}`);
   }
-  assert.equal(partOf('ring-20x1x5x60'), null, 'too few teeth');
+  assert.equal(partOf('ring-16x1x5x60'), null, 'too few teeth');
   assert.equal(partOf('ring-60x1x5x62'), null, 'no wall left');
   assert.equal(partOf('ring-60x1x8x78').holes.length, 4);
 });
@@ -160,7 +160,7 @@ test('threads: sizes and formulas', () => {
   near(turnFor({ d: 8, lead: 2 }).back, 3.5 * Math.tan(rho - phi), 1e-9, 'coming back');
   assert.ok(staysPut({ d: 8, lead: 2 }) && !staysPut({ d: 8, lead: 8 }));
   assert.ok(goodOf({ d: 8, lead: 2 }) < 0.4 && goodOf({ d: 8, lead: 8 }) > 0.6);
-  assert.equal(partOf('leadscrew-8x8x5'), null);
+  assert.equal(partOf('leadscrew-8x8x0.5'), null);
 });
 
 test('a lift with a threaded rod: how far, how strong, and what stays up', () => {

@@ -32,7 +32,8 @@ export function readCircuit(text) {
     const kind = PARTS[p.type];
     const values = { ...kind.values };
     for (const { key, kind: type, options, min, max } of kind.fields) {
-      const v = p.values?.[key];
+      const kept = p.values?.[key];
+      const v = type === 'number' && typeof kept === 'string' && kept ? Number(kept) : kept; // the wire of a coil was a word once
       if (type === 'choice' ? options.some(([o]) => o === v) : Number.isFinite(v)) values[key] = type === 'choice' ? v : Math.min(max, Math.max(min, v));
     }
     if (typeof kind.values.code === 'string' && typeof p.values?.code === 'string') values.code = p.values.code.slice(0, 50_000);

@@ -8,6 +8,7 @@ import { putIcons } from '../ui/icons.js';
 import { keepOffline } from '../ui/keepOffline.js';
 import { fillChoice, setupChoice } from '../ui/choice.js';
 import { saveFile } from '../ui/saveFile.js';
+import { numberField } from '../ui/numberField.js';
 import { sliderField, valueField } from '../ui/valueField.js';
 import { CircuitView } from './circuitView.js';
 import { EXAMPLES, openExample } from './examples.js';
@@ -311,6 +312,7 @@ function fieldFor(part, field) {
   const onChange = (value) => setValue(part, field, value);
   const value = part.values[field.key];
   if (field.kind === 'slider') return sliderField({ ...field, value, onChange }).element;
+  if (field.kind === 'number') return numberField({ ...field, value, onChange }).element;
   if (field.kind === 'value') return valueField({ ...field, value, step: field.sold ? 'sold' : field.step, onChange }).element;
   const box = document.createElement('div');
   if (field.options.length > 5 || field.options.some(([, name]) => name.length > 12)) {

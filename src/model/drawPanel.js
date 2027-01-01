@@ -1,5 +1,6 @@
 // drawPanel.js — the numbers under the drawing: those of the newest shape and its repeat.
 
+import { LEAST } from '../library/warnings.js';
 import { fillChoice } from '../ui/choice.js';
 import { numberField } from '../ui/numberField.js';
 import { outlineOf } from './shapes.js';
@@ -15,7 +16,7 @@ export const DRAW_NOTES = {
   path: 'Tap the points where a pipe or rail should pass. The bends get round later.',
 };
 
-const size = (key, label) => ({ key, label, min: 0.1 });
+const size = (key, label) => ({ key, label, min: LEAST });
 const count = (key, label, min = 1) => ({ key, label, min, unit: '', step: 1 });
 const degrees = (key, label) => ({ key, label, unit: 'degrees', step: 15 });
 const MIDDLE = [{ key: 'x', label: 'Middle, across' }, { key: 'y', label: 'Middle, up' }];

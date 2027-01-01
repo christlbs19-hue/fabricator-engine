@@ -124,6 +124,8 @@ your Python ──► pico.js ──► pca9685.js (2 servo boards) ──► wi
 | `src/ui/frame.js` | Around every page: full screen, hiding the panel, and keys that would close the browser |
 | `src/library/ownMagnet.js`, `src/model/magnetTool.js` | Your own shapes as magnets or iron |
 | `src/library/magnetics.js` | Coils, magnets and iron in every size: resistance, weight, how much current for long |
+| `src/library/warnings.js` | What is hard to make in a size you chose, and why some sizes can't exist |
+| `src/machine/loopField.js`, `src/library/outline.js` | The field of a coil that isn't round: rectangular or oval |
 | `src/machine/magnets.js`, `magnetField.js` | How coils, magnets and iron pull and push each other, and the voltage that movement makes in a coil |
 | `src/machine/machineMagnets.js`, `glide.js` | The same inside a machine: which piece slides, and its forces in the physics engine |
 | `src/machine/rhythm.js`, `magnetPanel.js` | When each coil is on, and the sliders for it |

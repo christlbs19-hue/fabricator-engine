@@ -9,9 +9,12 @@ export const isMagnetic = (piece) => Boolean(piece.card?.coil || piece.card?.mag
 export function magneticsOf(piece) {
   if (piece.mesh) return piece.part.magnet ? ownMagnetics(piece.part) : [];
   const { coil, magnet, iron, round } = piece.card ?? {};
-  const one = (spec, core = false) => ({ spec, at: spotOf(piece.place, [0, 0, round.length / 2]), axis: piece.place.z, core });
+  const long = round?.length ?? coil?.length;
+  const one = (spec, core = false) => ({ spec, at: spotOf(piece.place, [0, 0, long / 2]), axis: piece.place.z, core });
   if (magnet) return [one({ kind: 'magnet', ...magnet })];
   if (iron) return [one({ kind: 'iron', ...iron })];
   if (!coil) return [];
-  return [one({ kind: 'coil', ...coil }), ...(coil.core ? [one({ kind: 'iron', d: coil.hole, length: coil.length, hole: 0 }, true)] : [])];
+  // The iron in a hole that isn't round counts as a round rod with just as much of it
+  const thick = coil.wide ? Math.sqrt((4 / Math.PI) * (coil.wide * coil.deep - (4 - Math.PI) * coil.corner ** 2)) : coil.hole;
+  return [{ ...one({ kind: 'coil', ...coil }), across: piece.place.x }, ...(coil.core ? [one({ kind: 'iron', d: thick, length: coil.length, hole: 0 }, true)] : [])];
 }

@@ -328,6 +328,8 @@ button.size:active, button.size:not(:disabled):hover { background: none; }
 .size-editor .number label, .size-editor .answer { grid-row: 1; } /* side by side: the picture is small on a phone */
 .size-editor .answer { justify-self: end; }
 .size-editor .sum-keys { order: 3; }
+.careful { color: var(--careful); font-size: 14px; }
+.careful p { margin: 8px 0 0; }
 .error, .hint[data-state='bad'], .answer[data-state='bad'] { color: var(--bad); }
 .file { position: relative; display: flex; align-items: center; justify-content: center; gap: 8px; min-height: 48px; border-radius: var(--round); background: var(--raised); font-weight: 600; cursor: pointer; }
 .file svg { width: 18px; height: 18px; }

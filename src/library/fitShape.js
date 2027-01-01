@@ -19,6 +19,11 @@ function solidShape(cad, solid) {
     return solid.bore ? whole.cut(cad.makeCylinder(solid.bore / 2, solid.length, solid.from, unit(solid.axis))) : whole;
   }
   if (solid.kind === 'ring') return cad.makeCylinder(solid.d / 2, solid.length, [0, 0, solid.from], [0, 0, 1]).cut(solidShape(cad, { ...solid, kind: 'prism', bore: 0 }));
+  if (solid.smooth) { // real round corners instead of the short straight sides of its outline
+    // The engine can't start a circle that has no straight side at all
+    const [whole, less] = solid.smooth.map(([wide, deep, r]) => cad.drawRoundedRectangle(wide, deep, Math.min(r, 0.4999 * Math.max(wide, deep))).sketchOnPlane('XY', solid.from).extrude(solid.length));
+    return less ? whole.cut(less) : whole;
+  }
   const [first, ...others] = solid.outline;
   const pen = others.reduce((p, point) => p.lineTo(point), cad.draw(first));
   const whole = pen.close().sketchOnPlane('XY', solid.from).extrude(solid.length);

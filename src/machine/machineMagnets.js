@@ -31,7 +31,7 @@ export class MachineMagnets {
     const group = new Map(groups.flatMap((list, i) => list.map((p) => [p, i])));
     for (const piece of pieces) {
       const from = built.mass.get(piece)?.centre;
-      const mine = magneticsOf(piece).map(({ spec, at, axis, core }) => Object.assign(new Magnetic(spec), { piece, core, middle: at, body: sim.bodies.get(piece), spot: at.map((v, i) => (v - from[i]) * MM), way: axis }));
+      const mine = magneticsOf(piece).map(({ spec, at, axis, core, across }) => Object.assign(new Magnetic(spec), { piece, core, middle: at, body: sim.bodies.get(piece), spot: at.map((v, i) => (v - from[i]) * MM), way: axis, sideWay: across }));
       this.things.push(...mine);
       if (mine[1]?.core) cores.push(mine);
     }
@@ -118,8 +118,8 @@ export class MachineMagnets {
     }
     const about = (v, angle) => turned(v.map((x, i) => x - at[i]), axis, angle).map((x, i) => x + at[i]);
     const turn = (angle, things) => { // turns those of the rotor for a moment, and gives back how to undo it
-      const old = things.map(({ at: a, axis: b, e }) => ({ at: a, axis: b, e }));
-      for (const t of things) if (moves.has(t)) { t.at = about(t.at, angle); t.axis = turned(t.axis, axis, angle); t.e = t.across(); }
+      const old = things.map(({ at: a, axis: b, long, e }) => ({ at: a, axis: b, long, e }));
+      for (const t of things) if (moves.has(t)) { t.at = about(t.at, angle); t.axis = turned(t.axis, axis, angle); if (t.long) t.long = turned(t.long, axis, angle); t.e = t.across(); }
       return () => things.forEach((t, i) => Object.assign(t, old[i]));
     };
     const side = Math.abs(axis[0]) < 0.6 ? cross(axis, [1, 0, 0]) : cross(axis, [0, 1, 0]);
@@ -146,9 +146,10 @@ export class MachineMagnets {
     const { xmat } = sim.data;
     for (const t of this.things) {
       t.at = sim.pointOf(t.body, t.spot);
-      const { way: [x, y, z] } = t;
       const m = 9 * t.body;
-      t.axis = [0, 1, 2].map((i) => xmat[m + 3 * i] * x + xmat[m + 3 * i + 1] * y + xmat[m + 3 * i + 2] * z);
+      const turned_ = ([x, y, z]) => [0, 1, 2].map((i) => xmat[m + 3 * i] * x + xmat[m + 3 * i + 1] * y + xmat[m + 3 * i + 2] * z);
+      t.axis = turned_(t.way);
+      if (t.loops) t.long = turned_(t.sideWay); // a coil that isn't round: where its width goes
       Object.assign(t, sim.motionOf(t.body, t.at));
     }
     if (!this.round) return;

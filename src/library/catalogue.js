@@ -18,6 +18,7 @@
 
 import { BOARDS } from './boards.js';
 import { MAGNETIC, MAGNETIC_CHOICES } from './magnetics.js';
+import { partWarnings } from './warnings.js';
 import { MECHANICS, SIZED as MECHANIC, SIZED_CHOICES as MECHANIC_CHOICES } from './mechanics.js';
 import { MOTORS } from './motors.js';
 import { isOwn, specOf } from './own.js';
@@ -70,7 +71,9 @@ function sized(id) {
   const { kind, values } = sizedKind(id) ?? {};
   if (!kind) return null;
   const part = SIZED[kind](...values);
-  return part && { holes: [], bores: [], from: 'own', ...part, id };
+  if (!part) return null;
+  const warnings = part.warnings ?? partWarnings(kind, values);
+  return { holes: [], bores: [], from: 'own', ...part, id, ...(warnings.length && { warnings }) };
 }
 
 /** Does it have a light copy of a maker's file? Else its picture is the fit shape itself. */

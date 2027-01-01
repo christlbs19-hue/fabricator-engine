@@ -66,7 +66,7 @@ test('model: a hole can be drawn, cut through, made bigger and made smaller', ()
   near(volume(m), 24000 - Math.PI * 25 * 10, 'bigger');
   m.commit({ type: 'push', part: 1, face: bigger, distance: 2 });
   near(volume(m), 24000 - Math.PI * 9 * 10, 'smaller');
-  assert.throws(() => m.commit({ type: 'push', part: 1, face: face(m, 1, (f) => f.kind === 'round').id, distance: 3 }), /0\.2 mm/);
+  assert.throws(() => m.commit({ type: 'push', part: 1, face: face(m, 1, (f) => f.kind === 'round').id, distance: 3 }), /0\.01 mm/);
 });
 
 test('model: a cylinder gets thicker and thinner', () => {

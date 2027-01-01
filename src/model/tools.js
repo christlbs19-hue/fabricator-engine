@@ -13,6 +13,7 @@
 //   catches: { box, others }: while dragging, x, y and z catch on what lines up, see align.js
 // "values" holds the numbers. The page changes them and asks for step() again.
 
+import { LEAST } from '../library/warnings.js';
 import { boxLines, diameterLines, SIDES, sidesMoving, thicknessAt, thicknessLines } from './dimensions.js';
 import { centreOf } from './shapes.js';
 import { boxGrips, cylinderGrips } from './sizeTool.js';
@@ -40,8 +41,8 @@ export function boxTool(place) {
     fit: true, // see all of it when it appears
     values: { width: 40, depth: 40, height: 20, x: place(40), y: 0 },
     fields: [
-      { key: 'width', label: 'Width', min: 0.1 }, { key: 'depth', label: 'Depth', min: 0.1 },
-      { key: 'height', label: 'Height', min: 0.1 }, { key: 'x', label: 'Middle, X' }, { key: 'y', label: 'Middle, Y' },
+      { key: 'width', label: 'Width', min: LEAST }, { key: 'depth', label: 'Depth', min: LEAST },
+      { key: 'height', label: 'Height', min: LEAST }, { key: 'x', label: 'Middle, X' }, { key: 'y', label: 'Middle, Y' },
     ],
     sizes() {
       const { values } = this;
@@ -50,7 +51,7 @@ export function boxTool(place) {
         return { min: [x - w / 2, y - d / 2, 0], max: [x + w / 2, y + d / 2, height] };
       };
       return ['width', 'depth', 'height'].map((key, i) =>
-        sizeOf(values, key, SIDES[i].label, { min: 0.1, lines: () => boxLines(box(), i) }));
+        sizeOf(values, key, SIDES[i].label, { min: LEAST, lines: () => boxLines(box(), i) }));
     },
     arrows() { return boxGrips(this.values); },
     step() { return { type: 'box', ...this.values }; },
@@ -63,7 +64,7 @@ export function cylinderTool(place) {
     fit: true,
     values: { diameter: 20, height: 20, x: place(20), y: 0 },
     fields: [
-      { key: 'diameter', label: 'Diameter', min: 0.1 }, { key: 'height', label: 'Height', min: 0.1 },
+      { key: 'diameter', label: 'Diameter', min: LEAST }, { key: 'height', label: 'Height', min: LEAST },
       { key: 'x', label: 'Middle, X' }, { key: 'y', label: 'Middle, Y' },
     ],
     sizes() {
@@ -77,9 +78,9 @@ export function cylinderTool(place) {
       };
       return [
         sizeOf(values, 'diameter', 'Diameter', {
-          min: 0.1, prefix: '⌀ ', lines: () => diameterLines([values.x, values.y, 0], [0, 0, 1], values.height, values.diameter),
+          min: LEAST, prefix: '⌀ ', lines: () => diameterLines([values.x, values.y, 0], [0, 0, 1], values.height, values.diameter),
         }),
-        sizeOf(values, 'height', 'Height', { min: 0.1, lines: upright }),
+        sizeOf(values, 'height', 'Height', { min: LEAST, lines: upright }),
       ];
     },
     arrows() { return cylinderGrips(this.values); },
@@ -95,7 +96,7 @@ function thicknessSize(face, picture, mirror, distance, set) {
   const before = thicknessAt(face, picture);
   const sides = () => sidesMoving(face, before, mirror());
   return {
-    min: 0.1,
+    min: LEAST,
     value: () => before + sides() * distance(),
     set: (v) => set((v - before) / sides()),
     lines: () => thicknessLines(face, distance(), before + sides() * distance()),
@@ -112,7 +113,7 @@ export function pushTool(part, face, picture, mirror) {
       const { values } = this;
       if (!round) return [{ label: 'Size', ...thicknessSize(face, picture, mirror, () => values.distance, (distance) => ({ distance })) }];
       return [sizeOf(values, 'diameter', 'Diameter', {
-        min: 0.2, prefix: '⌀ ', lines: () => diameterLines(face.base, face.axis, face.height, values.diameter),
+        min: LEAST, prefix: '⌀ ', lines: () => diameterLines(face.base, face.axis, face.height, values.diameter),
       })];
     },
     title: round ? (face.hole ? 'Hole size' : 'Post size') : 'Push or pull',
@@ -120,7 +121,7 @@ export function pushTool(part, face, picture, mirror) {
     // For round faces people think in diameters, not in how far the surface moves.
     limit: round ? null : 'distance',
     values: round ? { diameter: face.diameter } : { distance: 0 },
-    fields: [round ? { key: 'diameter', label: 'Diameter', min: 0.2 } : { key: 'distance', label: 'Distance' }],
+    fields: [round ? { key: 'diameter', label: 'Diameter', min: LEAST } : { key: 'distance', label: 'Distance' }],
     get distance() {
       if (!round) return this.values.distance;
       return ((this.values.diameter - face.diameter) / 2) * (face.hole ? -1 : 1);
@@ -280,7 +281,7 @@ export function loftTool(frame, part, shapes) {
       // Between two shapes there is nothing to smooth.
       ...(shapes.length > 2 ? [{ key: 'sides', label: 'Sides', options: [['straight', 'Straight sides'], ['smooth', 'Smooth sides']] }] : []),
     ],
-    fields: shapes.slice(1).map((_, i) => ({ key: `height${i + 1}`, label: `Height of shape ${i + 2}`, min: 0.1 })),
+    fields: shapes.slice(1).map((_, i) => ({ key: `height${i + 1}`, label: `Height of shape ${i + 2}`, min: LEAST })),
     arrows() {
       const way = () => (this.values.mode === 'cut' ? -1 : 1);
       return [{
@@ -290,7 +291,7 @@ export function loftTool(frame, part, shapes) {
         onDrag: (mm) => ({ [last]: Math.max(0.1, way() * mm) }),
       }];
     },
-    sizes() { return [sizeOf(this.values, last, 'Height', { min: 0.1, arrow: 0 })]; },
+    sizes() { return [sizeOf(this.values, last, 'Height', { min: LEAST, arrow: 0 })]; },
     step() {
       const layers = shapes.map((shape, i) => ({ shape, height: i ? this.values[`height${i}`] : 0 }));
       return { type: 'loft', frame, part, layers, smooth: this.values.sides === 'smooth', cuts: this.values.mode === 'cut' };
@@ -327,7 +328,7 @@ export function insetTool(part, face, info) {
     values: { kind: 'pocket', inset: 3, depth: 3 },
     choices: [{ key: 'kind', label: 'What to make', options: [['pocket', 'Push in'], ['raise', 'Raise'], ['rim', 'Only a rim']] }],
     get fields() {
-      return [{ key: 'inset', label: 'Width of the edge', min: 0.1 }, { key: 'depth', label: this.values.kind === 'pocket' ? 'Depth' : 'Height', min: 0.1 }];
+      return [{ key: 'inset', label: 'Width of the edge', min: LEAST }, { key: 'depth', label: this.values.kind === 'pocket' ? 'Depth' : 'Height', min: LEAST }];
     },
     arrows() {
       const way = () => (this.values.kind === 'pocket' ? -1 : 1);
@@ -337,7 +338,7 @@ export function insetTool(part, face, info) {
         onDrag: (mm) => ({ depth: Math.max(0.1, way() * mm) }),
       }];
     },
-    sizes() { return [sizeOf(this.values, 'depth', this.fields[1].label, { min: 0.1, arrow: 0 })]; },
+    sizes() { return [sizeOf(this.values, 'depth', this.fields[1].label, { min: LEAST, arrow: 0 })]; },
     step() { return { type: 'inset', part, face, ...this.values }; },
   };
 }
@@ -349,7 +350,7 @@ export function shellTool(part, face) {
     hidesChoice: true, // or the orange face would cover the opening
     limit: 'thickness',
     values: { thickness: 2 },
-    fields: [{ key: 'thickness', label: 'Wall thickness', min: 0.2 }],
+    fields: [{ key: 'thickness', label: 'Wall thickness', min: LEAST }],
     step() { return { type: 'shell', part, face, ...this.values }; },
   };
 }
