@@ -202,6 +202,9 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   pushes, the stress is worked out once, balanced by the part's own weight and turning. Live it is only adding up.
 - **Knocks are smoothed over 0.01 s.** Parts that can't bend make a knock much harder than it really is.
 - **“Weak spots”** colours each part up to its own highest stress, so there red never appears.
+- **Around every page** (`ui/frame.js`, put in by `vite.config.js`): only the panel and lists may scroll, never the page (`overflow: clip`), or a
+  tablet's address bar makes the window jump. Ctrl+W counts as Ctrl+Z: on a French keyboard with an English layout it *is* that key, and
+  it would close the page. "Panel" hides the panel for that page; on the Model page the open tool then floats on the picture.
 - **Keys on the Model page** (`model/keys.js`): ten letters, each the first one of the word on its button, and no more: the user asked for few.
   A key without something chosen asks for it through the tool finder. A digit goes into the first number of the open tool. The small letters
   on the buttons only show with a mouse, or after the first key. A mouse grabs arrows from less far away than a finger.

@@ -56,10 +56,15 @@ const navigation = {
       return html
         .replace('<!-- icon -->', `<link rel="icon" href="./icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="./icon-192.png" />
-    <link rel="manifest" href="./app.webmanifest" />`)
+    <link rel="manifest" href="./app.webmanifest" />
+    <script type="module" src="/src/ui/frame.js"></script>`)
         .replace('<!-- navigation -->', `<header class="top">
       <a class="brand" href="./index.html"${here === 'index.html' ? ' aria-current="page"' : ''} aria-label="Fabricator, start page"><svg viewBox="0 0 24 24" aria-hidden="true">${LOGO}</svg><b>Fabricator</b></a>
       <nav aria-label="Pages">${links}</nav>
+      <div class="frame-buttons">
+        <button id="side-panel" title="Show or hide the panel at the side">${svgOf('side')}<span>Panel</span></button>
+        <button id="full-screen" title="Use the whole screen" aria-pressed="false">${svgOf('full')}<span>Full screen</span></button>
+      </div>
     </header>`);
     },
   },

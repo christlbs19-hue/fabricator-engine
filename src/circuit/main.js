@@ -1,6 +1,7 @@
 // main.js — the Circuit page: build a circuit, and it runs while you build.
 
 import '../style.css';
+import { undoKey } from '../ui/frame.js';
 import './circuit.css';
 import { FirstSteps } from '../ui/firstSteps.js';
 import { putIcons } from '../ui/icons.js';
@@ -620,7 +621,8 @@ function setupButtons() {
     if (e.target.matches('input, textarea, select') || page !== 'build') return;
     if (e.key === 'Delete' || e.key === 'Backspace') removeChosen();
     if (e.key === 'Escape') { view.arm(null); waiting = null; choose(null); }
-    if ((e.ctrlKey || e.metaKey) && e.key === 'z') { e.preventDefault(); el(e.shiftKey ? 'redo' : 'undo').click(); }
+    const back = undoKey(e);
+    if (back) { e.preventDefault(); el(back).click(); }
     if (e.key === 'r' && chosen?.part && !e.ctrlKey) el('turn').click();
   });
   addEventListener('pagehide', store);

@@ -23,9 +23,11 @@
 
 * { box-sizing: border-box; margin: 0; }
 [hidden] { display: none !important; }
-html, body { height: 100%; }
+/* WHY fixed, and clip: if the page itself can scroll, a tablet moves its address bar away while you do. Then the
+   whole window jumps, and gets its right height only afterwards. Only the panel and lists may scroll. */
+html, body { overflow: clip; overscroll-behavior: none; }
 body {
-  display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100dvh;
+  position: fixed; inset: 0; display: grid; grid-template: auto minmax(0, 1fr) / minmax(0, 1fr);
   background: var(--bg); color: var(--text);
   font: 15px/1.45 system-ui, sans-serif;
   font-variant-numeric: tabular-nums; /* digits keep their width, so numbers don't jiggle */
@@ -47,6 +49,15 @@ a.brand { padding: 0 4px; }
 .top a[aria-current] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
 .top nav a[aria-current] svg { color: var(--accent); }
 .top a.brand { color: var(--text); border-color: transparent; }
+
+/* The panel, and the whole screen: see ui/frame.js */
+.frame-buttons { display: flex; align-items: center; gap: 4px; margin-left: auto; }
+.frame-buttons button { min-height: 44px; padding: 0 12px; background: none; color: var(--muted); font-weight: 500; }
+.frame-buttons button[aria-pressed='true'] { color: var(--text); }
+.frame-buttons svg { width: 19px; height: 19px; stroke-width: 1.8; }
+body:has(.stage) { touch-action: pan-x pan-y; } /* two fingers zoom the model, not the page around it */
+@media (max-width: 900px) { .frame-buttons span, .brand b { display: none; } .top { gap: 4px; } .frame-buttons button { padding: 0 10px; } }
+@media (max-width: 560px) { .frame-buttons { display: none; } }
 
 /* ---- Start page ---- */
 main.start { display: block; overflow-y: auto; padding: clamp(20px, 4vw, 44px) max(16px, calc(50vw - 460px)) 40px; }
@@ -120,10 +131,10 @@ main.start { display: block; overflow-y: auto; padding: clamp(20px, 4vw, 44px) m
 /* ---- Picture on the left, controls on the right ---- */
 main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(320px, 380px); min-height: 0; }
 main.coding { grid-template-columns: minmax(0, 1fr) minmax(320px, 46%); }
-.stage { position: relative; min-width: 0; min-height: 0; overflow: hidden; }
+.stage { position: relative; min-width: 0; min-height: 0; overflow: clip; }
 #view { position: absolute; inset: 0; width: 100%; height: 100%; touch-action: none; }
 #loading { position: absolute; inset: 0; display: grid; place-items: center; padding: 24px; text-align: center; color: var(--muted); background: var(--bg); }
-.panel { min-width: 0; padding: 16px; overflow-y: auto; background: var(--surface); border-left: 1px solid var(--line); }
+.panel { min-width: 0; padding: 16px; overflow-y: auto; overscroll-behavior: contain; background: var(--surface); border-left: 1px solid var(--line); }
 .panel > * + * { margin-top: 16px; }
 .panel section { display: grid; grid-template-columns: minmax(0, 1fr); gap: 8px; }
 .panel section + section, .panel section + .note { padding-top: 16px; border-top: 1px solid var(--line); }
@@ -448,3 +459,11 @@ select { min-height: 48px; min-width: 0; border: 1px solid var(--line); border-r
   .pad #back { grid-column: auto; }
   .pad #right { order: 1; }
 }
+
+/* ---- Panel hidden: the picture takes its place. Last, so it wins over upright and narrow screens ---- */
+.wide main:has(> .panel) { position: relative; grid-template-columns: minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); }
+.wide .panel { display: none; }
+/* On the Model page the open tool floats on the picture, or you couldn't type its sizes */
+.wide main.modeling:not(.circuit) .panel:has(> :is(#tool, #drawing, #library, #strength):not([hidden])) { position: absolute; top: 80px; left: 12px; display: grid; width: 320px; max-height: calc(100% - 180px); padding: 12px; border: 1px solid var(--line); border-radius: 10px; }
+.wide main.modeling .panel > :not(#tool, #drawing, #library, #strength) { display: none; }
+.wide main.modeling #tool-end { display: none; } /* the same buttons are in the row below the picture */

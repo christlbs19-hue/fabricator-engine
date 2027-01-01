@@ -3,6 +3,8 @@
 // Few keys on purpose: only what you need all the time, and each is the first letter of the word on its
 // button. If something has to be chosen first, a key asks for it, like the tool finder does.
 
+import { showPanel, undoKey } from '../ui/frame.js';
+
 const el = (id) => document.getElementById(id);
 
 /** needs: see ToolFinder. text: for the list in the panel. */
@@ -52,7 +54,7 @@ export class Keys {
   show() { document.body.classList.add('keys'); }
 
   press(e) {
-    if (e.defaultPrevented || e.isComposing) return;
+    if ((e.defaultPrevented && !undoKey(e)) || e.isComposing) return;
     const now = this.now();
     const typing = typesIn(e.target);
     if (e.key === 'Tab' && typing) return this.next(e);
@@ -71,7 +73,7 @@ export class Keys {
       else if (now.parts) el('delete').click();
       return;
     }
-    if (e.key === '?') { this.show(); el('keys').open = true; el('keys').scrollIntoView({ block: 'center' }); return; }
+    if (e.key === '?') { this.show(); showPanel(); el('keys').open = true; el('keys').scrollIntoView({ block: 'center' }); return; }
     if (Object.hasOwn(KEYS, letter)) { e.preventDefault(); this.show(); this.letter(KEYS[letter], letter, now); }
   }
 
@@ -90,9 +92,11 @@ export class Keys {
   }
 
   withCtrl(e, letter, now) {
-    if (letter === 'z' || letter === 'y') {
+    const back = undoKey(e);
+    if (back) {
       e.preventDefault();
-      if (now.drawing) { if (letter === 'z' && !e.shiftKey) el('draw-undo').click(); } else el(letter === 'y' || e.shiftKey ? 'redo' : 'undo').click();
+      if (!now.drawing) el(back).click();
+      else if (back === 'undo') el('draw-undo').click();
     } else if (letter === 'c' && now.parts && !String(getSelection())) { e.preventDefault(); el('copy').click(); }
   }
 
