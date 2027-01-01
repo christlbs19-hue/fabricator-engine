@@ -50,6 +50,7 @@ const PLAIN_ERRORS = {
   loft: 'These shapes can’t be blended. Try simpler ones.',
   slope: 'This slope isn’t possible here.',
   shell: 'These walls don’t fit. Try thinner ones.',
+  lid: 'A lid like this doesn’t fit here. Try “Flat”, or other sizes.',
   holes: 'These holes aren’t possible here. Move them a little.',
   inset: 'That doesn’t work on this face. Try a narrower edge.',
 };
@@ -773,6 +774,39 @@ export class Modeler {
     const grew = outside[0].some((v, i) => Math.abs(v - outside[1][i]) > 0.01);
     if (!(now > 0 && now < was * (1 - 1e-6)) || grew || !isSound(this.cad, result)) throw new Error('nonsense result');
     return result;
+  }
+
+  /**
+   * A lid on an opening of a flat face, as a part of its own, see lid.js. edge: one of the rim. border: how far it goes
+   * past the opening, or null for the whole face. lip: how deep it reaches in, 0 for none. air: between lip and wall.
+   */
+  do_lid({ part: id, face: faceId, edge, thickness, border = null, lip = 0, air = 0.2 }) {
+    positive(thickness);
+    if (!(air >= 0)) throw new ModelError('The air around the lip can’t be less than 0.');
+    const part = this.part(id);
+    const { face, info } = this.faceOf(part, faceId);
+    const rim = info.kind === 'flat' && face.clone().innerWires().find((w) => w.edges.some((e) => e.hashCode === edge));
+    if (!rim) throw new ModelError('That opening is gone.');
+    const pull = (f, far) => this.cad.basicFaceExtrusion(f, new this.cad.Vector(info.normal.map((v) => v * far)));
+    const area = (f) => this.cad.measureArea(f);
+    const opening = () => this.cad.makeFace(rim.clone());
+    const whole = area(opening());
+    /** The opening, this much larger (or smaller) all around. Which sign means which depends on the outline. */
+    const sized = (by) => (Math.abs(by) < 1e-6 ? opening() : [-by, by].map((d) => {
+      try { return this.cad.makeFace(rim.clone().offset2D(d, 'intersection')); } catch { return null; }
+    }).find((f) => f && area(f) > 0.01 && (by > 0 ? area(f) > whole + 1e-6 : area(f) < whole - 1e-6)));
+    const top = border === null ? this.cad.makeFace(face.clone().outerWire()) : sized(border);
+    if (!top) throw new ModelError('An edge this wide doesn’t work here. Try a narrower one.');
+    let shape = pull(top, thickness);
+    if (lip > 0) {
+      const plug = sized(-air);
+      if (!plug) throw new ModelError('This opening is too small for a lip with that much air. Choose “Flat”, or less air.');
+      shape = join(this.cad, shape, cut(this.cad, pull(plug, -lip), part.shape)); // around posts that stand in the opening
+    }
+    const [solid, ...more] = this.solidsOf(shape);
+    if (!solid || more.length) throw new Error('not one lid');
+    const made = { ...this.newPart(solid, 'Lid'), holds: [id], on: id };
+    return { parts: [...this.parts, made], select: { parts: [made.id] } };
   }
 
   /** Copies in a row, a grid or a circle (see pattern.js). */

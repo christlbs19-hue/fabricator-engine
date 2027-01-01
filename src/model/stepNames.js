@@ -20,6 +20,7 @@ const NAMES = {
   path: () => 'Pipe or rail',
   loft: () => 'Blend',
   slope: ({ angle }) => `Slope ${degrees(angle)}`,
+  lid: ({ thickness }) => `Close it, lid ${mm(thickness)}`,
   shell: ({ thickness }) => `Hollow out, walls ${mm(thickness)}`,
   inset: ({ kind, inset }) => `${{ pocket: 'Tray', raise: 'Step', rim: 'Rim' }[kind]}, edge ${mm(inset)}`,
   holes: ({ spots, diameter }) => `${spots?.length > 1 ? `${spots.length} holes` : 'Hole'} ⌀ ${mm(diameter)}`,

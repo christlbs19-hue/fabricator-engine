@@ -401,6 +401,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   `src/model/combine.js`, never call `fuse`/`cut`/`intersect` directly on parts.
 - **Don't test a solid by overlapping it with an identical copy.** The engine can get that wrong
   for a good solid. Cut it into blocks and add those up instead.
+- **Close it** (`lid.js`, `do_lid`): a lid for an opening with an unbroken rim in one flat face (tap the face, the rim or the bottom).
+  Always a part of its own, attached (`holds`) to the part, so what is inside can be put in first. The lip is only as long as
+  there is room above what is inside (`highestIn`, measured where things stand now). An opening that runs out over an edge, or lies
+  between two parts, has no such rim and gets no button. `tests/lid.test.js`.
 - **The engine's hollow-out never says when walls don't fit:** it returns the old shape or nonsense.
   `hollow()` in `modeler.js` checks volume, outside size and soundness.
 - **A pipe that folds into itself looks fine to the engine** (sound, expected volume). Only the

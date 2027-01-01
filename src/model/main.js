@@ -6,6 +6,7 @@
 import '../style.css';
 import { materialOf } from '../parts/materials.js';
 import { attachTool } from './attachTool.js';
+import { lidTool, openingAt } from './lid.js';
 import { magnetTool, wayToCoil } from './magnetTool.js';
 import { PARTS, partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
 import { spotOf, wayOf } from '../library/place.js';
@@ -90,6 +91,8 @@ let lastStep = null;        // { name, id } of the step that Undo would take bac
 
 const picture = (id) => scene.parts.get(id)?.picture;
 const chosenFace = () => picture(choice?.part)?.faces.find((f) => f.id === choice.face);
+/** The opening that "Close it" would close: you tapped its rim, the face around it, or its bottom. */
+const openingHere = () => (choice?.parts ? null : openingAt(picture(choice?.part), choice ?? {}));
 /** The hole or post whose rim is chosen. */
 const roundAtRim = () => (choice?.edges?.length === 1
   ? picture(choice.part).faces.find((f) => f.rims?.includes(choice.edges[0])) : undefined);
@@ -970,6 +973,7 @@ function showBar() {
   const round = roundAtRim() ?? (face?.kind === 'round' ? face : null);
   el('fill').querySelector('span').textContent = round?.hole ? 'Remove hole' : 'Remove post';
   const alone = scene.parts.size < 2;
+  bar.also = openingHere() ? [] : ['close-it'];
   if (face) return bar.show({ flat: 'flat', round: 'round' }[face.kind] ?? 'curved', [...(face.kind === 'flat' && Math.abs(face.normal[2]) > 0.99 ? ['slope'] : []), ...(alone ? ['against'] : [])]);
   if (choice?.edges) return bar.show('edge', round ? [] : ['resize', 'fill']);
   if (!choice) {
@@ -1098,6 +1102,7 @@ const finder = new ToolFinder({
     if (need === 'wall') return face?.kind === 'flat' && Math.abs(face.normal[2]) <= 0.99;
     if (need === 'hole') return Boolean(roundAtRim() ?? (face?.kind === 'round'));
     if (need === 'edge') return Boolean(choice?.edges);
+    if (need === 'opening') return Boolean(openingHere());
     if (need === 'real') return Boolean(realOnes());
     if (need === 'motor') return Boolean(realOnes()?.length === 1 && partOf(picture(choice.parts[0]).real).motor);
     if (need === 'magnet') return Boolean(choice?.parts?.length === 1 && (scene.isReal(choice.parts[0]) ? partOf(picture(choice.parts[0]).real).magnet : picture(choice.parts[0]).magnet?.kind === 'magnet'));
@@ -1242,6 +1247,10 @@ function setupButtons() {
     showPanel();
   });
   button('hollow', () => { if (chosenFace()) openTool(tools.shellTool(choice.part, choice.face)); });
+  button('close-it', () => {
+    const opening = openingHere();
+    if (opening) openTool(lidTool(choice.part, opening, allParts().filter((id) => id !== choice.part).map(picture)));
+  });
   button('inset', () => { if (chosenFace()) openTool(tools.insetTool(choice.part, choice.face, chosenFace())); });
   button('fill', () => {
     const face = roundAtRim() ?? chosenFace();

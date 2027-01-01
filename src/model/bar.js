@@ -10,10 +10,10 @@ const el = (id) => document.getElementById(id);
 const SHOWN = {
   open: ['save-actuator', 'to-machine', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'], // a saved actuator is being changed
   none: ['to-machine', 'add-electronics', 'add-box', 'add-cylinder', 'add-drawing', 'add-real', 'save-actuator', 'add-spin', 'add-path', 'add-blend', 'measure', 'test-strength'],
-  flat: ['hole', 'real-here', 'draw-here', 'round-edges', 'against', 'hollow', 'inset', 'slope', 'whole-part'],
+  flat: ['hole', 'real-here', 'draw-here', 'round-edges', 'against', 'close-it', 'hollow', 'inset', 'slope', 'whole-part'],
   round: ['real-here', 'against', 'fill', 'whole-part'],
   curved: ['whole-part'],
-  edge: ['resize', 'fill', 'alike', 'every-edge', 'whole-part'],
+  edge: ['resize', 'fill', 'close-it', 'alike', 'every-edge', 'whole-part'],
   part: ['change-size', 'rotate', 'copy', 'make-magnet', 'flip-poles', 'attach', 'detach', 'against', 'cut', 'join', 'delete', 'several', 'mirror', 'repeat', 'split', 'overlap', 'focus', 'test-strength', 'save-actuator'],
   real: ['swap-iron', 'flip-poles', 'attach', 'detach', 'fits', 'put-on', 'change-motor', 'make-room', 'rotate', 'copy', 'real-size', 'delete', 'several', 'mirror', 'repeat', 'focus', 'save-actuator'],
   group: ['attach', 'detach', 'remake', 'open-actuator', 'put-on', 'fits', 'real-here', 'rotate', 'copy', 'make-room', 'delete', 'several', 'mirror', 'repeat', 'focus'], // a saved actuator

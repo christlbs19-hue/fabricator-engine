@@ -21,6 +21,7 @@ export const ICONS = {
   ruler: '<path d="M3 16L16 3l5 5L8 21zM7.5 11.5l2 2M10.5 8.5l2 2M13.5 5.5l2 2"/>',
   strength: '<path d="M3 16c6 4.5 12 4.5 18 0M12 3v10M8 9.5l4 4 4-4"/>',
   hollow: '<path d="M4 5v15h16V5h-4v11H8V5z"/>',
+  lid: '<path d="M3 4h18v4H3zM5 11v9h14v-9M12 8v5M9.5 11l2.5 2.5 2.5-2.5"/>',
   inset: '<path d="M4 4h16v16H4zM8.5 8.5h7v7h-7z"/>',
   slope: '<path d="M3 20h18L16 4H8z"/>',
   diameter: '<circle cx="12" cy="12" r="8.5"/><path d="M6 18L18 6"/>',

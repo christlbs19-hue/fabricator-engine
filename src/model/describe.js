@@ -24,6 +24,7 @@ export function describe(cad, shape) {
       id: faceId, start, count, ...describeFace(faces.get(faceId), pointsOf(mesh, start, count)),
       edges: [...new Set(faces.get(faceId).edges.map((e) => e.hashCode))].filter((id) => shown.has(id)),
       outline: outlineIds(faces.get(faceId)).filter((id) => shown.has(id)),
+      openings: openingIds(faces.get(faceId)),
     })),
     edges: lines.edgeGroups.map(({ start, count, edgeId }) => ({
       id: edgeId, start, count, length: tidy(edges.get(edgeId).length),
@@ -46,7 +47,7 @@ export function describeAt(picture, shape, place) {
   const vertices = all(picture.vertices, spot);
   const faces = picture.faces.map((face, i) => {
     const { kind, centre, normal, base, axis } = face;
-    const now = { ...face, id: ids[picture.order[i]], edges: [], outline: [], ...(centre && { centre: spot(centre), normal: way(normal) }), ...(base && { base: spot(base), axis: way(axis), rims: [] }) };
+    const now = { ...face, id: ids[picture.order[i]], edges: [], outline: [], openings: [], ...(centre && { centre: spot(centre), normal: way(normal) }), ...(base && { base: spot(base), axis: way(axis), rims: [] }) };
     if (kind === 'flat') {
       const frame = flatFrame(now.centre, now.normal);
       const flat = pointsOf({ vertices, triangles: picture.triangles }, face.start, face.count).map((p) => toFrame(frame, p));
@@ -87,6 +88,9 @@ function withoutSeams(shape, { lines, edgeGroups }) {
 
 /** The edges around the outside of a flat face, without the rims of its holes. */
 const outlineIds = (face) => (face.geomType === 'PLANE' ? face.clone().outerWire().edges.map((e) => e.hashCode) : []);
+
+/** The rims of the holes and pockets in a flat face: a list of edges for each. */
+const openingIds = (face) => (face.geomType === 'PLANE' ? face.clone().innerWires().map((w) => w.edges.map((e) => e.hashCode)) : []);
 
 function pointsOf({ vertices, triangles }, start, count) {
   const used = new Set(triangles.slice(start, start + count));
