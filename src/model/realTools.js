@@ -39,7 +39,7 @@ export function placeTool({ id, part = null, free, own, along = [] }) {
     get note() {
       if (this.teeth) return 'Its teeth fit into those of the other one. Tap another side of that one to bring it there. It still needs a shaft.';
       if (this.goal) return 'Drag the arrows, or tap another place.';
-      return part === null ? 'Tap where it goes: a face, a hole or a shaft. Or press Done and put it somewhere later.' : 'Tap where it goes: a face, a hole or a shaft.';
+      return part === null ? 'Tap where it goes: a face, a hole or a shaft.' : 'Tap where it goes: a face, a hole or a shaft.';
     },
     get choices() {
       const { puts } = this.card ?? { puts: [] };

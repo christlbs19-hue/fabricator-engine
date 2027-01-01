@@ -27,7 +27,7 @@ const NAMES = {
   fill: () => 'Remove hole or post',
   split: () => 'Split',
   move: ({ copy }) => (copy ? 'Copy' : 'Move'),
-  rotate: ({ angle }) => `Turn ${degrees(angle)}`,
+  rotate: ({ angle, turns = [{ angle }] }) => (turns.length > 1 ? 'Turn' : `Turn ${degrees(turns[0].angle)}`),
   mirror: () => 'Mirror',
   symmetric: () => 'Copy one side over',
   pattern: () => 'Repeat',

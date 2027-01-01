@@ -57,17 +57,20 @@ function setupMessages() {
 /** Choosing, editing and restoring programs. Works before the physics has loaded. */
 function setupPrograms() {
   let current = programs[0];
+  let replaced = null; // what "Restore original" took away
   const editor = setupEditor((code) => saveCode(current, code));
-  const show = () => editor.set(loadCode(current));
+  const show = () => { editor.set(loadCode(current)); el('restore').textContent = replaced?.id === current.id && loadCode(current) === current.original ? 'Bring my changes back' : 'Restore original'; };
   el('program').append(...programs.map(({ id, title }) => new Option(title, id)));
   el('program').addEventListener('change', (event) => {
     current = programs.find(({ id }) => id === event.target.value);
     show();
   });
   el('restore').addEventListener('click', () => {
-    if (editor.value === current.original) return;
-    if (!confirm('Throw away your changes to this program?')) return;
-    saveCode(current, current.original);
+    // A second press brings your own version back, so it needn't ask
+    const mine = editor.value;
+    if (mine !== current.original) replaced = { id: current.id, mine };
+    else if (replaced?.id !== current.id) return;
+    saveCode(current, mine === current.original ? replaced.mine : current.original);
     show();
   });
   el('program').value = current.id; // some browsers remember the old choice after a reload

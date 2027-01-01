@@ -791,9 +791,13 @@ export class Modeler {
     return this.changed(parts, copy, { shape: (s) => s.translate(x, y, z), place: (p) => shifted(p, [x, y, z]) }, more);
   }
 
-  do_rotate({ parts, axis, angle, ...more }) {
+  /** turns: one after the other, all around the same middle. */
+  do_rotate({ parts, axis, angle, turns = [{ axis, angle }], ...more }) {
     const centre = this.centreOf(parts);
-    return this.changed(parts, false, { shape: (s) => s.rotate(angle, centre, AXES[axis]), place: (p) => spun(p, AXES[axis], angle, centre) }, more);
+    return this.changed(parts, false, {
+      shape: (s) => turns.reduce((now, t) => now.rotate(t.angle, centre, AXES[t.axis]), s),
+      place: (p) => turns.reduce((now, t) => spun(now, AXES[t.axis], t.angle, centre), p),
+    }, more);
   }
 
   /** keep: 'both' as separate parts, 'joined' as one, or only the 'mirrored' one. */

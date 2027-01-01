@@ -55,6 +55,7 @@ const el = (id) => document.getElementById(id);
 const GROUND = flatFrame([0, 0, 0], [0, 0, 1]);
 const TAP = 8; // px a finger may slide and still be a tap
 const CATCH = 7; // px: this close to lined up, a dragged part catches
+const TURN = 5; // degrees, while dragging a ring
 const HINTS = {
   faces: 'Tap a face to push or pull it, or an edge to round it. Tap a face twice for the whole part.',
   parts: 'Tap more parts to add them. Tap next to them when you are ready.',
@@ -79,8 +80,8 @@ const finished = new Map(); // id → { tool, choice, mirror }
 const firstSteps = new FirstSteps('model', [
   { when: 'look', text: 'Drag next to the box to look around it. Zoom with two fingers or the mouse wheel.' },
   { when: 'face', text: 'Tap the top of the box.' },
-  { when: 'push', text: 'Drag the arrow up, then press Done. The box grows.' },
-  { when: 'edge', text: 'Now tap an edge, drag its arrow, and press Done. It gets round.' },
+  { when: 'push', text: 'Drag the arrow up. The box grows. Then tap next to it.' },
+  { when: 'edge', text: 'Now tap an edge and drag its arrow. It gets round. Then tap next to it.' },
   { when: 'undo', text: 'Press the undo arrow at the top right. Nothing you do here is final.' },
 ], 'That is how everything works here: tap something, then change it. “What do you want to make?” finds every tool.');
 let lastStep = null;        // { name, id } of the step that Undo would take back
@@ -90,6 +91,14 @@ const chosenFace = () => picture(choice?.part)?.faces.find((f) => f.id === choic
 /** The hole or post whose rim is chosen. */
 const roundAtRim = () => (choice?.edges?.length === 1
   ? picture(choice.part).faces.find((f) => f.rims?.includes(choice.edges[0])) : undefined);
+/**
+ * Does a change count at once? WHY: everything can be undone, so nobody has to say "Done" to it.
+ * The tool stays open with its numbers until you do something else, and that finishes it.
+ */
+let atOnce = localStorage.getItem('fabricator-ask') !== '1';
+/** Not for those that only look, wait for a tap, or make something that needs a name first. */
+const plain = () => atOnce && Boolean(tool) && !(tool.passive || tool.saves || tool.kit || tool.makes || tool.withPart || tool.wantsSide);
+const counts = () => plain() && Boolean(tool.step());
 /** Is a tool really in use? One that only offers itself doesn't count, see "idle" in tools.js. */
 const busy = () => Boolean(tool) && !(tool.idle && !tool.step());
 const bar = new Bar();
@@ -166,9 +175,12 @@ function showDrawingGrips() {
 function showArrows() {
   handles.show((tool?.arrows?.() ?? []).map((arrow) => ({
     ...arrow,
+    // A ring that is only tapped: a quarter turn
+    onTap: arrow.ring && (() => { changeTool(arrow.onDrag(arrow.value() + 90), null); panel.refresh(tool); }),
     onDrag: (moved, axes) => {
+      if (arrow.ring) moved = Math.round(moved / TURN) * TURN;
       const values = tool.catches ? caught(arrow, moved, axes)
-        : arrow.slide ? arrow.onDrag(moved, CATCH * scene.mmPerPixel(arrow.at())) : arrow.onDrag(round(moved));
+        : arrow.slide ? arrow.onDrag(moved, CATCH * scene.mmPerPixel(arrow.at())) : arrow.onDrag(arrow.ring ? moved : round(moved));
       const rebuild = 'mode' in values && values.mode !== tool.values.mode;
       changeTool(values, rebuild ? 'mode' : null);
       panel.refresh(tool);
@@ -189,6 +201,7 @@ function caught(arrow, moved, axes = ['xyz'.indexOf(arrow.color)]) {
 /** key: which input changed, or null if an arrow did. */
 function changeTool(values, key) {
   const wasBusy = busy();
+  tool.used = true;
   Object.assign(tool.values, values);
   if (tool.catches && !handles.dragging) tool.line = null; // typed, so no longer lined up
   tool.changed?.(key);
@@ -239,6 +252,7 @@ async function tryTool() {
     if (!result || tool !== mine || working || tool.step() === null) return;
     scene.showPreview(result);
     setReady(true);
+    if (atOnce) showNumbers(result.pictures);
     scene.keepInView(result.pictures, !tool.fit);
     tool.fit = false; // only once: later it would pull the picture away from your finger
     fail(null);
@@ -253,6 +267,8 @@ async function tryTool() {
 function setReady(can) {
   const ready = can && tool?.ready !== false; // some tools still work something out
   el('done').disabled = !ready;
+  el('undo').disabled = !lastStep && !tool?.step();
+  if (counts()) el('redo').disabled = true; // as after any change
   for (const same of document.querySelectorAll('[data-press="done"]')) same.disabled = !ready;
 }
 
@@ -277,6 +293,33 @@ async function finishTool() {
   if (onEdges || step.type === 'push') firstSteps.did(onEdges ? 'edge' : 'push');
   if ((face || again) && whole && picture(part)) choose({ parts: [part] }); // on with the next size
   return true;
+}
+
+/** Something else comes now: first do what is open. Without "Done", what can't be done is left out, or it would be in the way. */
+async function settle() {
+  if (working) return false;
+  if (!tool?.step() || await finishTool()) return true;
+  if (!counts()) return false;
+  const why = el('tool-error').textContent;
+  await cancelTool();
+  flash(`Left out: ${why}`);
+  return true;
+}
+
+async function cancelTool() {
+  finder.forget();
+  flash(null);
+  link.dropPreviews();
+  scene.clearPreview();
+  const again = changing !== null; // cancelling a change brings the old step back
+  choose(busy() && !tool.idle && !again ? choice : null); // back to what the tool was for
+  if (again) await change('redo');
+}
+
+/** Escape: nothing is chosen any more. What you changed stays; a tool you didn't use yet leaves nothing behind. */
+async function escape() {
+  if (!counts() || !tool.used) return cancelTool();
+  if (await settle()) choose(null);
 }
 
 /** A new motor: first into "My own", then it is put somewhere like any other part. */
@@ -399,7 +442,7 @@ let touched = null; // the point of the chosen face that was tapped, in mm
  * shapes, so everything the tool remembers about them is still true.
  */
 async function changeLast() {
-  if (working || (tool?.step() && !await finishTool())) return;
+  if (!await settle()) return;
   const before = finished.get(lastStep?.id);
   if (!before || !await change('undo')) return;
   changing = before;
@@ -495,6 +538,7 @@ function choose(next, point = null) {
   finder.chosen();
 }
 
+const middleOf = ({ min, max }) => min.map((v, i) => (v + max[i]) / 2);
 const otherBoxes = (parts) => allParts().filter((id) => !parts.includes(id) && scene.shows(id)).map(picture);
 
 /** A finger is not exact. If the tap could also mean something else, offer that. */
@@ -555,7 +599,10 @@ function startAgainst(part, face, point = null) {
 function placeTap(spot) {
   if (tool.along?.includes(spot?.part)) return flash('That sits on the part you are moving. Tap something else, or move the other part instead.');
   if (spot) spot.whole = Boolean(scene.parts.get(spot.part)?.of);
+  // It sits on something already, and you tap next to everything: then it is fine there
+  if (counts() && tool.goal && tool.host !== null && spot?.part === null) return settle();
   if (!spot || !tool.useSpot(spot, snap)) return;
+  tool.used = true;
   flash(null);
   scene.showTouched(null);
   panel.show(tool);
@@ -575,6 +622,7 @@ async function partTap(hit) {
 function holeTap(spot, pointerType) {
   const found = scene.spotAt(spot, pointerType);
   if (found?.face.id !== tool.face || found.picture !== picture(tool.part)) return false;
+  tool.used = true;
   tool.useTap(found.hit.point, 14 * scene.mmPerPixel(found.hit.point));
   panel.show(tool);
   showArrows();
@@ -635,7 +683,7 @@ async function tap(spot, pointerType, more = false) {
   }
   if (tool?.step()) {
     const same = isChosen(hit);
-    if (!await finishTool()) return;
+    if (!await settle()) return;
     if (same) return; // that tap only meant: ready
     ({ best: hit, other } = scene.hits(spot, pointerType, pick === 'parts')); // the shape has changed
   }
@@ -818,19 +866,31 @@ function describeChoice() {
   return [name, `${max.map((v, i) => mm(v - min[i])).join(' × ')} mm`];
 }
 
+function showWeight(pictures) {
+  const grams = (p) => (p.real ? weightOf(partOf(p.real)) : (p.volume ?? 0) * 1e-6 * materialOf(p).density);
+  el('mass').textContent = `${pictures.reduce((sum, p) => sum + grams(p), 0).toFixed(1)} g`;
+  el('mass-name').textContent = pictures.some((p) => p.real || p.magnet) ? 'Weight' : 'In PLA';
+}
+
+/** The numbers on the picture, for what the open tool makes of it. Only if that is one part, so it is clear which one is meant. */
+function showNumbers(pictures) {
+  if (!plain() || pictures.length !== 1 || strength.active) return;
+  const [{ min, max }] = pictures;
+  if (choice?.part === undefined) el('chosen-size').textContent = `${max.map((v, i) => mm(v - min[i])).join(' × ')} mm`;
+  if (!choice) el('chosen-name').textContent = tool.title;
+  showWeight(pictures);
+}
+
 function showPanel() {
   showGuides();
   showSizes();
   const [name, size] = describeChoice();
   el('chosen-name').textContent = name;
   el('chosen-size').textContent = size;
-  const ids = choice?.parts ?? (choice ? [choice.part] : allParts());
-  const grams = (id) => (scene.isReal(id) ? weightOf(partOf(picture(id).real)) : (picture(id)?.volume ?? 0) * 1e-6 * materialOf(picture(id) ?? {}).density);
-  el('mass').textContent = `${ids.reduce((sum, id) => sum + grams(id), 0).toFixed(1)} g`;
-  el('mass-name').textContent = ids.some((id) => scene.isReal(id) || picture(id)?.magnet) ? 'Weight' : 'In PLA';
+  showWeight((choice?.parts ?? (choice ? [choice.part] : allParts())).map(picture).filter(Boolean));
 
   el('hint').hidden = busy();
-  el('tool-end').hidden = !busy();
+  el('tool-end').hidden = !busy() || plain();
   const drawing = drawingOn !== null;
   el('drawing').hidden = !drawing;
   const testing = strength.active;
@@ -870,7 +930,7 @@ function showBar() {
   if (strength.active || realPanel.open) return bar.show(null);
   if (drawingOn) return bar.show('draw', notWhileDrawing);
   if (tool?.saves) return bar.show('tool');
-  if (busy()) return bar.show(tool.passive ? 'look' : tool.withPart || tool.wantsSide ? 'tap' : 'tool');
+  if (busy() && !plain()) return bar.show(tool.passive ? 'look' : tool.withPart || tool.wantsSide ? 'tap' : 'tool');
   const face = chosenFace();
   const round = roundAtRim() ?? (face?.kind === 'round' ? face : null);
   el('fill').querySelector('span').textContent = round?.hole ? 'Remove hole' : 'Remove post';
@@ -986,7 +1046,10 @@ const place = (size) => (scene.parts.size ? Math.ceil(scene.bounds().max[0]) + 1
 /** Buttons first finish what is open, so nothing gets lost. */
 const button = (id, action) => el(id).addEventListener('click', async () => {
   finder.forget();
-  if (working || (tool?.step() && !await finishTool())) return;
+  const onBar = Boolean(tool?.step()) && !el(id).hidden && Boolean(el(id).closest('#bar'));
+  if (!await settle()) return;
+  // What it was for can be gone now: a rounded edge is no edge any more
+  if (onBar && el(id).hidden && !bar.always(id)) return flash('Now tap what you want to do that with.');
   action();
 });
 
@@ -1004,7 +1067,7 @@ const finder = new ToolFinder({
     return (choice?.parts?.length ?? 0) >= (need === 'parts' ? 2 : 1);
   },
   async prepare(need) {
-    if (tool?.step()) await finishTool();
+    await settle();
     const whole = need.startsWith('part');
     if (!whole || !choice?.parts) choose(null);
     pick = whole ? 'parts' : 'faces';
@@ -1015,15 +1078,7 @@ const finder = new ToolFinder({
 
 function setupButtons() {
   el('done').addEventListener('click', finishTool);
-  el('cancel').addEventListener('click', async () => {
-    finder.forget();
-    flash(null);
-    link.dropPreviews();
-    scene.clearPreview();
-    const again = changing !== null; // cancelling a change brings the old step back
-    choose(busy() && !tool.idle && !again ? choice : null); // back to what the tool was for
-    if (again) change('redo');
-  });
+  el('cancel').addEventListener('click', cancelTool);
   for (const same of document.querySelectorAll('[data-press]')) same.addEventListener('click', () => el(same.dataset.press).click());
   el('part-name').addEventListener('change', async ({ target }) => {
     const [part] = choice?.parts ?? [];
@@ -1160,8 +1215,15 @@ function setupButtons() {
     const { outline } = chosenFace() ?? {};
     if (outline?.length) choose({ part: choice.part, edges: [...outline] });
   });
-  button('alike', () => choose({ part: choice.part, edges: alikeEdges(picture(choice.part), choice.edges.at(-1)) }));
-  button('every-edge', () => choose({ part: choice.part, edges: picture(choice.part).edges.map((e) => e.id) }));
+  /** More edges for the same rounding: its size stays. */
+  const moreEdges = (edges) => {
+    const { part } = choice;
+    const values = tool?.step() ? { ...tool.values } : null;
+    choose({ part, edges });
+    if (values) { changeTool(values, null); panel.show(tool); showArrows(); showSizes(); }
+  };
+  el('alike').addEventListener('click', () => { if (!working) moreEdges(alikeEdges(picture(choice.part), choice.edges.at(-1))); });
+  el('every-edge').addEventListener('click', () => { if (!working) moreEdges(picture(choice.part).edges.map((e) => e.id)); });
   button('draw-here', () => {
     const face = chosenFace();
     if (face) startDrawing(flatFrame(face.centre, face.normal), choice.part, Math.max(...face.size));
@@ -1200,7 +1262,7 @@ function setupButtons() {
     if (ids.some((id) => scene.isWhole(id))) flash('Only your own shapes can become magnets. The library has round magnets: “Real part”, “Magnets and coils”.');
     else openTool(magnetTool([...ids], ids.map(picture)));
   });
-  button('rotate', () => openTool(together(tools.rotateTool(parts()))));
+  button('rotate', () => openTool(together(tools.rotateTool(parts(), box()))));
   button('mirror', () => {
     const host = bottomOf(scene.parts, choice.parts[0]);
     openTool(together(tools.mirrorTool(parts(), box(), host === null || choice.parts.includes(host) ? null : { name: scene.parts.get(host).name, box: scene.bounds([host]) }), true));
@@ -1217,12 +1279,14 @@ function setupButtons() {
   }
 
   const back = (what) => () => { openTool(null); change(what); };
-  el('undo').addEventListener('click', () => {
-    // An open tool with a change: undo means "forget that change".
-    if (tool?.step()) el('cancel').click();
-    else back('undo')();
+  el('undo').addEventListener('click', async () => {
+    if (!tool?.step()) return back('undo')();
+    // An open tool with a change: undo means "forget that change". Done first and then undone, so that redo can bring it back.
+    const before = choice;
+    if (!counts() || changing || !await finishTool()) return cancelTool();
+    if (await change('undo') && stillThere(before)) choose(before);
   });
-  el('redo').addEventListener('click', back('redo'));
+  el('redo').addEventListener('click', () => { if (!counts()) back('redo')(); });
 
   el('draw-undo').addEventListener('click', () => pad.removeLast());
   el('draw-close').addEventListener('click', () => pad.closeOutline());
@@ -1276,17 +1340,46 @@ function setupButtons() {
       tryTool();
     },
     copyOver: async (mirror) => {
-      if (working || (tool?.step() && !await finishTool())) return;
+      if (!await settle()) return;
       const chosen = choice?.parts ?? (choice ? [choice.part] : allParts());
       change('commit', { step: { type: 'symmetric', parts: chosen, mirror } });
     },
   });
   setupChoice('snap', [[0.1, '0.1 mm'], [1, '1 mm'], [5, '5 mm']], snap, (step) => { snap = step; });
 
+  const pivot = () => {
+    if (localStorage.getItem('fabricator-around') !== 'all') {
+      const ids = (choice?.parts ?? (choice ? [choice.part] : [])).filter((id) => scene.parts.has(id));
+      if (ids.length) return middleOf(scene.bounds(ids));
+      const fresh = tool && scene.previewBox(); // a new part that isn't chosen yet
+      if (fresh) return fresh.getCenter(fresh.min.clone()).toArray();
+    }
+    return scene.parts.size ? middleOf(scene.bounds()) : null;
+  };
+  scene.pivot = pivot;
+  setupChoice('around', [['chosen', 'What I chose'], ['all', 'Everything']], localStorage.getItem('fabricator-around') ?? 'chosen', (what) => localStorage.setItem('fabricator-around', what));
+  setupChoice('ask', [['0', 'No'], ['1', 'Yes']], atOnce ? '0' : '1', (ask) => {
+    localStorage.setItem('fabricator-ask', ask);
+    atOnce = ask === '0';
+    showPanel();
+  });
+  // Leaving the page is "something else" too
+  document.addEventListener('click', async (e) => {
+    const link = e.target.closest?.('a[href]');
+    if (!link || e.defaultPrevented || e.ctrlKey || e.metaKey || e.shiftKey || !counts()) return;
+    e.preventDefault();
+    await settle();
+    await save();
+    location.href = link.href;
+  });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && counts() && tool.used) settle(); });
+
   new Keys({
     now: () => ({ drawing: Boolean(drawingOn), tool: Boolean(tool), testing: strength.active, library: realPanel.open, face: chosenFace()?.kind === 'flat', edges: Boolean(choice?.edges), part: choice?.part, parts: Boolean(choice?.parts) }),
     finder,
     finish: finishTool,
+    fit: () => scene.glideTo('corner', choice ? scene.bounds(choice.parts ?? [choice.part]) : undefined),
+    escape,
     wholePart: (part) => choose({ parts: [part] }),
     closeTest: () => strength.close(),
   });

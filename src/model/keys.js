@@ -18,10 +18,10 @@ export const KEYS = {
   s: { button: 'change-size', needs: 'part', text: 'Size of the whole part' },
   t: { button: 'rotate', needs: 'part', text: 'Turn' },
   m: { button: 'mirror', needs: 'part', text: 'Mirror' },
-  f: { button: 'view-corner', text: 'Fit everything in the picture' },
+  f: { button: 'view-corner', text: 'Fit what you chose in the picture, or everything' },
 };
 const OTHERS = [
-  ['Numbers', 'Type a size at once, no click needed. Tab goes to the next one'], ['Enter', 'Done'], ['Esc', 'Cancel'],
+  ['Numbers', 'Type a size at once, no click needed. Tab goes to the next one'], ['Enter', 'Ready with this tool'], ['Esc', 'Stop, and choose nothing'],
   ['Del', 'Delete the part'], ['Ctrl C', 'Copy the part'], ['Ctrl Z', 'Undo'], ['Ctrl Y', 'Redo'],
 ];
 const MOUSE = [['Drag', 'Look around'], ['Right button', 'Drag to shift the picture'], ['Wheel', 'Closer or further'], ['Shift click', 'Choose one more part']];
@@ -34,10 +34,10 @@ const letterOf = (e) => (e.key.length === 1 ? e.key : /^Key([A-Z])$/.exec(e.code
 export class Keys {
   /**
    * now(): { drawing, tool, testing, library, face, edges, part, parts } — what is open and chosen.
-   * finder: the ToolFinder. finish(): Done. wholePart(): choose the part that the chosen face belongs to.
+   * finder: the ToolFinder. finish(): Done. escape(): stop. wholePart(): choose the part that the chosen face belongs to.
    */
-  constructor({ now, finder, finish, wholePart, closeTest }) {
-    Object.assign(this, { now, finder, finish, wholePart, closeTest });
+  constructor({ now, finder, finish, escape, fit, wholePart, closeTest }) {
+    Object.assign(this, { now, finder, finish, escape, fit, wholePart, closeTest });
     for (const [id, key] of Object.entries(SHOWN)) { el(id).dataset.key = key; el(id).setAttribute('aria-keyshortcuts', { Esc: 'Escape', Del: 'Delete' }[key] ?? key); }
     el('keys-list').replaceChildren(...[...Object.entries(KEYS).map(([key, { text }]) => [key.toUpperCase(), text]), ...OTHERS, ...MOUSE].flatMap(([key, text]) => {
       const name = document.createElement('dt');
@@ -61,7 +61,8 @@ export class Keys {
     if (e.key === 'Enter') return this.enter(e, now, typing);
     if (e.key === 'Escape') {
       if (now.testing) return this.closeTest();
-      return el(now.drawing ? 'draw-cancel' : now.library ? 'library-close' : 'cancel').click();
+      if (!now.drawing && !now.library) return this.escape();
+      return el(now.drawing ? 'draw-cancel' : 'library-close').click();
     }
     if (typing || now.testing || e.altKey) return;
     const letter = letterOf(e);
@@ -83,6 +84,7 @@ export class Keys {
       return;
     }
     const { button, onFace, needs, field, then } = key;
+    if (letter === 'f') return this.fit();
     if (onFace && now.face) return el(onFace).click();
     // The arrow for this is there already as soon as you choose a face or an edge
     if (field && ((needs === 'face' && now.face) || (needs === 'edge' && now.edges))) return this.number(now);

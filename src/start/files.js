@@ -14,7 +14,6 @@ const el = (id) => document.getElementById(id);
 const make = (tag, props = {}, ...inside) => { const e = Object.assign(document.createElement(tag), props); e.append(...inside); return e; };
 const day = (time) => (time ? new Date(time).toLocaleDateString('en', { day: 'numeric', month: 'short', year: 'numeric' }) : '');
 const PROGRAM = 'fabricator.program.';
-const SURE = 3000; // ms that "Really?" waits
 
 /** Python programs for the six-legged robot that are not as they came. */
 function programs() {
@@ -83,15 +82,11 @@ function rowOf({ name, about, remove }, run, changed) {
   return row;
 }
 
-/** All of one kind. It asks once more, because it is a lot at a time. */
+/** All of one kind. It doesn't ask: each line can bring its own back. */
 function allButton(one, rows, run, changed) {
   const button = make('button', { textContent: 'Delete all' });
   button.setAttribute('aria-label', `Delete every ${one}`);
-  let sure = 0;
-  const calm = () => { clearTimeout(sure); sure = 0; button.textContent = 'Delete all'; };
   button.addEventListener('click', () => {
-    if (!sure) { button.textContent = `Really every ${one}?`; sure = setTimeout(calm, SURE); return; }
-    calm();
     run(async () => {
       try { for (const row of rows) if (!row.gone) await row.take(); } finally { await changed(); }
     });

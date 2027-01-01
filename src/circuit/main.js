@@ -22,7 +22,7 @@ import { loadSettings, saveSettings } from '../machine/store.js';
 import { tidy } from './tidy.js';
 import { LINES, Scope } from './scope.js';
 import { Simulation } from './simulation.js';
-import { History, forget, freshName, keep, keptCircuits, lastCircuit, openKept, plain, readCircuit } from './store.js';
+import { History, forget, takeAway, freshName, keep, keptCircuits, lastCircuit, openKept, plain, readCircuit } from './store.js';
 import { sizeOf, toSvg } from './symbols.js';
 import { write } from './values.js';
 
@@ -485,10 +485,10 @@ function showKept() {
     const bin = Object.assign(document.createElement('button'), { textContent: 'Delete' });
     bin.setAttribute('aria-label', `Delete ${name}`);
     bin.addEventListener('click', () => {
-      if (bin.dataset.sure) { forget(name); showKept(); return; }
-      bin.dataset.sure = '1';
-      bin.textContent = 'Really?';
-      setTimeout(() => { bin.textContent = 'Delete'; delete bin.dataset.sure; }, 3000);
+      const back = takeAway(name);
+      const undo = Object.assign(document.createElement('button'), { textContent: 'Bring it back' });
+      undo.addEventListener('click', () => { if (back() === false) flash('This device has no room to bring it back.'); showKept(); });
+      row.replaceChildren(Object.assign(document.createElement('p'), { className: 'note grow', textContent: `“${name}” is deleted.` }), undo);
     });
     row.append(go, bin);
     return row;

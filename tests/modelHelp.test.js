@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { loadCad } from '../src/cad/loadCad.js';
 import { Modeler } from '../src/model/modeler.js';
 import { nameOf } from '../src/model/stepNames.js';
+import { rotateTool } from '../src/model/tools.js';
 import { findGoals } from '../src/model/toolFinder.js';
 
 const cad = await loadCad();
@@ -53,4 +54,21 @@ test('tools are found by what you want to make', () => {
   for (const [typed, title] of Object.entries(first)) assert.equal(findGoals(typed)[0]?.title, title, typed);
   assert.deepEqual(findGoals('banana'), []);
   assert.ok(findGoals('').length > 20, 'nothing typed: show all');
+});
+
+test('turning with rings: around one direction after the other, in the order you did it', () => {
+  const m = new Modeler(cad);
+  m.commit({ type: 'box', width: 40, depth: 30, height: 20 });
+  const size = () => { const { min, max } = m.describe(m.parts[0]); return max.map((v, i) => Math.round(v - min[i])); };
+  const tool = rotateTool([1], m.describe(m.parts[0]));
+  const turn = (values) => { Object.assign(tool.values, values); tool.changed(); };
+  assert.equal(tool.step(), null, 'nothing turned yet');
+  turn({ x: 45 }); turn({ x: 90 }); turn({ z: 90 });
+  assert.deepEqual(tool.step().turns, [{ axis: 'x', angle: 90 }, { axis: 'z', angle: 90 }]);
+  m.commit(tool.step());
+  assert.deepEqual(size(), [20, 40, 30]);
+  turn({ x: 180 }); // the third turn: again around X
+  assert.equal(tool.step().turns.length, 3);
+  turn({ x: 90 }); turn({ z: 0 });
+  assert.deepEqual(tool.step().turns, [{ axis: 'x', angle: 90 }]);
 });

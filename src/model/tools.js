@@ -392,15 +392,37 @@ export function moveTool(parts, box, copy, others = [], offered = false) {
 
 const AXIS_CHOICE = [['x', 'X'], ['y', 'Y'], ['z', 'Z']];
 
-export function rotateTool(parts) {
+export function rotateTool(parts, box) {
+  const centre = middle(box);
   return {
     title: 'Turn',
-    note: 'Turns around the middle of what you chose. Z is the upright axis.',
+    note: 'Drag a ring to turn. Tap a ring: a quarter turn. Red is X, green is Y, blue is Z, the upright axis.',
     fit: true,
-    values: { axis: 'z', angle: 90 }, // what you nearly always need
-    choices: [{ key: 'axis', label: 'Around', options: AXIS_CHOICE }],
-    fields: [{ key: 'angle', label: 'Angle', unit: 'degrees', step: 15 }],
-    step() { return this.values.angle % 360 ? { type: 'rotate', parts, ...this.values } : null; },
+    values: { x: 0, y: 0, z: 0 },
+    // WHY a list: first around X and then around Z is not the same as the other way round
+    turns: [],
+    fields: ['x', 'y', 'z'].map((key) => ({ key, label: `Around ${key.toUpperCase()}`, unit: 'degrees', step: 15 })),
+    changed() {
+      for (const axis of ['x', 'y', 'z']) {
+        const more = this.values[axis] - this.turns.reduce((sum, t) => sum + (t.axis === axis ? t.angle : 0), 0);
+        if (!signed(more)) continue;
+        const last = this.turns.at(-1);
+        if (last?.axis === axis) last.angle += more; else this.turns.push({ axis, angle: more });
+        if (!signed(this.turns.at(-1).angle)) this.turns.pop();
+      }
+    },
+    arrows() {
+      return ['x', 'y', 'z'].map((key, i) => ({
+        ring: true, at: () => centre, direction: [0, 1, 2].map((k) => (k === i ? 1 : 0)), color: key, value: () => this.values[key], onDrag: (angle) => ({ [key]: angle }),
+      }));
+    },
+    sizes() {
+      return ['x', 'y', 'z'].map((key, i) => sizeOf(this.values, key, `Around ${key.toUpperCase()}`, { prefix: `${key.toUpperCase()} `, unit: '°', arrow: i }));
+    },
+    step() {
+      const turns = this.turns.filter(({ angle }) => signed(angle % 360)).map((t) => ({ ...t }));
+      return turns.length ? { type: 'rotate', parts, turns } : null;
+    },
   };
 }
 

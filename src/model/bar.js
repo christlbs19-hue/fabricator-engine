@@ -35,6 +35,9 @@ export class Bar {
     new ResizeObserver(() => this.fade()).observe(this.row);
   }
 
+  /** Does this button need nothing chosen? */
+  always(id) { return SHOWN.none.includes(id); }
+
   /** what: a key of SHOWN, or null for no bar. without: ids that make no sense right now. */
   show(what, without = []) {
     this.row.hidden = !what;

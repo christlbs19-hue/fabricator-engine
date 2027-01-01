@@ -1,5 +1,6 @@
 // handles.js — what you can drag in the picture. An arrow changes one number along one direction.
 // A square (grip: true) does the same for a size, see sizeTool.js.
+// A ring (ring: true) turns something around a direction; its numbers are degrees.
 // A dot (slide: true) slides freely over the floor or, if you look from the side, up and sideways.
 
 import * as THREE from 'three';
@@ -10,6 +11,8 @@ const DOT_REACH = 26;  // px around a dot
 const MOUSE = 0.6;     // a mouse is more exact than a finger: it only needs this much of those
 const LENGTH = 74;     // px on the screen, whatever the zoom
 const GRIP = 0.25;     // side of a square, as part of LENGTH
+const RING = 1.3;      // radius of a ring, as part of LENGTH
+const RING_REACH = 15; // px around its line
 const COLORS = { main: 0xffffff, all: 0xffc83d, /* orange would vanish on a chosen face */ x: 0xff7a7a, y: 0x5fd39a, z: 0x5b9dff };
 
 export class Handles {
@@ -34,7 +37,7 @@ export class Handles {
       e.stopImmediatePropagation();
       controls.enabled = false;
       canvas.setPointerCapture(e.pointerId);
-      this.dragging = { arrow, pointer: e.pointerId, spot, start: arrow.value(), ...(arrow.slide ? { sheet: this.sheetAt(arrow, spot) } : { along: this.pixelsPerMm(arrow) }) };
+      this.dragging = { arrow, pointer: e.pointerId, spot, start: arrow.value(), ...(arrow.ring ? { turn: this.turnAt(arrow, spot) } : arrow.slide ? { sheet: this.sheetAt(arrow, spot) } : { along: this.pixelsPerMm(arrow) }) };
     }, true);
     canvas.addEventListener('pointermove', (e) => {
       const { dragging } = this;
@@ -45,6 +48,7 @@ export class Handles {
       const { arrow, spot, start, along, sheet } = dragging;
       dragging.moved ||= Math.hypot(e.offsetX - spot.x, e.offsetY - spot.y) > TAP;
       if (!dragging.moved) return;
+      if (arrow.ring) { arrow.onDrag(start + dragging.turn({ x: e.offsetX, y: e.offsetY })); return; }
       if (arrow.slide) {
         const now = this.meet(sheet.plane, { x: e.offsetX, y: e.offsetY });
         if (now) arrow.onDrag(start.map((v, i) => v + now.getComponent(i) - sheet.from.getComponent(i)), sheet.axes);
@@ -60,7 +64,7 @@ export class Handles {
       this.dragging = null;
       controls.enabled = true;
       if (moved) onDrop(arrow);
-      else if (e.type === 'pointerup') this.onTap(spot, e);
+      else if (e.type === 'pointerup') { if (arrow.onTap) arrow.onTap(); else this.onTap(spot, e); }
     };
     canvas.addEventListener('pointerup', stop, true);
     canvas.addEventListener('pointercancel', stop, true);
@@ -82,6 +86,13 @@ export class Handles {
         const dot = new THREE.Mesh(new THREE.CircleGeometry(0.09, 24), material);
         const mesh = new THREE.Group().add(ring, ...(arrow.quiet ? [] : [dot]));
         mesh.traverse((o) => { o.renderOrder = 11; });
+        this.group.add(mesh);
+        return { ...arrow, mesh };
+      }
+      if (arrow.ring) {
+        const mesh = new THREE.Group().add(new THREE.Mesh(new THREE.TorusGeometry(RING, 0.022, 8, 72), material));
+        mesh.children[0].renderOrder = 10;
+        mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), new THREE.Vector3(...arrow.direction));
         this.group.add(mesh);
         return { ...arrow, mesh };
       }
@@ -133,7 +144,50 @@ export class Handles {
     }));
   }
 
-  tip({ mesh, direction, slide, grip }) {
+  /** Points on a ring, in mm. */
+  around({ mesh }, count = 48) {
+    mesh.updateMatrixWorld();
+    return Array.from({ length: count }, (_, i) => {
+      const angle = (2 * Math.PI * i) / count;
+      return new THREE.Vector3(RING * Math.cos(angle), RING * Math.sin(angle), 0).applyMatrix4(mesh.matrixWorld);
+    });
+  }
+
+  /** How many degrees a finger has turned a ring since it took hold of it here. */
+  turnAt(arrow, spot) {
+    const middle = new THREE.Vector3(...arrow.at());
+    const axis = new THREE.Vector3(...arrow.direction);
+    const plane = new THREE.Plane().setFromNormalAndCoplanarPoint(axis, middle);
+    const arm = (p) => { const at = this.scene.rayAt(p).ray.intersectPlane(plane, new THREE.Vector3()); return at?.sub(middle); };
+    const look = this.scene.camera.position.clone().sub(middle).normalize();
+    let [last, sum] = [arm(spot), 0];
+    if (last && Math.abs(look.dot(axis)) > 0.25) {
+      return (p) => {
+        const now = arm(p);
+        if (!now) return sum;
+        sum += THREE.MathUtils.radToDeg(Math.atan2(last.clone().cross(now).dot(axis), last.dot(now)));
+        last = now;
+        return sum;
+      };
+    }
+    // Seen from the side it is only a line. Then pulling along that line turns it
+    const points = this.around(arrow);
+    const seen = points.map((p) => this.scene.toScreen(p.toArray()));
+    const near = (p) => Math.hypot(p.x - spot.x, p.y - spot.y);
+    const front = seen.map((p, i) => i).filter((i) => points[i].clone().sub(middle).dot(look) >= 0);
+    const at = front.reduce((best, i) => (near(seen[i]) < near(seen[best]) ? i : best));
+    const next = seen[(at + 1) % seen.length];
+    const [dx, dy] = [next.x - seen[at].x, next.y - seen[at].y];
+    const far = Math.hypot(dx, dy) || 1;
+    const perPixel = 180 / Math.PI / (RING * LENGTH);
+    return (p) => perPixel * ((p.x - spot.x) * dx + (p.y - spot.y) * dy) / far;
+  }
+
+  tip({ mesh, direction, slide, grip, ring }) {
+    if (ring) { // for its number: the spot where this ring comes closest to you
+      const to = this.scene.camera.position;
+      return this.around({ mesh }).reduce((a, b) => (a.distanceTo(to) < b.distanceTo(to) ? a : b));
+    }
     if (slide || grip) return mesh.position.clone();
     return mesh.position.clone().addScaledVector(new THREE.Vector3(...direction), 0.85 * mesh.scale.x);
   }
@@ -143,6 +197,11 @@ export class Handles {
     this.place();
     let best = null;
     for (const arrow of this.arrows) {
+      if (arrow.ring) {
+        const far = Math.min(...this.around(arrow, 72).map((v) => { const q = this.scene.toScreen(v.toArray()); return Math.hypot(q.x - spot.x, q.y - spot.y); }));
+        if (far < share * RING_REACH && (!best || far < best.far)) best = { far, arrow };
+        continue;
+      }
       const p = this.scene.toScreen(this.tip(arrow).toArray());
       const far = Math.hypot(p.x - spot.x, p.y - spot.y) + (arrow.mesh.userData.away ? 10 : 0); // the one you see better wins
       if (far < share * (arrow.slide || arrow.grip ? DOT_REACH : REACH) && (!best || far < best.far)) best = { far, arrow };

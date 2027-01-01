@@ -44,7 +44,9 @@ export class ModelScene {
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.minDistance = 5;
     this.controls.maxDistance = 5000;
-    this.controls.addEventListener('change', () => this.redraw());
+    this.controls.zoomToCursor = true; // the wheel goes to what is under the mouse
+    this.controls.addEventListener('change', () => { this.turnAroundPivot(); this.redraw(); });
+    this.controls.addEventListener('start', () => this.holdPivot());
     new ResizeObserver(() => this.fitToCanvas()).observe(canvas);
 
     this.material = new THREE.MeshStandardMaterial({
@@ -472,11 +474,37 @@ export class ModelScene {
     this.lookAlong(new THREE.Vector3(...VIEWS[view]).normalize(), middle, max.clone().sub(min).multiplyScalar(0.5));
   }
 
+  /**
+   * Turning the view turns it around pivot(), a point in mm, and not around the middle of the picture.
+   * WHY like this: making that point the new middle would make the picture jump. Instead it stays where it is
+   * on the screen: the controls turn, and then everything is shifted so that it is in the same spot again.
+   */
+  turnAroundPivot() {
+    const { camera, controls } = this;
+    const turning = [0, 3].includes(controls.state); // ROTATE, TOUCH_ROTATE in OrbitControls
+    if (!turning) { this.held = null; return; }
+    if (!this.held) { this.holdPivot(); return; }
+    camera.updateMatrixWorld();
+    const off = this.held.point.clone().sub(camera.localToWorld(this.held.seen.clone()));
+    camera.position.add(off);
+    controls.target.add(off);
+    camera.updateMatrixWorld();
+  }
+
+  /** Before the controls turn anything: where the pivot is, seen from the camera. */
+  holdPivot() {
+    const at = this.pivot?.();
+    if (!at) return;
+    this.camera.updateMatrixWorld();
+    const point = new THREE.Vector3(...at);
+    this.held = { point, seen: this.camera.worldToLocal(point.clone()) };
+  }
+
   /** The same, but gliding there. A finger on the picture ends it. */
-  glideTo(view) {
+  glideTo(view, box = this.bounds()) {
     const { camera, controls: { target }, canvas } = this;
     const from = { target: target.clone(), away: camera.position.clone().sub(target) };
-    this.look(view);
+    this.look(view, box);
     const to = { target: target.clone(), away: camera.position.clone().sub(target) };
     const turn = new THREE.Quaternion().setFromUnitVectors(from.away.clone().normalize(), to.away.clone().normalize());
     const start = performance.now();

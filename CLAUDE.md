@@ -118,6 +118,12 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Modelling** (`src/model/`): `modeler.js` holds the parts and runs small step objects
   (`{ type: 'push', ... }`), first as a preview, then for real. It runs in a worker. Undo keeps
   the old lists of parts. This page uses mm everywhere, like all CAD files.
+- **Changes count at once** (`main.js`): a tool stays open until something else is done, and that
+  finishes it. Nothing asks "Done?", because Undo is there. The panel can switch the question on
+  (`fabricator-ask`). Deleting anywhere offers "Bring it back" in place of asking first.
+- **The view turns around what you chose** (`turnAroundPivot` in `modelScene.js`): the controls
+  turn, then camera and target are shifted so that the pivot stays where it was on the screen.
+  Making it the new target would make the picture jump.
 - **Live mirror repeats the action on the other side**, it doesn't copy half of the part, so you
   can draw on both sides at once. It refuses parts whose sides differ (`symmetry.js`).
 - **A repeat belongs to a drawn shape** (`shape.repeat`), so it can still be changed while drawing.
