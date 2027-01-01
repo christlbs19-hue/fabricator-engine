@@ -6,7 +6,7 @@
 import '../style.css';
 import { materialOf } from '../parts/materials.js';
 import { attachTool } from './attachTool.js';
-import { magnetTool } from './magnetTool.js';
+import { magnetTool, wayToCoil } from './magnetTool.js';
 import { PARTS, partOf, SIZED_CHOICES, sizedKind, sizeOf } from '../library/catalogue.js';
 import { spotOf, wayOf } from '../library/place.js';
 import { weightOf } from '../library/facts.js';
@@ -22,7 +22,7 @@ import { belongs, keepPicture, openProject, whenAnother } from '../projects/proj
 import { forgetPart, keepPart, loadActuators, loadModel, loadRecord, saveModel, saveRecord } from './storage.js';
 import { loadSettings } from '../machine/store.js';
 import { recordOf } from '../machine/record.js';
-import { add, flatFrame } from './vec.js';
+import { add, dot, flatFrame } from './vec.js';
 import { DRAW_NOTES, outlineInputs, pointInputs, SHAPES, shapeInputs } from './drawPanel.js';
 import { drawingSizes } from './dimensions.js';
 import { SizeLabels } from './sizeLabels.js';
@@ -189,6 +189,12 @@ function showArrows() {
     },
   })));
 }
+
+/** Every coil in the model, see wayToCoil(). */
+const coilsHere = () => [...scene.parts.values()].map((p) => p.picture).filter((p) => p.real && partOf(p.real)?.coil).map(({ real, place }) => {
+  const { coil, round } = partOf(real);
+  return { at: add(place.at, place.z, coil.length / 2), axis: place.z, across: coil.outside ?? round?.d ?? coil.wide };
+});
 
 /** For dragging a gear or a rack: itself, and the others with teeth. Or null. */
 function toothedOnes(ids) {
@@ -1205,7 +1211,10 @@ function setupButtons() {
   for (const [id, kind] of [['swap-iron', 'swap'], ['flip-poles', 'flip']]) button(id, () => {
     const [part] = choice.parts;
     const { real, place, magnet } = picture(part);
-    if (magnet) return change('commit', { step: { type: 'magnet', parts: [part], magnet: { ...magnet, way: magnet.way.map((v) => -v) }, called: 'Turn the poles' } });
+    // Poles that look past a coil first turn to it; after that the button swaps them
+    const coil = magnet && wayToCoil(picture(part), coilsHere());
+    const past = coil && Math.abs(dot(coil, magnet.way)) < 0.9;
+    if (magnet) return change('commit', { step: { type: 'magnet', parts: [part], magnet: { ...magnet, way: past ? coil : magnet.way.map((v) => -v) }, called: 'Turn the poles' } });
     const { name, id: next } = otherKinds(partOf(real))[kind];
     change('commit', { step: { type: 'place', part, place, real: next, called: name } });
   });
@@ -1291,7 +1300,7 @@ function setupButtons() {
     const ids = choice?.parts ?? [];
     if (!ids.length) return;
     if (ids.some((id) => scene.isWhole(id))) flash('Only your own shapes can become magnets. The library has round magnets: “Real part”, “Magnets and coils”.');
-    else openTool(magnetTool([...ids], ids.map(picture)));
+    else openTool(magnetTool([...ids], ids.map(picture), coilsHere()));
   });
   button('attach', () => {
     if (!choice) return;

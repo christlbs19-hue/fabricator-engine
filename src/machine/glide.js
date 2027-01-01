@@ -227,3 +227,71 @@ export function setFree(contacts) {
     }
   }
 }
+
+// ---- Between two coils -------------------------------------------------------------------------
+
+/**
+ * How far a magnet of any shape can go until a coil stops it, or Infinity if it is not in the way. Through a hole
+ * that is wide enough it goes on.
+ */
+function coilStop(coil, { middle, half }, axis, way) {
+  const { length: long, wide, deep, hole, core, outside } = coil.card.coil;
+  const off = sub(spotOf(coil.place, [0, 0, (coil.card.round?.length ?? long) / 2]), middle);
+  const along = dot(off, axis) * way;
+  if (along < 0) return Infinity;
+  const [x, y] = [coil.place.x, coil.place.y].map((side) => Math.abs(dot(off, side)) + half(side));
+  const fits = !core && (wide ? x <= wide / 2 - LOOSE / 2 && y <= deep / 2 - LOOSE / 2 : Math.hypot(x, y) <= hole / 2 - LOOSE / 2);
+  return fits ? Infinity : Math.max(0, along - long / 2 - half(axis.map((v) => v * way)));
+}
+
+/**
+ * A magnet (or iron) between two coils that look at each other, with room to go to and fro: it is there to move, also
+ * if it touches the casing all around, or if nothing guides it. WHY only then: anywhere else a magnet that touches
+ * something is usually glued to it. rigid(a, b): do they hold each other still? Returns what glide() gives, and { mover, coil }.
+ */
+export function betweenCoils(pieces, rigid, alone) {
+  const coils = pieces.filter((p) => p.card?.coil);
+  const found = [];
+  for (const mover of pieces) {
+    const shape = mover.card?.coil ? null : shapeOf(mover);
+    if (!shape) continue;
+    const middleOf = (c) => spotOf(c.place, [0, 0, c.card.coil.length / 2]);
+    for (const [i, one] of coils.entries()) {
+      const two = coils.slice(i + 1).find((c) => {
+        const way = sub(middleOf(c), middleOf(one));
+        return rigid(one, c) && Math.hypot(...way) > 1e-6 && [one, c].every((x) => Math.abs(dot(unit(way), x.place.z)) > 0.99);
+      });
+      if (!two || !(rigid(mover, one) || alone(mover))) continue;
+      const axis = unit(sub(middleOf(two), middleOf(one)));
+      const from = sub(shape.middle, middleOf(one));
+      const along = dot(from, axis);
+      const size = one.card.coil.outside ?? one.card.round?.d ?? one.card.coil.wide;
+      if (along <= 0 || along >= Math.hypot(...sub(middleOf(two), middleOf(one))) || Math.hypot(...add(from, axis, -along)) > size / 2) continue;
+      const free = [-1, 1].map((way) => Math.min(...pieces.filter((p) => p !== mover && rigid(p, one)).map((p) => (p.card?.coil ? coilStop(p, shape, axis, way) : p.mesh ? wallAt(p, mover, axis, way) : Infinity))));
+      if (!free.every(Number.isFinite) || free[0] + free[1] < Math.min(0.2, 0.1 * shape.half(axis))) continue;
+      found.push({ mover, coil: one, axis, at: shape.middle, range: [-free[0], free[1]], glides: mover, between: true, why: 'It lies between two coils, so it slides between them.' });
+      break;
+    }
+  }
+  return found;
+}
+
+const SIDES = [['Up', [0, 0, 1]], ['Down', [0, 0, -1]], ['Left', [-1, 0, 0]], ['Right', [1, 0, 0]], ['Front', [0, -1, 0]], ['Back', [0, 1, 0]]];
+
+/** What to know about a magnet that slides: it can't get going if its poles look past the coils. */
+export function glideHints(joints, pieces) {
+  const coils = pieces.filter((p) => p.card?.coil);
+  return joints.filter((j) => j.glides && coils.length).flatMap((j) => {
+    const { mover = j.glides } = j;
+    const said = [];
+    const poles = mover.mesh ? mover.part.magnet?.kind === 'magnet' && mover.part.magnet.way : mover.card?.magnet && mover.place.z;
+    const facing = coils.every((c) => Math.abs(dot(c.place.z, j.axis)) > 0.9);
+    if (poles && facing && Math.abs(dot(poles, j.axis)) < 0.7) {
+      const sides = SIDES.filter(([, v]) => Math.abs(dot(v, j.axis)) > 0.9).map(([name]) => name);
+      const open = mover.part.of ? ', press “Change it” to open the actuator' : '';
+      said.push(`${mover.name}: its poles look past the coils, so they hardly push it. ${mover.mesh ? `On the Model page, tap the magnet${open && `${open}, tap the magnet again`} and press “Turn the poles”: then red and blue look at the coils` : `On the Model page, turn it so that red and blue look at the coils${sides.length ? ` (${sides.join(' and ').toLowerCase()})` : ''}`}.`);
+    }
+    if (j.squeezed) said.push(`${mover.name} touches what is around it. It slides here, but a real one needs about 0.2 mm of room on every side.`);
+    return said;
+  });
+}

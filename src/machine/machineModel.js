@@ -183,7 +183,7 @@ export function buildMachine(assembled, { materials = {}, things = [], apart = [
   <tendon>${[...sums, ...springText].join('\n')}</tendon>
   <equality>${held.join('\n')}</equality>
 </mujoco>`;
-  return { xml, names, mass, joints, loops: loopNames, lift, notes, couplings };
+  return { xml, names, mass, joints, loops: loopNames, lift, notes: [...(assembled.hints ?? []), ...notes], couplings };
 }
 
 /** A sum of joints, which MuJoCo calls a tendon. */

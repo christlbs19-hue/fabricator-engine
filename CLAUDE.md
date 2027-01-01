@@ -240,6 +240,10 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Comparing drives** (`measure.js`) runs a private copy of the machine until it repeats itself, so your own one is never touched.
   All jobs are generators that do a little per picture. “As good” means within 3%; of those the fastest and coolest wins.
 - **What slides** (`glide.js`): a magnet or iron in a hole at least 0.1 mm wider. Its stops are limits of the joint, not collisions.
+- **Between two coils** (`betweenCoils`, `loosened` in `assemble.js`): a magnet or iron between two coils that look at each other slides
+  there, also if it touches the casing (then a note asks for 0.2 mm of room) or nothing guides it. Anywhere else touching still means glued.
+  Poles that look past the coils hardly push: `glideHints` says so, a new magnet starts with its poles to the coil (`wayToCoil`),
+  and “Turn the poles” turns them there first. `tests/betweenCoils.test.js`.
 - **Own shapes as magnets or iron** (`library/ownMagnet.js`, step `magnet`): the formulas only know round rods. A drawn cylinder or ring is one
   rod, so exact. Any other shape becomes up to 9 rods with the same amount of material, each about as wide as high (blocks: within 8% of the
   exact pull; rods closer together than they are thick gave a third too much). Iron is always one rod, so an estimate. `machine/magneticParts.js`

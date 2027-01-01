@@ -15,7 +15,7 @@ import { gearDistance } from '../library/gears.js';
 import { materialOf } from '../parts/materials.js';
 import { beltsOf } from './belts.js';
 import { jointsOf, Ways } from './couplings.js';
-import { glide, setFree, stopsAt } from './glide.js';
+import { betweenCoils, glide, glideHints, setFree, stopsAt } from './glide.js';
 import { isBearing, keyOf, piecesOf } from './pieces.js';
 import { atSpringEnd, pinInHole, touching } from './touch.js';
 
@@ -36,10 +36,32 @@ export function assemble(record, settings = {}) {
   const made = put({ pieces, contacts, own, settings, meshes });
   // Tight on an axle that stands still, a gear would only block what its teeth are in. Nobody means that.
   const tight = made.meshes.length ? stillGears(made).flatMap((gear) => once.filter((c) => c.kind === 'fixed' && c.rank > 1 && c.pin?.space < PRESSED && [c.a, c.b].includes(gear) && !fastens(c.a) && !fastens(c.b) && [c.a, c.b].every((p) => p.half === 'still'))) : [];
-  if (!tight.length) return made;
+  const sliding = loosened(made, once, pieces);
+  if (!tight.length && !sliding) return made;
   for (const c of tight) Object.assign(c, { kind: 'turns', auto: 'turns', rank: 2, tight: true, why: 'Its hole is as wide as the axle. A real one needs 0.2 mm more to turn.' });
   runFree(once);
+  if (sliding) setFree(once);
   return put({ pieces, contacts: once, own, settings, meshes });
+}
+
+/** Magnets between two coils that came out glued, or held by nothing: changes "contacts" so that they slide. Did it find any? */
+function loosened({ groups }, contacts, pieces) {
+  const group = new Map(groups.flatMap((list) => list.map((p) => [p, list])));
+  const alone = (p) => group.get(p).every((q) => q === p || contacts.some((c) => c.tied && [c.a, c.b].includes(q)));
+  const free = (p) => contacts.every((c) => ![c.a, c.b].includes(p) || (c.kind !== 'slides' && c.kind !== 'turns' && (c.tied || c.rank !== 1)));
+  const found = betweenCoils(pieces, (a, b) => group.get(a) === group.get(b), alone).filter((f) => free(f.mover));
+  for (const { mover, coil, ...joint } of found) {
+    const mine = contacts.filter((c) => [c.a, c.b].includes(mover) && !c.tied);
+    const first = pieces.indexOf(mover) < pieces.indexOf(coil); // a joint counts how far its b goes
+    const [a, b] = first ? [mover, coil] : [coil, mover];
+    const id = `${a.key}|${b.key}`;
+    const squeezed = mine.some((c) => c.kind === 'fixed');
+    for (const c of mine) Object.assign(c, { kind: 'loose', auto: 'loose', why: 'It slides along it, between the coils.' });
+    const slide = { pin: null, area: 0, points: [], areas: [], deep: 0, ...contacts.find((c) => c.id === id), id, a, b, kind: 'slides', auto: 'slides', rank: 2, spin: false, squeezed, ...(first ? turnedRound(joint) : joint) };
+    const at = contacts.findIndex((c) => c.id === id);
+    if (at < 0) contacts.push(slide); else contacts[at] = slide;
+  }
+  return found.length > 0;
 }
 
 /** Gears that hold still what they are in, because they can't turn themselves. */
@@ -62,7 +84,7 @@ function put({ pieces, contacts, own, settings, meshes }) {
   const { tree, loops, springs } = grow(pieces, contacts, real, groups, rootOf, stand);
   return {
     pieces, contacts, groups: [...groups.values()], joints: real, tree, loops, springs, stand,
-    meshes, belts: beltsOf(pieces, settings.noBelts), stuck: joints.filter((j) => j.stuck),
+    hints: glideHints(real, pieces), meshes, belts: beltsOf(pieces, settings.noBelts), stuck: joints.filter((j) => j.stuck),
     threads: contacts.filter((c) => c.kind === 'slides' && c.thread).map(({ a, b }) => (a.card.lead ? { rod: a, nut: b, a, b } : { rod: b, nut: a, a: b, b: a })),
   };
 }

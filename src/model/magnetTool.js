@@ -3,7 +3,7 @@
 
 import { flatWay } from '../library/ownMagnet.js';
 import { GRADES } from '../library/magnetics.js';
-import { dot } from './vec.js';
+import { add, dot, length, sub } from './vec.js';
 
 const WAYS = [['up', 'Up', [0, 0, 1]], ['down', 'Down', [0, 0, -1]], ['left', 'Left', [-1, 0, 0]], ['right', 'Right', [1, 0, 0]], ['front', 'Front', [0, -1, 0]], ['back', 'Back', [0, 1, 0]]];
 const NOTES = {
@@ -12,11 +12,28 @@ const NOTES = {
   plastic: 'A normal part again.',
 };
 
+/**
+ * The way from a magnet to a coil that looks at it, or null: there its north side belongs. coils: [{ at: its middle,
+ * axis, across: how wide it is }]. A magnet can only be pulled and pushed along that line.
+ */
+export function wayToCoil({ min, max }, coils) {
+  const middle = min.map((v, i) => (v + max[i]) / 2);
+  let best = null;
+  for (const { at, axis, across } of coils) {
+    const from = sub(at, middle);
+    const along = dot(from, axis);
+    const far = length(from);
+    if (length(add(from, axis, -along)) > across / 2 || (best && best.far <= far)) continue;
+    best = { far, way: axis.map((v) => (along < 0 ? -v : v)) };
+  }
+  return best?.way ?? null;
+}
+
 /** parts: ids. pictures: what describe() gave for each of them. */
-export function magnetTool(parts, pictures) {
+export function magnetTool(parts, pictures, coils = []) {
   const [first] = pictures;
   const now = first.magnet ?? null;
-  const way = now?.way ?? flatWay(first);
+  const way = now?.way ?? wayToCoil(first, coils) ?? flatWay(first);
   const straight = WAYS.find(([, , w]) => dot(w, way) > 0.999);
   const ways = [...WAYS, ...(straight ? [] : [['own', 'As it lies', way], ['other', 'Other way', way.map((v) => -v)]])];
   return {
