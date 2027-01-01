@@ -14,6 +14,7 @@ import { wayOf, spotOf } from '../library/place.js';
 import { gearDistance } from '../library/gears.js';
 import { materialOf } from '../parts/materials.js';
 import { beltsOf } from './belts.js';
+import { jointsOf, Ways } from './couplings.js';
 import { glide, setFree, stopsAt } from './glide.js';
 import { isBearing, keyOf, piecesOf } from './pieces.js';
 import { atSpringEnd, pinInHole, touching } from './touch.js';
@@ -30,6 +31,29 @@ export function assemble(record, settings = {}) {
   const byKey = new Map(pieces.map((p) => [p.key, p]));
   const contacts = findContacts(pieces, { ...savedJoins(record), ...settings.joins });
   const own = pieces.filter((p) => p.half !== 'still').map((p) => ownJoint(p, byKey.get(keyOf(p.part.id))));
+  const meshes = meshing(pieces);
+  const once = contacts.map((c) => ({ ...c })); // joining changes them
+  const made = put({ pieces, contacts, own, settings, meshes });
+  // Tight on an axle that stands still, a gear would only block what its teeth are in. Nobody means that.
+  const tight = made.meshes.length ? stillGears(made).flatMap((gear) => once.filter((c) => c.kind === 'fixed' && c.rank > 1 && c.pin?.space < PRESSED && [c.a, c.b].includes(gear) && !fastens(c.a) && !fastens(c.b) && [c.a, c.b].every((p) => p.half === 'still'))) : [];
+  if (!tight.length) return made;
+  for (const c of tight) Object.assign(c, { kind: 'turns', auto: 'turns', rank: 2, tight: true, why: 'Its hole is as wide as the axle. A real one needs 0.2 mm more to turn.' });
+  runFree(once);
+  return put({ pieces, contacts: once, own, settings, meshes });
+}
+
+/** Gears that hold still what they are in, because they can't turn themselves. */
+function stillGears({ tree, meshes }) {
+  const ways = new Ways(tree, jointsOf(tree));
+  const turns = (one, other) => {
+    const [a, b] = [ways.root(one), ways.root(other)];
+    const ground = ways.root(tree[0].piece);
+    return { still: a === ground, moves: b !== ground && ways.between(ground, b)?.length === 2 };
+  };
+  return [...new Set(meshes.flatMap(({ a, b }) => [[a, b], [b, a]].filter(([one, other]) => { const { still, moves } = turns(one, other); return one.card.gear && still && moves; }).map(([one]) => one)))];
+}
+
+function put({ pieces, contacts, own, settings, meshes }) {
   const { joints, rootOf } = join(pieces, contacts, own);
   const groups = Map.groupBy(pieces, (p) => rootOf(p.key));
   const real = [...mergeJoints(joints.filter((j) => !j.thread), rootOf), ...joints.filter((j) => j.thread && !j.stuck).map((j) => ({ ...j, also: [] }))];
@@ -38,7 +62,7 @@ export function assemble(record, settings = {}) {
   const { tree, loops, springs } = grow(pieces, contacts, real, groups, rootOf, stand);
   return {
     pieces, contacts, groups: [...groups.values()], joints: real, tree, loops, springs, stand,
-    meshes: meshing(pieces), belts: beltsOf(pieces, settings.noBelts), stuck: joints.filter((j) => j.stuck),
+    meshes, belts: beltsOf(pieces, settings.noBelts), stuck: joints.filter((j) => j.stuck),
     threads: contacts.filter((c) => c.kind === 'slides' && c.thread).map(({ a, b }) => (a.card.lead ? { rod: a, nut: b, a, b } : { rod: b, nut: a, a: b, b: a })),
   };
 }
@@ -100,12 +124,19 @@ function findContacts(pieces, chosen) {
  * WHY: nearly every gear on an axle touches its holder, and would stand still for ever.
  */
 function runFree(contacts) {
+  /** Is this fixed to what the teeth of the wheel are in? Then it can't be fixed to the wheel too. */
+  const withPartner = (wheel, side) => {
+    const seen = new Set(contacts.filter((c) => teeth(c.a) && teeth(c.b) && [c.a, c.b].includes(wheel)).map((c) => (c.a === wheel ? c.b : c.a)));
+    for (const one of seen) for (const c of contacts) if (c.kind === 'fixed' && ![c.a, c.b].includes(wheel) && [c.a, c.b].includes(one)) seen.add(c.a === one ? c.b : c.a);
+    return seen.has(side);
+  };
   for (const { kind, pin, a, b, axis } of contacts) {
     if (kind !== 'turns' || !pin) continue;
     for (const [wheel, rod] of [[a, b], [b, a]]) for (const c of contacts) {
-      if (c.kind !== 'fixed' || c.rank !== 4 || ![c.a, c.b].includes(wheel) || Math.abs(dot(c.axis, axis)) < 0.99) continue;
+      if (c.kind !== 'fixed' || c.rank !== 4 || ![c.a, c.b].includes(wheel)) continue;
       const side = c.a === wheel ? c.b : c.a;
-      const holds = contacts.some((x) => x.kind === 'fixed' && [x.a, x.b].includes(rod) && [x.a, x.b].includes(side));
+      if (teeth(wheel) && withPartner(wheel, side)) { Object.assign(c, { kind: 'loose', auto: 'loose', why: 'It only brushes along it: the teeth have to move between them.' }); continue; }
+      const holds = Math.abs(dot(c.axis, axis)) > 0.99 && contacts.some((x) => x.kind === 'fixed' && [x.a, x.b].includes(rod) && [x.a, x.b].includes(side));
       if (holds && (teeth(wheel) || wheel.card?.pulley || wheel.card?.roll)) Object.assign(c, { kind: 'loose', auto: 'loose', why: 'It turns on its axle, along the side of this.' });
     }
   }
@@ -367,6 +398,25 @@ function grow(pieces, contacts, joints, groups, rootOf, stand) {
 
 // ---- Teeth --------------------------------------------------------------------------------
 
+/**
+ * A rack whose teeth look along the axle of the gear: then the gear reaches in from the side, through the gaps.
+ * Real teeth aren't made for that, but you see at once what is meant.
+ */
+function across(gear, rack) {
+  const { x, y, z } = rack.place;
+  const { teeth: count, size, width } = gear.card.gear;
+  const { rack: bar } = rack.card;
+  const way = dot(gear.place.z, y);
+  if (Math.abs(way) < 0.999) return false;
+  const from = sub(gear.place.at, rack.place.at);
+  const [high, side] = [dot(from, y), dot(from, z)];
+  const near = side < 0 ? -side : side - bar.width; // from the middle of the gear to the side of the rack
+  const r = (count * size) / 2;
+  if (near > r + 0.9 * size || near < r - (1.25 + INTO) * size) return false;
+  const [low, top] = way > 0 ? [high, high + width] : [high - width, high];
+  return Math.min(top, size) - Math.max(low, -1.25 * size) > 0.1 * size && Math.abs(dot(from, x)) < (bar.teeth * size * Math.PI) / 2 + size;
+}
+
 /** Pairs of gears (or a gear in a ring gear, or on a rack) whose teeth are in each other: { a, b, off }. a is a normal gear. */
 function meshing(pieces) {
   const found = [];
@@ -376,7 +426,9 @@ function meshing(pieces) {
       const [g, r] = a.card.gear ? [a, b] : [b, a];
       if (!g.card.gear) continue;
       const [one, two] = [teeth(g), teeth(r)];
-      if (Math.abs(one.size - two.size) > 1e-6 || Math.abs(dot(g.place.z, r.place.z)) < 0.999) continue;
+      if (Math.abs(one.size - two.size) > 1e-6) continue;
+      if (r.card.rack && across(g, r)) { found.push({ a: g, b: r, off: 0, across: true }); continue; }
+      if (Math.abs(dot(g.place.z, r.place.z)) < 0.999) continue;
       const between = sub(r.place.at, g.place.at);
       const up = dot(between, g.place.z);
       const other = dot(g.place.z, r.place.z) > 0 ? [up, up + two.width] : [up - two.width, up];

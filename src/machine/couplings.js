@@ -19,6 +19,12 @@ const SLIDES = 0.86; // how far teeth slide on each other for a turn of one of t
 const straight = (a, b) => Math.abs(dot(a, b)) > 0.999;
 const offAxis = (at, centre, axis) => { const r = sub(at, centre); return length(add(r, axis, -dot(r, axis))); };
 
+/** The joints as machineModel.js makes them, without a physics model: axis is the way they count. */
+export const jointsOf = (tree) => tree.filter((t) => t.link && t.link.kind !== 'fixed').map(({ piece, link }, i) => ({
+  name: `j${i}`, joint: link, piece, kind: link.kind, spin: link.spin && link.kind === 'slides',
+  axis: link.axis.map((v) => (link.back ? -v : v)), motor: link.b.half === 'twin' ? null : link.own?.motor,
+}));
+
 /** From any piece to any other: which joints move them, and which way round. */
 export class Ways {
   constructor(tree, joints) {
@@ -79,14 +85,15 @@ const times = (terms, by) => terms.map((t) => ({ name: t.name, times: t.times * 
 const FINE = 0.3; // sizes of a tooth: as far off as this is normal play
 
 /** What to know about teeth that do run: where they don't sit well, or hold each other still. */
-function aboutTeeth({ a, b, off, belt }, { terms }, names) {
+function aboutTeeth({ a, b, off, belt, across }, { terms }, names) {
   if (belt) return [];
+  if (across && terms.length > 1) return [`${names}: the gear lies across the rack. It runs here, but real teeth would soon jam. On the Model page, turn the rack a quarter around its long side, so that its teeth point at the gear.`];
   const { size } = a.card.gear;
   const said = [];
   if (off > FINE * size) said.push(`${names}: ${off.toFixed(2)} mm too far apart. They run here, but real teeth would have a lot of play. Drag the gear a bit on the Model page: it jumps into place.`);
   if (off < -FINE * size) said.push(`${names}: ${(-off).toFixed(2)} mm too close. They run here, but real teeth would jam. Drag the gear a bit on the Model page: it jumps into place.`);
   const step = 360 / a.card.gear.teeth;
-  if (!b.card.ring && Math.abs(off) <= FINE * size && Math.abs(phaseOf(a, b)) > 0.3 * step) said.push(`${names}: their teeth stand on each other. They run, but it looks wrong. Drag the gear a bit on the Model page: it jumps into the gaps.`);
+  if (!b.card.ring && !across && Math.abs(off) <= FINE * size && Math.abs(phaseOf(a, b)) > 0.3 * step) said.push(`${names}: their teeth stand on each other. They run, but it looks wrong. Drag the gear a bit on the Model page: it jumps into the gaps.`);
   if (terms.length === 1) said.push(`${names}: one of them can’t move, so it holds the other still. Does the gear sit tight on its axle? Its hole has to be at least 0.15 mm wider, and the axle held by something else.`);
   return said;
 }
@@ -118,6 +125,7 @@ export function couplingsOf({ tree, meshes, belts, threads, contacts }, joints) 
     const [one, two] = [a, b].map(({ card }) => (card.gear ?? card.rack).size);
     if (Math.abs(one - two) > 1e-6) notes.push(`${a.name} and ${b.name}: their teeth have different sizes (${one} and ${two}), so they catch badly. Give both the same size (module).`);
   }
+  for (const { a, b } of contacts.filter((c) => c.tight)) notes.push(`${a.name} and ${b.name}: the hole is as wide as the axle. It turns here, but a printed one would be stuck: make the axle 0.2 mm thinner.`);
   for (const pair of threads) {
     const made = thread(pair, ways);
     if (!made) continue;
@@ -139,7 +147,7 @@ function wheels(pair, ways, a, b) {
   const radius = ({ card }) => (belt ? card.pulley.d : (card.gear ?? card.ring).teeth * (card.gear ?? card.ring).size) / 2;
   const r = radius(one);
   // From the middle of a to where the teeth touch
-  const out = rack ? two.place.y.map((v) => v * Math.sign(dot(between, two.place.y))) : unit(across).map((v) => (ring ? -v : v));
+  const out = pair.across ? two.place.z.map((v) => v * (Math.sign(dot(between, two.place.z)) || 1)) : rack ? two.place.y.map((v) => v * Math.sign(dot(between, two.place.y))) : unit(across).map((v) => (ring ? -v : v));
   const along = cross(axis, out); // the teeth of a go this way there
   // The line between both middles has to stay on one group: that is where we look from.
   for (const from of groups) {

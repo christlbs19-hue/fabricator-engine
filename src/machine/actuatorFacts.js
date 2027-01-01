@@ -9,7 +9,7 @@ import { add, dot, length, sub } from '../model/vec.js';
 import { MATERIALS } from '../parts/materials.js';
 import { staysPut } from '../library/threads.js';
 import { assemble } from './assemble.js';
-import { couplingsOf, Ways } from './couplings.js';
+import { couplingsOf, jointsOf, Ways } from './couplings.js';
 import { massOfPiece } from './machineModel.js';
 import { strongest } from './motors.js';
 import { halfName } from './pieces.js';
@@ -17,12 +17,6 @@ import { toothShape } from './strength.js';
 
 const TINY = 1e-9;
 const straight = (a, b) => Math.abs(dot(a, b)) > 0.999;
-
-/** The joints as machineModel.js makes them: axis is the way they count. */
-const jointsOf = (tree) => tree.filter((t) => t.link && t.link.kind !== 'fixed').map(({ piece, link }, i) => ({
-  name: `j${i}`, joint: link, piece, kind: link.kind, spin: link.spin && link.kind === 'slides',
-  axis: link.axis.map((v) => (link.back ? -v : v)), motor: link.b.half === 'twin' ? null : link.own?.motor,
-}));
 
 /** Solves rows · x = right, as well as it goes; what nothing decides stays small. */
 function solve(rows, right, count) {

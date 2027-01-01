@@ -267,6 +267,7 @@ Build one milestone at a time. Show a short plan and wait for approval first.
   touch” stays 0, over all joints on the way between them. So planets on a turning carrier need no rule of their own. The sum
   is in metres, so what MuJoCo needs to keep it is the force on the teeth. A nut that is guided gets no joint from its thread.
 - **Teeth never glide through each other.** Same size and roughly in place (`meshing`): the exact sum, with a note if they sit badly.
+  Also a gear that lies across a rack, and one that is as tight as its still-standing axle (`stillGears`): both run, with a note.
   Otherwise (other size, nothing holds them): each tooth really pushes (`toothContact.js`). A dragged gear jumps into the gaps
   (`intoTeeth` in `model/teeth.js`). Hand-drawn teeth don't do this yet: for the physics an own part is a rough shape.
 - **A belt isn't a part.** Two toothed pulleys in one line get a belt, unless you take it off.

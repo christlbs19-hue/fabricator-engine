@@ -28,13 +28,24 @@ function rackMachine({ axle = 2, bore = 2.3, size = 0.5, rackSize = size, off = 
   return { ...made, rack, g, cheeks, pin, x, mid };
 }
 
+/** The gear lies across: its axle is upright, the teeth of the rack look up, and it reaches in from the side. Here "up" is +x. */
+function acrossMachine({ far = 3.5, axle = 2, low = 0.5 }) {
+  const { b, C } = abc({ gap: 3 });
+  const rack = b.real('rack-9x0.5x3', { at: [14, -1.5, 14], x: [0, 0, 1], y: [1, 0, 0], z: [0, 1, 0] });
+  b.m.commit({ type: 'attach', parts: [rack], to: C, rod: 1.5 });
+  const g = b.real('gear-16x0.5x3x2.3', { at: [13 - low, 1.5 + far, 14], x: [0, -1, 0], y: [0, 0, -1], z: [1, 0, 0] });
+  b.round(axle, 14, [8, 1.5 + far, 14], { origin: [0, 0, 0], x: [0, 1, 0], y: [0, 0, 1], normal: [1, 0, 0] });
+  b.plate(3, 8, 20, { at: [9, 4.5 + far, 0] });
+  return { b, rack, g };
+}
+
 /** Lets it run: how far the rack went (mm), and the gear turned (degrees). */
 function run(options) {
-  const m = rackMachine(options);
+  const m = options.across ? acrossMachine(options) : rackMachine(options);
   const sim = new MachineSim(mj, m.b.record(), { stand: 'table' });
   Object.assign(sim.settings.rhythm, { volts: 3, speed: 5 });
   const [R, G] = [m.rack, m.g].map((id) => sim.bodies.get(sim.assembled.pieces.find((p) => p.part.id === id)));
-  const way = () => Math.atan2(-sim.data.xmat[9 * G + 6], sim.data.xmat[9 * G]);
+  const way = () => (options.across ? Math.atan2(sim.data.xmat[9 * G + 7], sim.data.xmat[9 * G + 4]) : Math.atan2(-sim.data.xmat[9 * G + 6], sim.data.xmat[9 * G]));
   const [high, turned] = [[], [0]];
   let last = way();
   for (let t = 0; t < 0.4; t += 0.001) {
@@ -73,10 +84,17 @@ test('rack and gear: teeth of different sizes push each other, they don’t glid
   assert.match(notes, /different sizes/);
 });
 
-test('rack and gear: tight on its axle the gear holds the rack, and it is said', () => {
-  const { mm, notes } = run({ axle: 2.3, hole: 2.3 });
-  assert.ok(mm < 0.2);
-  assert.match(notes, /can’t move, so it holds/);
+test('rack and gear: as tight as its axle it still turns, and it is said', () => {
+  const { mm, degrees, notes } = run({ axle: 2.3, hole: 2.3 });
+  assert.ok(mm > 4 && degrees > 50, `${mm} mm, ${degrees}°`);
+  assert.match(notes, /as wide as the axle/);
+});
+
+for (const [name, options] of Object.entries({ 'from the side': {}, 'deeper': { far: 3 }, 'on a tight axle': { axle: 2.3 }, 'brushing what carries the rack': { low: 1.5 } })) test(`a gear across a rack: ${name}`, () => {
+  const { mm, degrees, notes } = run({ across: true, ...options });
+  const right = ((mm / 4) * 180) / Math.PI;
+  assert.ok(mm > 4 && Math.abs(degrees - right) < 0.02 * right, `${mm} mm, ${degrees}° instead of ${right}°`);
+  assert.match(notes, /lies across/);
 });
 
 test('dragging a gear: it catches where the teeth fit', () => {
