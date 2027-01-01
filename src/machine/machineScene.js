@@ -8,6 +8,7 @@ import { faceColors } from '../render/faceColors.js';
 import { magnetColors } from '../library/ownMagnet.js';
 import { hasPicture, looksLike } from '../library/catalogue.js';
 import { rounded } from '../library/outline.js';
+import { pointUnder, steadyView } from '../render/zoom.js';
 import { loadLook, lookGroup } from '../library/look.js';
 import { beltPath } from './belts.js';
 import { linePoints } from './line.js';
@@ -45,9 +46,10 @@ export class MachineScene {
     this.camera = new THREE.PerspectiveCamera(35, 1, 0.2, 30000);
     this.camera.up.set(0, 0, 1);
     this.controls = new OrbitControls(this.camera, canvas);
-    this.controls.minDistance = 1.5;
+    this.controls.minDistance = 0.2;
     this.controls.maxDistance = 8000;
     this.controls.maxPolarAngle = Math.PI * 0.6;
+    this.view = steadyView({ camera: this.camera, controls: this.controls, canvas, under: (event) => this.pointUnder(event), pivot: () => (this.sim ? this.middle().toArray() : null) });
     this.world = new THREE.Group(); // leans over with the slope
     this.floor = new Floor({ square: SQUARE, reach: 600 });
     this.world.add(this.floor);
@@ -494,6 +496,7 @@ export class MachineScene {
     if (step.length() > 0.001 && step.length() < 1e5) {
       this.camera.position.add(step);
       this.controls.target.add(step);
+      this.view.shift(step);
       this.seen.copy(at);
     }
     const local = at.clone().applyQuaternion(this.world.quaternion.clone().invert());
@@ -527,6 +530,13 @@ export class MachineScene {
     const ray = new THREE.Raycaster();
     ray.setFromCamera(new THREE.Vector2(((event.clientX - box.left) / box.width) * 2 - 1, 1 - ((event.clientY - box.top) / box.height) * 2), this.camera);
     return ray;
+  }
+
+  /** The point that a mouse or finger means, for zooming there, or null. */
+  pointUnder(event) {
+    const solids = [...this.items, ...this.things].map((i) => i.holder);
+    const up = new THREE.Vector3(0, 0, 1).applyQuaternion(this.world.quaternion);
+    return pointUnder(this.rayAt(event), solids, new THREE.Plane(up, 0));
   }
 
   /** What is under the finger: { item, point (mm, on the screen) } or null. */

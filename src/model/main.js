@@ -1382,6 +1382,7 @@ function setupButtons() {
     return scene.parts.size ? middleOf(scene.bounds()) : null;
   };
   scene.pivot = pivot;
+  scene.drawnOn = () => drawingOn?.frame ?? null;
   setupChoice('around', [['chosen', 'Selection'], ['all', 'Everything']], localStorage.getItem('fabricator-around') ?? 'chosen', (what) => localStorage.setItem('fabricator-around', what));
   setupChoice('ask', [['0', 'No'], ['1', 'Yes']], atOnce ? '0' : '1', (ask) => {
     localStorage.setItem('fabricator-ask', ask);

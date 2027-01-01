@@ -121,9 +121,11 @@ Build one milestone at a time. Show a short plan and wait for approval first.
 - **Changes count at once** (`main.js`): a tool stays open until something else is done, and that
   finishes it. Nothing asks "Done?", because Undo is there. The panel can switch the question on
   (`fabricator-ask`). Deleting anywhere offers "Bring it back" in place of asking first.
-- **The view turns around what you chose** (`turnAroundPivot` in `modelScene.js`): the controls
+- **The view turns around what you chose** (`steadyView` in `render/zoom.js`): the controls
   turn, then camera and target are shifted so that the pivot stays where it was on the screen.
   Making it the new target would make the picture jump.
+- **Zooming** (`render/zoom.js`, Model and Machine): before every step the target is put as deep as what is under the mouse, so a notch is
+  always 15% and never slows down. If the pivot is out of the picture, the view turns around what you point at.
 - **Sizes are free** (`library/warnings.js`): what is hard to make gives a warning, never a refusal. Refuse only what can't exist or
   be calculated, and say why (`whyNot`). Don't add narrow min/max to fields; a size of a shape has `min: LEAST`. Magnets under 1 mm
   sink into their stops by up to 0.1 mm on the Machine page, and say so.
